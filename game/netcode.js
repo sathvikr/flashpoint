@@ -3,7 +3,7 @@
 // The room supplies a reliable, ordered channel. Peers exchange controller
 // samples only. All positions, damage, cooldowns and scores are simulated here.
 class NetMatch {
-  static delay = 3;
+  static delay = ONLINE_INPUT_DELAY;
   static prediction = 10;
   static interval = 60;
   static buttons = [
@@ -25,6 +25,7 @@ class NetMatch {
     'susanoo',
     'amaterasu',
     'groundWarp',
+    'eyeCounter',
   ];
 
   // The low digit is a one-shot command. Predict only the held directions

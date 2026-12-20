@@ -614,14 +614,8 @@ function duelRinnegan(f, side, pulse, controls, combo, swapReady, cast) {
   if (storm) duelRibbon(391, 33, (107 * f.storm) / KIRIN_TICKS, 2, 2, '#64ecff');
 }
 
-function duelEye(f, side, pulse, controls) {
-  const ready = f.energy >= 50 && !f.eyeCD;
-  const key = controls === null ? '' : controls ? '↑+5  ' : 'W+I  ';
-  const cooldown = f.eyeCD ? '  ' + (Math.ceil(f.eyeCD / 6) / 10).toFixed(1) + 's' : '';
-  const color = ready ? '#ffb4b1' : '#afa4b5';
+function sharingan(ready = true) {
   c.save();
-  c.translate(303, 22);
-  if (ready) glow(0, 0, 26, '#f32141', 0.31 + pulse * 0.21, 15);
   duelDisk(10.5, black);
   duelDisk(8.8, ready ? '#ff4f58' : '#9b6976');
   for (let i = 0; i < 3; i++) {
@@ -635,10 +629,43 @@ function duelEye(f, side, pulse, controls) {
   }
   duelDisk(2.5, black);
   c.restore();
+}
+
+function duelEye(f, side, pulse, controls, rival) {
+  // On a shared screen, only use the visible reaction. Checking the hidden
+  // body here would give away a double the first time the rival hits it.
+  const counter = controls !== null && f.mode === 'hit' && f.stun > 0 && f.hp > 0;
+  const near = counter && counterRange(f, rival);
+  const ready = counter ? near && f.energy >= COUNTER_COST : f.energy >= 50 && !f.eyeCD;
+  const key =
+    controls === null
+      ? ''
+      : counter
+        ? controls
+          ? '↑+4  '
+          : 'W+U  '
+        : controls
+          ? '↑+5  '
+          : 'W+I  ';
+  const cooldown = f.eyeCD ? '  ' + (Math.ceil(f.eyeCD / 6) / 10).toFixed(1) + 's' : '';
+  const color = ready ? '#ffb4b1' : '#afa4b5';
+  c.save();
+  c.translate(303, 22);
+  if (ready) glow(0, 0, 26, '#f32141', 0.31 + pulse * 0.21, 15);
+  sharingan(ready);
+  c.restore();
   c.save();
   c.scale(side, 1);
   txt(
-    cooldown ? 'EYE RECOVERY' + cooldown : (ready ? key : '') + 'TSUKUYOMI',
+    counter
+      ? !near
+        ? 'OUT OF RANGE'
+        : ready
+          ? key + 'COUNTER'
+          : 'NEED ' + COUNTER_COST + ' CHAKRA'
+      : cooldown
+        ? 'EYE RECOVERY' + cooldown
+        : (ready ? key : '') + 'TSUKUYOMI',
     392 * side,
     22,
     16,
@@ -652,6 +679,8 @@ function duelEye(f, side, pulse, controls) {
 }
 
 function duelCaptive(f, side) {
+  const remaining = f.mindPause || f.tsuku;
+  const duration = f.mindPause ? PAUSE_TICKS : EYE_DURATION;
   c.save();
   c.translate(62, 52);
   c.scale(0.91, 0.91);
@@ -660,7 +689,7 @@ function duelCaptive(f, side) {
   for (let i = 0; i < 3; i++) {
     const start = -pi / 2 + step * i + 0.067;
     const end = start + step - 0.134;
-    const left = clamp((3 * f.tsuku) / EYE_DURATION - i, 0, 1);
+    const left = clamp((3 * remaining) / duration - i, 0, 1);
     duelArc(47, start, end, '#350c21', 7);
     if (left > 0) {
       duelArc(47, start, lerp(start, end, left), '#ff3c55', 4.5);
@@ -672,7 +701,7 @@ function duelCaptive(f, side) {
   c.save();
   c.scale(side, 1);
   txt(
-    'TSUKUYOMI  ' + (Math.ceil(f.tsuku / 6) / 10).toFixed(1) + 's',
+    (f.mindPause ? 'GENJUTSU  ' : 'TSUKUYOMI  ') + (Math.ceil(remaining / 6) / 10).toFixed(1) + 's',
     192 * side,
     97,
     16,
@@ -819,7 +848,7 @@ function duelSide(b, f, index, pulse) {
   // Online seats share the WASD layout. Only local versus uses the number row.
   const online = b.kind === 3;
   const local = online ? index === b.localSeat : index === 0 || b.kind === 1;
-  const controls = local && !f.tsuku ? (online ? 0 : index) : null;
+  const controls = local && !f.tsuku && !f.mindPause ? (online ? 0 : index) : null;
   // On a shared screen even the controlling player sees the decoy's meter.
   // Derive every warning, price marker and prompt from the same view.
   const veil = f.veil && b.showTruth(f) ? f.veil : null;
@@ -833,11 +862,11 @@ function duelSide(b, f, index, pulse) {
   duelInk(446, 56, 117, 17, '#0a0b13e8', 11);
   duelInk(278, 69, 95, 17, '#10101af0', 41);
   duelMeters(f, pulse, veil);
-  const combo = !b.ending && !f.tsuku && inCombo(f, b.p[1 - index]);
+  const combo = !b.ending && !f.tsuku && !f.mindPause && inCombo(f, b.p[1 - index]);
   let escape;
   if (f.id === 3) {
     escape = shown.energy >= FLIGHT_COST && !f.flight;
-    duelEye(shown, side, pulse, controls);
+    duelEye(shown, side, pulse, controls, b.p[1 - index]);
   } else if (f.id === 2) {
     const available = !b.ending && f.hp > 0 && f.mode !== 'down';
     escape = available && !f.swapCD && f.energy >= SWAP_COST;
@@ -898,7 +927,7 @@ function duelSide(b, f, index, pulse) {
     c.restore();
   } else if (combo && local && escape) duelComboPrompt(f, controls, side);
   duelMedallion(f, side, pulse);
-  if (f.tsuku && !b.ending) duelCaptive(f, side);
+  if ((f.tsuku || f.mindPause) && !b.ending) duelCaptive(f, side);
   for (let i = 0; i < 2; i++) duelGem(551 + i * 22, b.score[index] > i);
   const ready = f.assistCD <= 0;
   const hue = ready ? colors[f.id] : '#a3a2b5';

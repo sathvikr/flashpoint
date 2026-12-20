@@ -96,6 +96,55 @@
       }
     }
   }
+  function checkCounter() {
+    kind = 3;
+    battle = new Battle(3, 3, 1, true, 0);
+    battle.intro = 0;
+    battle.localSeat = 0;
+    battle.netSeed = 55;
+    openScreen('fight');
+    const [caster, attacker] = battle.p;
+    caster.x = -66;
+    attacker.x = 66;
+    const chord = (modifier, keyCode) => {
+      key(modifier, true);
+      tap(keyCode);
+      key(modifier, false);
+      return readControls(keys[0], 0);
+    };
+    if (chord('KeyW', 'KeyU').press !== 'fan' || chord('KeyW', 'KeyI').press !== 'barrage')
+      throw Error('Offensive W+U or W+I changed');
+    for (let i = 0; i < 12 && !caster.stun; i++)
+      battle.tick([{ dir: 0 }, { dir: 0, press: i === 0 ? 'jab' : '' }]);
+    const before = caster.energy;
+    battle.tick([chord('KeyW', 'KeyU'), { dir: 0 }]);
+    for (let i = 0; i < 12 && !attacker.mindPause; i++) battle.tick([{ dir: 0 }, { dir: 0 }]);
+    if (
+      before - caster.energy !== 15 ||
+      caster.stun ||
+      attacker.mindPause !== 48 ||
+      pauseIllusion()
+    )
+      throw Error('Incorrect genjutsu counter');
+    battle.localSeat = 1;
+    regions = [];
+    play();
+    tap('Escape');
+    tap('Enter');
+    if (!pauseIllusion() || regions.length || Online.leaving || screenName !== 'fight')
+      throw Error('False pause acted on a real menu');
+    for (let i = 0; i < 48; i++) {
+      if (i === 38) play();
+      battle.tick([{ dir: 0 }, { dir: 0, press: 'jab' }]);
+    }
+    if (
+      pauseIllusion() ||
+      attacker.move ||
+      attacker.ttl ||
+      Stage.view.renderer.getContext().getError()
+    )
+      throw Error('Pause failed to clear');
+  }
   function step(now) {
     try {
       if (!ready) return requestAnimationFrame(step);
@@ -265,6 +314,9 @@
             return requestAnimationFrame(step);
           }
           if (checked.size !== 3) throw Error('Did not verify all output resolutions');
+          // The 4K checks are complete. Test controls at the original window resolution.
+          window.flashpointWidth = 1920;
+          window.dispatchEvent(new Event('resize'));
           // Return to Training through the main menu and take the other side.
           for (const button of ['KeyP', 'ArrowUp', 'Enter', 'Enter', 'ArrowRight', 'Enter'])
             tap(button);
@@ -511,8 +563,9 @@
           if (heading.dot(toward) < 0.96) throw Error('Itachi facing stale target');
           key('KeyD', false);
           checkRasengan();
+          checkCounter();
           report(
-            'PASS Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all four rigs, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, double damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
+            'PASS W+U pause counter, both views and recovery. Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all four rigs, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, double damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
               (((frames - 1) * 1000) / (now - first)).toFixed(1) +
               ' display frames/s over ' +
               ((now - first) * 0.001).toFixed(2) +

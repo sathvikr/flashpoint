@@ -1,4 +1,4 @@
-FLASHPOINT 3.3    /    MINATO  ·  WHIS  ·  SASUKE  ·  ITACHI
+FLASHPOINT 3.4    /    MINATO  ·  WHIS  ·  SASUKE  ·  ITACHI
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -32,7 +32,7 @@ energy. The gold hint at the bottom shows the current setting.
 
 ONLINE VERSUS
 
-Both players need version 3.3 for Online Versus.
+Both players need version 3.4 for Online Versus.
 In Online Versus, press
 Left or Right to choose a fighter and select Create Room. Send your
 friend the six-character code. They choose Join Room, enter the code
@@ -256,6 +256,7 @@ ITACHI UCHIHA    /    GENJUTSU
 Genjutsu                 Hold E            Hold 0
 Shuriken                 U                 4
 Ricocheting spread       W+U               Up+4
+Counter when hit (15)    W+U               Up+4
 Crow flight (20)         S+U               Down+4
 Amaterasu (25)           I                 5
 Tsukuyomi (50)           W+I               Up+5
@@ -292,6 +293,16 @@ Amaterasu follows its target briefly and leaves black fire where it
 lands. A late sidestep can evade it. Susanoo swings the Totsuka Blade
 low, then thrusts forward. Line up the attack before committing.
 
+When a nearby attacker catches you in a combo, press W+U while
+taking a hit. The counter spends 15 chakra to interrupt the attack
+and stun your rival for 0.8 seconds. It deals no damage. Press J
+to retaliate. You can counter even while Tsukuyomi is recovering.
+Outside hit stun W+U still throws the ricocheting spread.
+
+Online, only the stunned player sees the fake pause menu. It closes
+automatically. The CPU takes the same stun. On a shared screen the
+menu appears on the stunned player's side.
+
 Tsukuyomi works at close to medium range. A quick sidestep, guard or
 dodge can beat the eye glint. A successful cast freezes your rival for
 three seconds. It deals zero damage by itself. Move close and attack.
@@ -321,6 +332,7 @@ Minato warp              W+L or S+U        Up+3 or Down+4
 Whis barrier             S+U               Down+4
 Whis rewind (90 Ki)      S+I               Down+5
 Sasuke swap (20 Ki)      S+U               Down+4
+Itachi genjutsu (15)     W+U               Up+4
 Itachi crow flight (20)  S+U               Down+4
 
 You can escape from the first hit of either fighter's combo. Use

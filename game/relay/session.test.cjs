@@ -131,9 +131,9 @@ function sameGame([host, guest]) {
   assert.deepEqual(state(host), state(guest));
 }
 
-test('rejects a 3.2 peer before incompatible controller packets can desync', () => {
+test('rejects a 3.3 peer before incompatible controller packets can desync', () => {
   const host = client('ws://127.0.0.1', 0, 1);
-  host.session.receive(JSON.stringify({ t: 'hello', v: 5, seat: 1, fighter: 0, seed: 1 }));
+  host.session.receive(JSON.stringify({ t: 'hello', v: 6, seat: 1, fighter: 0, seed: 1 }));
   assert.deepEqual(host.failures, ['Both players need the same game version.']);
   assert.equal(host.games.length, 0);
   assert.equal(host.session.closed, true);

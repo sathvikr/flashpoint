@@ -28,9 +28,9 @@ const actions = [
 ];
 const held = new Set(),
   request = [[], []];
-// A quick U then S is common during a hit. Keep the U edge, never its
-// key repeat, for four simulation ticks so either order can escape.
-const bladeTap = [-Infinity, -Infinity];
+// Remember the U press for four simulation ticks. Minato's S+U and
+// Itachi's W+U should both work if the technique key lands first.
+const techniqueTap = [-Infinity, -Infinity];
 const pages = ['Controls', 'Minato', 'Whis', 'Sasuke', 'Itachi', 'Routes', 'Escapes'];
 function nextFighter(id, dir, excluded) {
   do {
@@ -52,7 +52,7 @@ let screenName = 'main',
   last = 'main',
   menuTicks = 0,
   fightSubframe = 0;
-const menuOptions = () =>
+const menuOptions = (name = screenName) =>
   ({
     main: modes,
     select:
@@ -62,14 +62,14 @@ const menuOptions = () =>
     pause: ['Resume', 'Restart', 'Controls', 'Main Menu'],
     results: ['Rematch', 'Change Fighter', 'Main Menu'],
     help: pages,
-  })[screenName] || [];
+  })[name] || [];
 function openScreen(name, sel = 0) {
   menuTicks = screenName === 'pause' && name === 'fight' ? 20 : 0;
   screenName = name;
   slot = sel;
   regions = [];
   held.clear();
-  bladeTap.fill(-Infinity);
+  techniqueTap.fill(-Infinity);
   for (const queue of request) queue.length = 0;
   surface.style.cursor = 'default';
   if (name === 'main') Sound.music('menu');
@@ -83,7 +83,15 @@ function begin() {
   openScreen('fight');
   Sound.music('battle');
 }
+// This menu exists only on the victim's display. Real connection and
+// leave prompts always take precedence. Local versus has a shared display.
+function pauseIllusion() {
+  if (screenName !== 'fight' || battle.ending || kind === 1) return 0;
+  if (kind === 3 && (Online.leaving || Online.session?.match?.stalled)) return 0;
+  return battle.p[battle.localSeat ?? 0].mindPause;
+}
 function back() {
+  if (pauseIllusion()) return;
   Sound.play('back');
   if (screenName === 'online' || (screenName === 'fight' && kind === 3)) return Online.back();
   switch (screenName) {
@@ -180,6 +188,7 @@ function input(k) {
     full();
     return;
   }
+  if (pauseIllusion()) return;
   if (k === 'Escape' || k === 'Backspace' || k === 'KeyP') {
     back();
     return;
@@ -200,16 +209,22 @@ function input(k) {
       const map = keys[i],
         button = map.indexOf(k) - 4;
       const f = battle.p[kind === 3 ? battle.localSeat : i];
-      if (f.id === 0 && f.mode === 'hit' && f.hp > 0 && !f.tsuku) {
-        const use = k === map[7],
-          down = k === map[3];
-        if (use) bladeTap[i] = t;
-        if ((use && held.has(map[3])) || (down && held.has(map[7]) && t - bladeTap[i] <= 4)) {
-          bladeTap[i] = -Infinity;
-          // Supersede queued attacks. Preserve the planted-only restriction
-          // even when the last frame of stun passes before online delivery.
+      if (f.mindPause) continue;
+      if ((f.id === 0 && f.mode === 'hit' && f.hp > 0 && !f.tsuku) || canCounter(f)) {
+        const use = k === map[7];
+        const modifier = map[f.id === 3 ? 2 : 3];
+        if (use) techniqueTap[i] = t;
+        if (
+          (use && held.has(modifier)) ||
+          (k === modifier && held.has(map[7]) && t - techniqueTap[i] <= 4)
+        ) {
+          techniqueTap[i] = -Infinity;
+          // Preserve the defensive intent through the online input delay.
           request[i].length = 0;
-          request[i].push({ press: 'groundWarp', dir: horizontal(map) });
+          request[i].push({
+            press: f.id === 3 ? 'eyeCounter' : 'groundWarp',
+            dir: horizontal(map),
+          });
           continue;
         }
       }
@@ -287,7 +302,7 @@ window.addEventListener('copy', (e) => {
 window.addEventListener('pagehide', () => Online.session?.close());
 window.addEventListener('blur', () => {
   held.clear();
-  bladeTap.fill(-Infinity);
+  techniqueTap.fill(-Infinity);
   if (screenName === 'fight' && kind !== 3) openScreen('pause');
   if (kind === 3) request[0].length = 0;
   if (screenName === 'movie') Film.pause();
@@ -334,9 +349,9 @@ function hints(list) {
     x += width + 15;
   }
 }
-function menuList(x, y, items, w = 360, gap = 58) {
+function menuList(x, y, items, w = 360, gap = 58, interactive = true) {
   items.forEach((s, i) => {
-    const hot = i === slot,
+    const hot = i === (interactive ? slot : 0),
       yy = y + i * gap;
     if (hot) {
       c.save();
@@ -366,7 +381,7 @@ function menuList(x, y, items, w = 360, gap = 58) {
       hot ? 0 : 5,
       0.015,
     );
-    region(x - 40, yy - gap * 0.48, w + 20, gap * 0.96, i);
+    if (interactive) region(x - 40, yy - gap * 0.48, w + 20, gap * 0.96, i);
   });
 }
 function title() {
@@ -557,6 +572,12 @@ const guides = [
       ['Shuriken', 'U', '4', 'Throw a single blade.'],
       ['Shuriken spread', 'W+U', '↑+4', 'Cover a sidestep with ricocheting blades.'],
       [
+        'Genjutsu counter  ·  15 chakra',
+        'W+U',
+        '↑+4',
+        'During hit stun, trap a nearby rival in a false pause for 0.8s.',
+      ],
+      [
         'Crow flight  ·  20 chakra',
         'S+U',
         '↓+4',
@@ -651,6 +672,12 @@ const guides = [
         'Trade places. Tap attack to pursue the delayed slash.',
       ],
       [
+        'Itachi  ·  genjutsu  ·  15 chakra',
+        'W+U',
+        '↑+4',
+        'A false pause stuns a nearby attacker for 0.8 seconds.',
+      ],
+      [
         'Itachi  ·  crow flight  ·  20 chakra',
         'S+U',
         '↓+4',
@@ -736,7 +763,13 @@ function play() {
   if (screenName === 'fight') fightSubframe = carry * 0.06;
   arena(battle, fightSubframe);
   if (screenName === 'fight') {
+    const remaining = pauseIllusion();
+    if (remaining) return roundMenu(remaining);
     if (kind === 3) return Online.hud();
+    if (kind === 1 && !battle.ending) {
+      const side = battle.p.findIndex((f) => f.mindPause);
+      if (side >= 0) roundMenu(battle.p[side].mindPause, side);
+    }
     brush(1220, 664, 48, 35, '#050c18ae');
     rect(1238, 672, 4, 17, paper);
     rect(1246, 672, 4, 17, paper);
@@ -745,7 +778,10 @@ function play() {
       const fighter = battle.p[0].id;
       const defense = ['Guard', 'Instinct', 'Guard', 'Genjutsu'][fighter];
       let technique;
-      if (fighter === 3) technique = 'S+U  Crows    W+I  Tsukuyomi';
+      if (fighter === 3)
+        technique = canCounter(battle.p[0])
+          ? 'W+U  Counter    S+U  Crows'
+          : 'S+U  Crows    W+I  Tsukuyomi';
       else if (fighter === 2) technique = 'S+U  Swap    S+I  Genjutsu';
       else if (fighter === 1) technique = 'U  Orb    S+U  Barrier';
       else if (inCombo(battle.p[0], battle.p[1]))
@@ -781,31 +817,66 @@ function play() {
         4,
       );
     }
-  } else {
-    rect(0, 0, 1280, 720, '#050913aa');
-    brush(305, 93, 670, 501, '#050916d9');
-    const pause = screenName === 'pause';
-    txt(
-      pause ? 'Paused' : names[battle.p[battle.win].id] + ' wins!',
-      640,
-      180,
-      60,
-      gold,
-      'center',
-      display,
-      6,
-      0.14,
-    );
-    if (!pause) txt(battle.score.join('    —    '), 640, 247, 32, paper, 'center', display, 3);
-    menuList(515, pause ? 278 : 328, menuOptions(), 368, 62);
+  } else roundMenu();
+}
+
+function roundMenu(remaining = 0, side = -1) {
+  const fake = remaining > 0;
+  const pause = fake || screenName === 'pause';
+  c.save();
+  // The illusion uses the same paint and lettering, without creating any
+  // clickable actions or changing the real screen, selection or match clock.
+  if (fake) {
+    const fade = clamp((remaining - fightSubframe) / 9, 0, 1);
+    c.globalAlpha = fade;
+    if (side !== -1) {
+      c.translate(side ? 1100 : 180, 285);
+      c.scale(0.45, 0.45);
+      c.translate(-640, -350);
+    }
+  }
+  if (side === -1) rect(0, 0, 1280, 720, '#050913aa');
+  brush(305, 93, 670, 501, '#050916d9');
+  txt(
+    pause ? 'Paused' : names[battle.p[battle.win].id] + ' wins!',
+    640,
+    180,
+    60,
+    gold,
+    'center',
+    display,
+    6,
+    0.14,
+  );
+  if (!pause) txt(battle.score.join('    —    '), 640, 247, 32, paper, 'center', display, 3);
+  menuList(515, pause ? 278 : 328, menuOptions(pause ? 'pause' : 'results'), 368, 62, !fake);
+  if (side === -1)
     hints([
       ['↑↓', 'Select'],
-      ['Enter', 'Confirm', confirm],
-      ['Esc', pause ? 'Resume' : 'Main Menu', back],
+      ['Enter', 'Confirm', fake ? null : confirm],
+      ['Esc', pause ? 'Resume' : 'Main Menu', fake ? null : back],
     ]);
+  if (fake && remaining <= 14) {
+    // The red eye and ink cuts give the trick away as the menu breaks.
+    const u = (14 - remaining + fightSubframe) / 14;
+    c.translate(640, 342);
+    c.rotate(-0.16);
+    brush(-384, -13, 768, 26, '#820d28c9');
+    brush(-365, -3, 730, 6, '#ff4651');
+    c.scale(1 + 0.35 * u, 1 + 0.35 * u);
+    glow(0, 0, 104, '#e01940', 0.65, 68);
+    c.rotate(u * 1.4);
+    c.scale(4.4, 4.4);
+    sharingan();
   }
+  c.restore();
 }
 function readControls(a, i) {
+  if (battle.p[kind === 3 ? battle.localSeat : i].mindPause) {
+    request[i].length = 0;
+    techniqueTap[i] = -Infinity;
+    return { dir: 0, depth: 0, walk: true, press: '' };
+  }
   const command = request[i].shift();
   return {
     dir: command?.dir ?? horizontal(a),

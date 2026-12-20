@@ -77,7 +77,14 @@ const extensions = {
   nova: [20, 25, 49, 209, 29, 0],
 };
 const FLIGHT_COST = 20;
-const EYE_DURATION = 180;
+const EYE_DURATION = 180,
+  EYE_RANGE = 698;
+const COUNTER_COST = 15,
+  PAUSE_TICKS = 48;
+const ONLINE_INPUT_DELAY = 3;
+const canCounter = (f) =>
+  f.id === 3 && f.mode === 'hit' && f.stun > 0 && f.hp > 0 && !f.tsuku && !f.veil && !f.flight;
+const counterRange = (a, b) => b.hp > 0 && b.mode !== 'down' && separation(a, b) <= EYE_RANGE;
 const costOf = (id, key) =>
   id === 3 && key === 'nova' ? 75 : id === 3 && key === 'super' ? 25 : KI_COST[key];
 const chainTiming = [6, 10, 26, 260, 4, 0];
@@ -143,7 +150,7 @@ const kits = [
     heavy: [13, 18, 36, 218, 15, 8],
     air: [5, 9, 22, 212, 8, 5],
     super: [12, 14, 32, 0, 0, 0],
-    barrage: [14, 15, 37, 698, 0, 0],
+    barrage: [14, 15, 37, EYE_RANGE, 0, 0],
     nova: [18, 33, 58, 545, 42, 0],
     blackfire: [0, 0, 0, 0, 18, 0],
   },
@@ -192,6 +199,9 @@ class Actor {
       veil: null,
       flight: 0,
       eyeCD: 0,
+      eyeRequest: false,
+      counterUntil: -1,
+      mindPause: 0,
       tsuku: 0,
       captiveDamage: 0,
       backpedal: false,
@@ -470,18 +480,20 @@ class Battle {
       lv = this.level;
     let press = '';
     const neutral = { dir: 0, depth: 0, press: '' };
-    if (a.tsuku) return neutral;
+    if (a.tsuku || a.mindPause) return neutral;
     if (a.flight) return { ...neutral, walk: true, depth: -1, press: a.flight >= 24 ? 'step' : '' };
     if (a.veil) return { ...neutral, walk: true, depth: -1, guard: --a.defend > 0 };
     if (
-      a.id === 3 &&
-      a.mode === 'hit' &&
+      canCounter(a) &&
       b.combo >= 3 &&
-      a.energy >= FLIGHT_COST &&
+      a.energy >= (counterRange(a, b) ? COUNTER_COST : FLIGHT_COST) &&
       a.stun === 6 &&
       Math.random() < 0.18 + 0.18 * lv
     )
-      return { ...neutral, press: 'step' };
+      return {
+        ...neutral,
+        press: counterRange(a, b) ? 'eyeCounter' : 'step',
+      };
     // Only risk charging at a distance, and release before an incoming shot.
     if (
       !b.tsuku &&
@@ -589,6 +601,11 @@ class Battle {
     return { dir: a.intent, depth, press: guard ? '' : press, guard };
   }
   buffer(a, input, combo) {
+    if (a.mindPause) return;
+    if (input.press === 'eyeCounter' || (input.press === 'fan' && canCounter(a))) {
+      if (this.counterWindow(a)) a.eyeRequest = true;
+      return;
+    }
     if (a.veil) {
       if (!input.guard) a.pendingReveal = true;
       if (input.press === 'step') a.cancelDir = 0;
@@ -1068,7 +1085,9 @@ class Battle {
     // hit-stop. Replayed poses are visual only and cannot strike again.
     for (const f of this.p) {
       f.set(f === a ? 'nova' : f.airborne ? 'jump' : 'idle');
-      f.illusion = 0;
+      f.illusion = f.mindPause = 0;
+      f.eyeRequest = false;
+      f.counterUntil = -1;
       f.vx = f.vy = f.vz = 0;
       f.strideStep = f.stun = f.hidden = f.dodge = f.flash = f.inv = f.combo = f.link = f.ttl = 0;
       f.focusPoint = f.cancelDir = f.travelYaw = null;
@@ -1211,6 +1230,43 @@ class Battle {
       attacker.used = true;
       attacker.vx = attacker.vz = 0;
     }
+  }
+  counterWindow(f) {
+    // Only the explicit defensive packet can use these last delayed frames.
+    // A new W+U after recovery still means a normal shuriken spread.
+    return (
+      canCounter(f) ||
+      (this.kind === 3 &&
+        f.id === 3 &&
+        f.counterUntil >= this.time &&
+        f.hp > 0 &&
+        !f.veil &&
+        !f.tsuku &&
+        ['idle', 'run', 'jump'].includes(f.mode))
+    );
+  }
+  // The attacker loses control, but the duel and both clients keep running.
+  // A failed counter cannot turn into a shuriken throw on recovery.
+  eyeCounter(a, b) {
+    if (!this.counterWindow(a)) return;
+    a.counterUntil = -1;
+    if (!counterRange(a, b)) return this.refuse(a, 'OUT OF RANGE');
+    if (a.energy < COUNTER_COST) return this.refuse(a, 'NEED ' + COUNTER_COST + ' CHAKRA');
+    a.energy -= COUNTER_COST;
+    this.breakCombo(b);
+    for (const f of [a, b]) {
+      f.set(f.airborne ? 'jump' : 'idle');
+      f.stun = f.flash = f.ttl = f.hidden = f.followUps.length = 0;
+      f.vx = f.vz = f.vy = 0;
+      f.drift = f.steering = f.pass = f.cancelDir = null;
+      f.rewindRequest = false;
+      f.queue = '';
+    }
+    a.noticeTime = 0;
+    a.inv = Math.max(6, a.inv);
+    b.mindPause = PAUSE_TICKS;
+    this.effect('illusion', b.x, b.y + 165, b.face, colors[3], 1, 18, b.z).targetId = b.id;
+    Sound.play('tsukuyomi', this.pan(b.x));
   }
   comboCancel(a, b) {
     const direction = a.cancelDir;
@@ -1649,6 +1705,8 @@ class Battle {
     if (a.stun > 0) {
       if (--a.stun === 0) {
         if (m === 'down') a.inv = 19;
+        if (this.kind === 3 && a.id === 3 && m === 'hit' && !a.veil)
+          a.counterUntil = this.time + ONLINE_INPUT_DELAY;
         a.set(a.airborne ? 'jump' : 'idle');
       }
       return;
@@ -2335,7 +2393,11 @@ class Battle {
   tick(inputs) {
     if (this.done) return;
     const captive = this.p.find((f) => f.tsuku);
+    const paused = this.p.find((f) => f.mindPause);
     this.simulateFrame(inputs);
+    // Count real duel ticks, including hit-stop. Do not erase the reactions
+    // of any independent strikes landed while the illusion was visible.
+    if (paused?.mindPause) paused.mindPause--;
     if (captive && captive.tsuku && --captive.tsuku === 0) {
       captive.ttl = captive.stun = captive.followUps.length = captive.exposure = 0;
       captive.set(captive.airborne ? 'jump' : 'idle');
@@ -2423,7 +2485,12 @@ class Battle {
     const whisIndex = this.p.findIndex((f) => f.id === 1);
     const whis = this.p[whisIndex],
       opponent = this.p[1 - whisIndex];
-    if (whis && !whis.tsuku && (whis.rewindRequest || inputs[whisIndex].press === 'nova')) {
+    if (
+      whis &&
+      !whis.tsuku &&
+      !whis.mindPause &&
+      (whis.rewindRequest || inputs[whisIndex].press === 'nova')
+    ) {
       whis.rewindRequest = false;
       inputs[whisIndex] = { ...inputs[whisIndex], press: '' };
       if (whis.hp > 0 && opponent.hp > 0) {
@@ -2435,6 +2502,20 @@ class Battle {
         whis.notice = 'NEED ' + REWIND_COST + ' KI';
         whis.noticeTime = 58;
       }
+    }
+    // Resolve a buffered counter before the next strike, in either seat.
+    // Suppress the victim's commands here as well as during the hit pause.
+    for (let i = 0; i < 2; i++) {
+      const f = this.p[i],
+        press = inputs[i].press;
+      if (f.eyeRequest || press === 'eyeCounter' || (press === 'fan' && canCounter(f))) {
+        f.eyeRequest = false;
+        this.eyeCounter(f, this.p[1 - i]);
+        inputs[i] = { dir: 0, depth: 0, walk: true, press: '' };
+      }
+    }
+    for (let i = 0; i < 2; i++) {
+      if (this.p[i].mindPause) inputs[i] = { dir: 0, depth: 0, walk: true, press: '' };
     }
     const before = whis
       ? rewindSample(opponent.veil || opponent, opponent.veil?.axis || this.axis)
@@ -2520,6 +2601,8 @@ class Battle {
       if (a.veil) this.reveal(a, b);
       if (b.veil) this.reveal(b, a);
       a.tsuku = b.tsuku = a.flight = b.flight = 0;
+      a.mindPause = b.mindPause = 0;
+      a.eyeRequest = b.eyeRequest = false;
       this.win = a.hp === b.hp ? -1 : a.hp > b.hp ? 0 : 1;
       if (this.win !== -1) this.score[this.win]++;
       this.ending = 1;

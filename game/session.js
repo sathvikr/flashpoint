@@ -62,7 +62,7 @@ class RoomLink {
 // start after two independent confirmations for its own match number.
 class DuelSession {
   // Peers simulate movement locally. Reject builds with different steering rules.
-  static protocol = 6;
+  static protocol = 7;
   constructor({ seat, fighter, server, onStatus, onGame, onEnd, onFail }) {
     this.seat = seat;
     this.fighter = fighter;

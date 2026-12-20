@@ -326,3 +326,114 @@ test('a captured airborne rival stays suspended through a hazard and regains con
   tick('', 'jump');
   assert.ok(b.y > y);
 });
+
+test('W+U breaks hit stun on either side, locks only the attacker for exactly 48 ticks', () => {
+  for (const seat of [0, 1])
+    for (const rival of [0, 1, 2]) {
+      const { g, tick } = seat ? duel(rival, 3) : duel(3, rival);
+      const caster = g.p[seat],
+        victim = g.p[1 - seat];
+      const play = (itachi = '', other = '') => (seat ? tick(other, itachi) : tick(itachi, other));
+      victim.energy = 100;
+      play('', 'jab');
+      for (let i = 0; i < 25 && !caster.stun; i++) play();
+      assert.ok(g.stop && caster.stun);
+      const costBefore = caster.energy,
+        hp = victim.hp;
+      play('fan', 'jab');
+      while (g.stop) play();
+      play();
+      assert.equal(caster.stun, 0);
+      assert.equal(caster.energy, costBefore - 15);
+      assert.equal(victim.combo, 0);
+      assert.equal(victim.tsuku, 0);
+      assert.equal(victim.hp, hp);
+      const [x, z] = [victim.x, victim.z],
+        start = caster.x;
+      for (let i = 0; i < 48; i++) {
+        assert.equal(victim.mindPause, 48 - i);
+        play(
+          { walk: true, depth: 1 },
+          { walk: true, dir: 1, guard: true, press: rival === 1 ? 'nova' : 'jab' },
+        );
+        assert.equal(victim.x, x);
+        assert.equal(victim.z, z);
+        assert.ok(!g.rewind && !victim.move && !victim.ttl);
+      }
+      assert.ok(Math.abs(caster.x - start) > 150);
+      assert.equal(victim.mindPause, 0);
+      play('', 'jab');
+      assert.equal(victim.mode, 'jab');
+    }
+});
+
+test('the pause illusion uses Tsukuyomi range, has its own cost and never queues a spread', () => {
+  for (const reason of ['range', 'energy', 'down', 'veil', 'expired', 'tsuku', 'in range']) {
+    const { a, b, tick, wait, g } = duel(3, 0, reason === 'range' ? 699 : 698);
+    a.set(reason === 'down' ? 'down' : 'hit');
+    a.stun = 10;
+    if (reason === 'energy') a.energy = 14;
+    if (reason === 'in range') {
+      a.eyeCD = 38;
+      a.energy = 15;
+    }
+    if (reason === 'veil') g.conceal(a);
+    if (reason === 'expired') {
+      a.set('idle');
+      a.stun = 0;
+    }
+    if (reason === 'tsuku') a.tsuku = 90;
+    const costBefore = a.energy;
+    tick('eyeCounter');
+    const active = reason === 'in range';
+    assert.equal(b.mindPause, active ? 48 : 0, reason);
+    assert.equal(a.energy, costBefore - (active ? 15 : 0), reason);
+    wait(40);
+    assert.equal(b.tsuku, 0);
+    assert.notEqual(a.mode, 'fan');
+  }
+});
+
+test('CPU takes the same pause stun and Itachi can punish, with no delayed wake-up command', () => {
+  const { a, b, g, tick, wait } = duel();
+  g.kind = 0;
+  g.ai = () => ({ press: 'jab', dir: 0 });
+  for (let i = 0; i < 30 && !a.stun; i++) tick();
+  tick('eyeCounter');
+  for (let i = 0; i < 10 && !b.mindPause; i++) tick();
+  assert.equal(b.mindPause, 48);
+  tick('jab');
+  wait(46);
+  assert.ok(b.hp < 100);
+  assert.equal(b.mindPause, 1);
+  tick();
+  assert.equal(b.mindPause, 0);
+  assert.equal(b.ttl, 0);
+  tick();
+  assert.equal(b.mode, 'jab');
+});
+
+test('a final-tick W+U reaches Itachi over the three-frame online delay only', () => {
+  for (const delay of [3, 4]) {
+    const { a, b, tick, g, wait } = duel(3, 0);
+    g.kind = 3;
+    g.netSeed = 18;
+    tick('', 'jab');
+    for (let i = 0; i < 45 && a.stun !== 1; i++) tick();
+    assert.equal(a.stun, 1);
+    wait(delay);
+    tick('eyeCounter');
+    assert.equal(b.mindPause, delay === 3 ? 48 : 0);
+    assert.notEqual(a.mode, 'fan');
+  }
+});
+
+test('CPU Itachi can spend his last 15 chakra on the counter without needing crow energy', () => {
+  const { a, b, g } = duel();
+  g.level = 5; // Make the defensive choice deterministic.
+  a.set('hit');
+  a.stun = 6;
+  a.energy = 15;
+  b.combo = 3;
+  assert.equal(g.ai(a, b).press, 'eyeCounter');
+});

@@ -379,3 +379,37 @@ test('both peers replay one planted escape through the middle of a Rinnegan barr
     assert.equal(m.hp, 96.64);
   }
 });
+
+test('a delayed W+U counters the barrage on both peers and the victim regains control', () => {
+  for (const seat of [0, 1]) {
+    const { battle } = play(
+      seat ? 2 : 3,
+      (b) => {
+        b.intro = 0;
+        b.clock = 210;
+        b.score = [1, 1];
+        b.p[0].x = -65;
+        b.p[1].x = 65;
+        b.p[1 - seat].energy = 100;
+      },
+      (i, t) => ({
+        walk: true,
+        charge: t >= 150 && t % 20 < 12,
+        press:
+          i === seat
+            ? t === 60
+              ? 'eyeCounter'
+              : ''
+            : t === 0
+              ? 'barrage'
+              : t >= 70 && t <= 102
+                ? 'jab'
+                : '',
+      }),
+      seat ? 3 : 2,
+    );
+    assert.equal(battle.p[seat].hp, 96.64);
+    assert.equal(battle.p[1 - seat].mindPause, 0);
+    assert.equal(battle.p[1 - seat].hp, 100);
+  }
+});
