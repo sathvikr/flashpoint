@@ -1,4 +1,4 @@
-FLASHPOINT 3.2    /    MINATO  ·  WHIS  ·  SASUKE  ·  ITACHI
+FLASHPOINT 3.3    /    MINATO  ·  WHIS  ·  SASUKE  ·  ITACHI
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -32,7 +32,7 @@ energy. The gold hint at the bottom shows the current setting.
 
 ONLINE VERSUS
 
-For the latest fixes, both players should use 3.2.
+Both players need version 3.3 for Online Versus.
 In Online Versus, press
 Left or Right to choose a fighter and select Create Room. Send your
 friend the six-character code. They choose Join Room, enter the code
@@ -328,8 +328,13 @@ warp, barrier, swap or crow flight before a full knockdown.
 After a knockdown, Whis can still use Temporal Do-Over until KO.
 Tsukuyomi locks every escape for the duration of the capture.
 
-Minato can escape hit stun or cancel his own attack by warping to a
-planted kunai. Throw a spread before closing in to set up an escape.
+Throw W+U before closing in, then wait for the kunai to land.
+During hit stun, press S+U once to break the combo and warp to a
+planted kunai. On the second local controller, press Down+4.
+You can tap during the hit pause. The warp fires as combat resumes,
+even if U registered just before S. It breaks tracking so Sasuke's
+next barrage strike cannot swap you back. You can also cancel
+your own combo by warping to a planted kunai.
 During a combo the counter shows only planted blades. Each warp
 uses one. Hold A or D to choose the leftmost or rightmost blade,
 or let the warp pick one at random. Player 2 holds Left or Right.

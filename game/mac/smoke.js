@@ -371,9 +371,9 @@
           stage++;
         } else if (stage === 19 && actor.mode === 'hit') {
           destinations = battle.anchors.slice();
-          key('KeyW', true);
-          tap('KeyL');
-          key('KeyW', false);
+          key('KeyS', true);
+          tap('KeyU');
+          key('KeyS', false);
           stage++;
         } else if (stage === 20 && actor.hidden) {
           if (

@@ -28,6 +28,9 @@ const actions = [
 ];
 const held = new Set(),
   request = [[], []];
+// A quick U then S is common during a hit. Keep the U edge, never its
+// key repeat, for four simulation ticks so either order can escape.
+const bladeTap = [-Infinity, -Infinity];
 const pages = ['Controls', 'Minato', 'Whis', 'Sasuke', 'Itachi', 'Routes', 'Escapes'];
 function nextFighter(id, dir, excluded) {
   do {
@@ -66,6 +69,7 @@ function openScreen(name, sel = 0) {
   slot = sel;
   regions = [];
   held.clear();
+  bladeTap.fill(-Infinity);
   for (const queue of request) queue.length = 0;
   surface.style.cursor = 'default';
   if (name === 'main') Sound.music('menu');
@@ -195,10 +199,24 @@ function input(k) {
     for (let i = 0; i < (kind === 1 ? 2 : 1); i++) {
       const map = keys[i],
         button = map.indexOf(k) - 4;
+      const f = battle.p[kind === 3 ? battle.localSeat : i];
+      if (f.id === 0 && f.mode === 'hit' && f.hp > 0 && !f.tsuku) {
+        const use = k === map[7],
+          down = k === map[3];
+        if (use) bladeTap[i] = t;
+        if ((use && held.has(map[3])) || (down && held.has(map[7]) && t - bladeTap[i] <= 4)) {
+          bladeTap[i] = -Infinity;
+          // Supersede queued attacks. Preserve the planted-only restriction
+          // even when the last frame of stun passes before online delivery.
+          request[i].length = 0;
+          request[i].push({ press: 'groundWarp', dir: horizontal(map) });
+          continue;
+        }
+      }
       if (button < 0) continue;
       // Snapshot the chord on keydown. Both keys can be up by the next tick.
       const row = held.has(map[3]) ? 2 : held.has(map[2]) ? 1 : 0;
-      const fighter = battle.p[kind === 3 ? battle.localSeat : i].id;
+      const fighter = f.id;
       const action =
         fighter === 2 && button === 5 && row
           ? row === 1
@@ -269,6 +287,7 @@ window.addEventListener('copy', (e) => {
 window.addEventListener('pagehide', () => Online.session?.close());
 window.addEventListener('blur', () => {
   held.clear();
+  bladeTap.fill(-Infinity);
   if (screenName === 'fight' && kind !== 3) openScreen('pause');
   if (kind === 3) request[0].length = 0;
   if (screenName === 'movie') Film.pause();

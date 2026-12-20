@@ -351,3 +351,31 @@ test('delayed lateral steering through E release and a diagonal crow pass replay
     assert.ok(!result.battle.p[seat].veil);
   }
 });
+
+test('both peers replay one planted escape through the middle of a Rinnegan barrage', () => {
+  for (const seat of [0, 1]) {
+    const { battle, warps } = play(
+      seat ? 2 : 0,
+      (b) => {
+        b.intro = 0;
+        b.clock = 210;
+        b.score = [1, 1];
+        b.p[0].x = -65;
+        b.p[1].x = 65;
+        b.p[1 - seat].energy = 100;
+        b.anchors.push({ x: 900, z: -420, life: 420, maxLife: 420, owner: b.p[seat] });
+      },
+      (i, t) => ({
+        walk: true,
+        // Exercise prediction changes in both directions after the escape.
+        charge: t >= 130 && t % 20 < 12,
+        press: i === seat ? (t === 60 ? 'groundWarp' : '') : t === 0 ? 'barrage' : '',
+      }),
+      seat ? 0 : 2,
+    );
+    const m = battle.p[seat];
+    assert.equal(warps, 1);
+    assert.deepEqual([m.x, m.z], [900, -420]);
+    assert.equal(m.hp, 96.64);
+  }
+});

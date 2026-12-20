@@ -24,6 +24,7 @@ class NetMatch {
     'nova',
     'susanoo',
     'amaterasu',
+    'groundWarp',
   ];
 
   // The low digit is a one-shot command. Predict only the held directions

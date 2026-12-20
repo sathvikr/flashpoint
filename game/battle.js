@@ -595,6 +595,15 @@ class Battle {
       return;
     }
     if (a.tsuku || a.mode === 'reform') return;
+    if (input.press === 'groundWarp') {
+      // A last-frame escape can arrive after recovery online. Never
+      // reinterpret it as an ordinary warp or spend a second blade.
+      if (!a.id && a.hp > 0 && a.mode !== 'down' && !(a.mode === 'dash' && a.tagged)) {
+        a.cancelDir = input.dir || 0;
+        a.ttl = a.followUps.length = 0;
+      }
+      return;
+    }
     if (a.id === 1 && input.press === 'nova') {
       // A nonlethal launch freezes the impact with Whis already down.
       // Preserve a single tap through that pause, even before he lands.
@@ -1190,6 +1199,19 @@ class Battle {
       return true;
     });
   }
+  // Break tracking as well as the hit counter. Otherwise later passes
+  // of a barrage can swap the defender straight back off a distant blade.
+  breakCombo(attacker) {
+    attacker.link = attacker.combo = 0;
+    attacker.connected = false;
+    attacker.followUps.length = attacker.ttl = 0;
+    attacker.approach = null;
+    if (attacker.move) {
+      attacker.broken = true;
+      attacker.used = true;
+      attacker.vx = attacker.vz = 0;
+    }
+  }
   comboCancel(a, b) {
     const direction = a.cancelDir;
     a.cancelDir = null;
@@ -1248,7 +1270,8 @@ class Battle {
     }
     if (hit) {
       a.stun = a.flash = 0;
-      b.combo = b.link = 0;
+      if (!a.id) this.breakCombo(b);
+      else b.combo = b.link = 0;
     }
     a.followUps.length = 0;
     a.ttl = 0;
@@ -1439,17 +1462,7 @@ class Battle {
       return false;
     }
     if (a.veil) this.reveal(a, b);
-    if (a.stun || b.approach || (b.link && b.move)) {
-      b.link = b.combo = 0;
-      b.connected = false;
-      b.followUps.length = b.ttl = 0;
-      b.approach = null;
-      if (b.move) {
-        b.broken = true;
-        b.used = true;
-        b.vx = b.vz = 0;
-      }
-    }
+    if (a.stun || b.approach || (b.link && b.move)) this.breakCombo(b);
     a.energy -= FLIGHT_COST;
     a.ttl = a.stun = a.inv = a.vx = a.vz = a.vy = a.flash = a.followUps.length = 0;
     a.flight = 1;
@@ -1572,6 +1585,7 @@ class Battle {
       input.guard &&
       input.walk &&
       input.press !== 'step' &&
+      input.press !== 'groundWarp' &&
       !(a.id === 1 && input.press === 'nova') &&
       !(!a.id && input.press === 'chase' && combo)
     )
@@ -2434,11 +2448,18 @@ class Battle {
     a.strideStep = b.strideStep = 0;
     // Decide once before either fighter can recover or cancel this tick.
     const combo = inCombo(a, b);
-    this.control(a, b, inputs[0], combo);
-    if (!this.cut) this.control(b, a, inputs[1], combo);
-    else if (inputs[1].press) {
-      this.buffer(b, inputs[1], combo);
-    }
+    // A defensive warp wins over a scripted swap on the same tick in
+    // either seat. Whis's time reversal still resolves before both.
+    const escapeFirst =
+      !b.id &&
+      b.mode === 'hit' &&
+      this.anchors.length &&
+      (b.cancelDir !== null || ['step', 'chase', 'groundWarp'].includes(inputs[1].press));
+    const first = escapeFirst ? 1 : 0,
+      second = 1 - first;
+    this.control(this.p[first], this.p[second], inputs[first], combo);
+    if (!this.cut) this.control(this.p[second], this.p[first], inputs[second], combo);
+    else if (inputs[second].press) this.buffer(this.p[second], inputs[second], combo);
     if (this.cut) {
       this.frameFighters();
       return;
