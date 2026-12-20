@@ -1,6 +1,6 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 2.0 for Mac](https://github.com/sathvikr/flashpoint/releases/download/v2.0/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 2.1 for Mac](https://github.com/sathvikr/flashpoint/releases/download/v2.1/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis and Rinnegan Sasuke. Play against the CPU, practice in Training or challenge a friend locally or online.
 
@@ -14,7 +14,7 @@ This build is locally signed and has not been notarized by Apple. macOS may show
 
 ## Play a friend online
 
-Both players need version 2.0. Choose **Online Versus**. One player creates a room and shares the six-character code privately. The other selects **Join Room** and enters the code. Pick different fighters and press **Ready** on both Macs.
+Both players need version 2.1. Choose **Online Versus**. One player creates a room and shares the six-character code privately. The other selects **Join Room** and enters the code. Pick different fighters and press **Ready** on both Macs.
 
 ## Controls
 

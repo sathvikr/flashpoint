@@ -31,7 +31,7 @@ damage.
 
 ONLINE VERSUS
 
-Both players need version 2.0. In Online Versus, press
+Both players need version 2.1. In Online Versus, press
 Left or Right to choose a fighter and select Create Room. Send your
 friend the six-character code. They choose Join Room, enter the code
 and press Enter. They can choose either remaining fighter with Left
@@ -143,7 +143,9 @@ Temporal Do-Over (90 Ki) S+I               Down+5
 Hold Ultra Instinct to dodge incoming attacks without taking damage
 or risking a guard break. Release to attack. An attack already in
 progress or a hit stun must end before the stance can start.
-Whis travels by dashing. W+L or Up+3 also gives him a normal dash.
+Whis runs and circles 20% faster than Minato and Sasuke. His dash
+and retreat cover more ground in the same time. W+L or Up+3 also
+gives him a normal dash.
 
 Cast Angel Barrier before attacking or mid-combo. It can stop one
 melee hit or reflect one projectile within two seconds. The violet bar
