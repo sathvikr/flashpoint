@@ -1,0 +1,289 @@
+'use strict';
+
+// The room supplies a reliable, ordered channel. Peers exchange controller
+// samples only. All positions, damage, cooldowns and scores are simulated here.
+class NetMatch {
+  static delay = 3;
+  static prediction = 10;
+  static interval = 60;
+  static buttons = [
+    '',
+    'jab',
+    'jump',
+    'dash',
+    'shot',
+    'super',
+    'assist',
+    'rise',
+    'chase',
+    'fan',
+    'barrage',
+    'heavy',
+    'evade',
+    'step',
+    'nova',
+    'susanoo',
+    'amaterasu',
+  ];
+
+  // The low digit is a one-shot command. Predict only the held directions
+  // and guard, never another press or an arbitrary move name from a peer.
+  static pack({ dir = 0, depth = 0, guard = false, press = '' }) {
+    const button = NetMatch.buttons.indexOf(press);
+    if (button < 0 || ![-1, 0, 1].includes(dir) || ![-1, 0, 1].includes(depth)) return -1;
+    return (dir + 1 + 3 * (depth + 1) + (guard ? 9 : 0)) * NetMatch.buttons.length + button;
+  }
+  static unpack(value) {
+    const keys = NetMatch.buttons;
+    const held = Math.floor(value / keys.length);
+    return {
+      dir: (held % 3) - 1,
+      depth: (Math.floor(held / 3) % 3) - 1,
+      guard: held >= 9,
+      press: keys[value % keys.length],
+    };
+  }
+
+  constructor({ battle, seat, seed, send, fail }) {
+    if (battle.kind !== 3 || (seat !== 0 && seat !== 1) || seed !== seed >>> 0)
+      throw new Error('Invalid private match settings');
+    this.battle = battle;
+    battle.netSeed = seed;
+    this.seat = seat;
+    this.send = send;
+    this.fail = fail;
+    this.frame = this.confirmed = this.rollbacks = 0;
+    this.stalled = this.failed = this.done = false;
+    this.dirty = Infinity;
+    this.local = new Map();
+    this.remote = new Map();
+    this.frames = new Map();
+    this.ours = new Map();
+    this.theirs = new Map();
+    this.lastCheck = 0;
+    this.nextRemote = NetMatch.delay;
+    this.held = NetMatch.pack({});
+    for (let i = 0; i < NetMatch.delay; i++) {
+      this.local.set(i, this.held);
+      this.remote.set(i, this.held);
+    }
+  }
+
+  // Copy the mutable parts of Battle. Historical poses, aim axes and rewind
+  // paths are immutable records, so snapshots share them even during playback.
+  snapshot() {
+    const b = this.battle;
+    const copy = (item) => ({ ...item });
+    const actors = b.p.map((f) => ({
+      ...f,
+      followUps: f.followUps.slice(),
+      trail: f.trail.map(copy),
+    }));
+    const state = {
+      ...b,
+      score: b.score.slice(),
+      history: b.history.slice(),
+      anchors: b.anchors.map(copy),
+      zones: b.zones.map(copy),
+      shots: b.shots.map(copy),
+      fx: b.fx.map(copy),
+    };
+    if (b.rewind) {
+      const pose = b.rewind.pose;
+      state.rewind = {
+        ...b.rewind,
+        pose: Object.assign(Object.create(Object.getPrototypeOf(pose)), pose),
+      };
+    }
+    return { actors, state };
+  }
+  restore({ state, actors }) {
+    // Keep the renderer attached to the same roster. Shot owners and the
+    // current cut-in actor also point to those exact two Actor instances.
+    Object.assign(this.battle, state);
+    state.p.forEach((f, i) => {
+      for (const key of Object.keys(f)) if (!(key in actors[i])) delete f[key];
+      Object.assign(f, actors[i]);
+    });
+  }
+
+  // A periodic comparison catches disagreement about combat or the final
+  // result. Ignore sub-millimetre differences in browser trigonometry.
+  checksum() {
+    const b = this.battle;
+    const state = [
+      b.netSeed,
+      b.round,
+      b.score,
+      b.clock,
+      b.time,
+      b.stop,
+      b.cut,
+      b.ending,
+      b.win,
+      b.done,
+      b.p,
+      b.shots,
+      b.anchors,
+      b.zones,
+      b.rewind?.t,
+      b.history[0],
+    ];
+    const text = JSON.stringify(state, (key, value) => {
+      if (key === 'owner') return value.id;
+      return typeof value === 'number' ? Math.round(value * 1000) : value;
+    });
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+    return hash >>> 0;
+  }
+
+  stop(message) {
+    if (this.failed) return;
+    this.failed = true;
+    this.stalled = false;
+    this.fail(message);
+  }
+  compare(n) {
+    const a = this.ours.get(n),
+      b = this.theirs.get(n);
+    if (!a || !b) return;
+    this.ours.delete(n);
+    this.theirs.delete(n);
+    if (a.hash !== b.hash || a.end !== b.end) {
+      this.stop('The two games fell out of sync. Start a new match.');
+    } else if (a.end) {
+      this.done = true;
+      this.stalled = false;
+    }
+  }
+  receive(packet) {
+    if (this.done || this.failed) return;
+    const invalid = () => this.stop('The other player sent invalid match data.');
+    if (!packet || packet.t !== 'input' || this.peerEnded) return invalid();
+    if (packet.check !== undefined) {
+      const { check, hash, end } = packet;
+      const next = this.lastCheck + NetMatch.interval;
+      if (
+        !Number.isSafeInteger(check) ||
+        check <= this.lastCheck ||
+        check > this.nextRemote - NetMatch.delay ||
+        check > next ||
+        typeof end !== 'boolean' ||
+        (!end && check !== next) ||
+        !Number.isInteger(hash) ||
+        hash < 0 ||
+        hash > 0xffffffff
+      )
+        return invalid();
+      if (
+        end &&
+        (check !== this.nextRemote - NetMatch.delay ||
+          check < this.confirmed ||
+          (check === this.confirmed && !this.battle.done))
+      )
+        return invalid();
+      this.peerEnded = end;
+      this.lastCheck = check;
+      this.theirs.set(check, { hash, end });
+      this.compare(check);
+      return;
+    }
+    const { n, v } = packet;
+    // Even a fast peer must stall within one prediction window of the last
+    // input we sent. Bound both the lead and unacknowledged checkpoints.
+    const lead = NetMatch.prediction + 2 * NetMatch.delay;
+    if (
+      !Number.isSafeInteger(n) ||
+      n !== this.nextRemote ||
+      n > this.frame + lead ||
+      n > this.lastCheck + NetMatch.interval + lead ||
+      !Number.isInteger(v) ||
+      v < 0 ||
+      v >= NetMatch.buttons.length * 18
+    )
+      return invalid();
+    this.remote.set(n, v);
+    this.nextRemote++;
+    this.held = v - (v % NetMatch.buttons.length);
+    const predicted = this.frames.get(n);
+    if (predicted?.before && predicted.used !== v) this.dirty = Math.min(this.dirty, n);
+  }
+
+  simulate() {
+    const n = this.frame;
+    const known = this.remote.get(n);
+    const used = known ?? this.held;
+    const local = NetMatch.unpack(this.local.get(n));
+    const remote = NetMatch.unpack(used);
+    // Round-end animation ignores both controllers. Replaying it would
+    // re-create the next roster and reset the camera during the intro.
+    const ignoresInput = this.battle.ending && !this.battle.stop;
+    const before = known === undefined && !ignoresInput ? this.snapshot() : null;
+    // Battle ticks synchronously. Release the sounds only when the corresponding
+    // inputs are final, so a replay never doubles a strike or announces a false KO.
+    const sounds = [];
+    const play = Sound.play;
+    Sound.play = (...args) => sounds.push(args);
+    try {
+      this.battle.tick(this.seat ? [remote, local] : [local, remote]);
+    } finally {
+      Sound.play = play;
+    }
+    this.frame++;
+    const end = this.battle.done;
+    const hash = end || this.frame % NetMatch.interval === 0 ? this.checksum() : null;
+    this.frames.set(n, { before, used, sounds, hash, end });
+  }
+
+  confirm() {
+    while (!this.failed && this.confirmed < this.frame && this.confirmed < this.nextRemote) {
+      const n = this.confirmed++;
+      const { sounds, hash, end } = this.frames.get(n);
+      this.local.delete(n);
+      this.remote.delete(n);
+      this.frames.delete(n);
+      for (const args of sounds) Sound.play(...args);
+      if (
+        (end && this.nextRemote > this.confirmed + NetMatch.delay) ||
+        (!end && this.theirs.get(this.confirmed)?.end)
+      ) {
+        return this.stop('The two games disagree on the last frame. Start a new match.');
+      }
+      if (hash !== null) {
+        this.ours.set(this.confirmed, { hash, end });
+        this.send({ t: 'input', check: this.confirmed, hash, end });
+        this.compare(this.confirmed);
+      }
+    }
+  }
+
+  tick(readLocal) {
+    if (this.done || this.failed) return false;
+    // Many packets may arrive in a single display frame. Restore once at
+    // the first wrong guess, then replay without reading or sending twice.
+    if (this.dirty < this.frame) {
+      const target = this.frame;
+      this.restore(this.frames.get(this.dirty).before);
+      this.frame = this.dirty;
+      this.dirty = Infinity;
+      this.rollbacks++;
+      while (this.frame < target) this.simulate();
+    }
+    this.confirm();
+    if (this.done || this.failed) return false;
+    this.stalled = this.battle.done || this.frame >= this.nextRemote + NetMatch.prediction;
+    if (this.stalled) return false;
+    const n = this.frame + NetMatch.delay;
+    const v = NetMatch.pack(readLocal());
+    if (v < 0) {
+      this.stop('Could not read the local controls.');
+      return false;
+    }
+    this.local.set(n, v);
+    this.send({ t: 'input', n, v });
+    this.simulate();
+    this.confirm();
+    return true;
+  }
+}

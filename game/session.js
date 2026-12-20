@@ -1,0 +1,226 @@
+'use strict';
+
+// A relay pairs two players by code. A direct match uses the same reliable,
+// ordered messages after exchanging an offer and answer instead.
+class RoomLink {
+  constructor(server, callbacks) {
+    this.server = server;
+    this.events = callbacks;
+  }
+  connect(request) {
+    const socket = (this.socket = new WebSocket(this.server));
+    let paired = false;
+    const deadline = setTimeout(() => {
+      if (socket.readyState !== WebSocket.OPEN) this.events.onError('Room server did not respond.');
+    }, 12000);
+    socket.onopen = () => {
+      clearTimeout(deadline);
+      socket.send(JSON.stringify(request));
+    };
+    socket.onmessage = ({ data }) => {
+      if (paired) return this.events.onMessage(data);
+      try {
+        const packet = JSON.parse(data);
+        if (packet.t === 'paired') {
+          paired = true;
+          this.events.onOpen();
+        } else if (packet.t === 'room' && /^[A-Z2-9]{6}$/.test(packet.code)) {
+          this.events.onCode(packet.code);
+        } else
+          this.events.onError(
+            packet.reason === 'Room expired'
+              ? 'Room expired. Create a new one.'
+              : 'Room unavailable. Check the code.',
+          );
+      } catch {
+        this.events.onError('Incompatible room server.');
+      }
+    };
+    socket.onclose = () => {
+      clearTimeout(deadline);
+      this.events.onError(paired ? 'Your rival disconnected.' : 'Could not reach the room server.');
+    };
+  }
+  host() {
+    this.connect({ t: 'host' });
+  }
+  join(code) {
+    this.connect({ t: 'join', code });
+  }
+  send(text) {
+    if (this.socket.readyState !== WebSocket.OPEN || this.socket.bufferedAmount > 65536)
+      return false;
+    this.socket.send(text);
+    return true;
+  }
+  close() {
+    this.socket?.close();
+  }
+}
+
+// Both players run the match in the same seat order. A rematch can only
+// start after two independent confirmations for its own match number.
+class DuelSession {
+  // Peers simulate movement locally. Reject builds with different movement speeds.
+  static protocol = 3;
+  constructor({ seat, fighter, server, onStatus, onGame, onEnd, onFail }) {
+    this.seat = seat;
+    this.fighter = fighter;
+    this.rival = fighter === 0 ? 1 : 0;
+    this.server = server;
+    this.onStatus = onStatus;
+    this.onGame = onGame;
+    this.onEnd = onEnd;
+    this.onFail = onFail;
+    this.id = 0;
+    this.connected = false;
+    this.closed = false;
+    this.localReady = false;
+    this.remoteReady = false;
+    this.latency = null;
+    this.seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  }
+  async connect(code) {
+    const events = {
+      onCode: (value) => {
+        if (!this.closed && !this.connected) this.onStatus('invite', value);
+      },
+      onOpen: () => this.open(),
+      onMessage: (text) => this.receive(text),
+      onError: (reason) => this.fail(reason),
+    };
+    try {
+      this.link = this.server ? new RoomLink(this.server, events) : new DirectLink(events);
+      if (this.seat) await this.link.join(code);
+      else await this.link.host();
+    } catch {
+      this.fail('Could not start this connection.');
+    }
+  }
+  async accept(code) {
+    try {
+      await this.link.accept(code);
+    } catch {
+      this.fail('Could not read the reply.');
+    }
+  }
+  open() {
+    if (this.closed || this.timer) return;
+    this.lastPacket = performance.now();
+    this.timer = setInterval(() => {
+      const now = performance.now();
+      if (now - this.lastPacket > 15000) return this.fail('Connection lost.');
+      this.send({ t: 'ping', at: Math.floor(now) });
+    }, 1000);
+    this.send({
+      t: 'hello',
+      v: DuelSession.protocol,
+      seat: this.seat,
+      fighter: this.fighter,
+      seed: this.seed,
+    });
+  }
+  send(packet) {
+    if (this.closed) return;
+    try {
+      if (this.link.send(JSON.stringify(packet)) === false) this.fail('Connection interrupted.');
+    } catch {
+      this.fail('Connection interrupted.');
+    }
+  }
+  receive(text) {
+    if (this.closed) return;
+    if (typeof text !== 'string' || text.length > 2048) return this.fail('Invalid game data.');
+    try {
+      const m = JSON.parse(text);
+      this.lastPacket = performance.now();
+      if (m.t === 'leave') return this.fail('Your rival left the match.');
+      if (m.t === 'ping' && Number.isSafeInteger(m.at)) return this.send({ t: 'pong', at: m.at });
+      if (m.t === 'pong' && Number.isSafeInteger(m.at)) {
+        const sample = this.lastPacket - m.at;
+        if (sample >= 0 && sample <= 15000)
+          this.latency = Math.round(
+            this.latency == null ? sample : this.latency * 0.7 + sample * 0.3,
+          );
+        return;
+      }
+      if (!this.connected) {
+        if (
+          m.t !== 'hello' ||
+          m.v !== DuelSession.protocol ||
+          m.seat !== 1 - this.seat ||
+          ![0, 1, 2].includes(m.fighter) ||
+          m.seed !== m.seed >>> 0
+        )
+          return this.fail('Both players need the same game version.');
+        if (this.seat) {
+          this.fighter = m.fighter;
+          this.rival = m.fighter === 0 ? 1 : 0;
+          this.seed = m.seed;
+        }
+        this.connected = true;
+        this.onStatus('ready');
+        return;
+      }
+      if (m.t === 'ready' && m.id === this.id + 1) {
+        if (!this.seat) {
+          if (![0, 1, 2].includes(m.rival) || m.rival === this.fighter)
+            return this.fail('Invalid fighter.');
+          this.rival = m.rival;
+        }
+        this.remoteReady = true;
+        this.startIfReady();
+      } else if (m.t === 'input' && m.id === this.id && this.match) {
+        if (!this.match.done) this.match.receive(m);
+      } else this.fail('Match out of sync. Send a new invite.');
+    } catch {
+      this.fail('Invalid game data.');
+    }
+  }
+  ready() {
+    if (!this.connected || this.closed || this.localReady || this.playing) return;
+    this.localReady = true;
+    this.send({ t: 'ready', id: this.id + 1, rival: this.rival });
+    this.startIfReady();
+  }
+  startIfReady() {
+    if (this.closed || this.playing || !this.localReady || !this.remoteReady) return;
+    const id = ++this.id;
+    const game = new Battle(3, this.fighter, 1, false, this.rival);
+    game.localSeat = this.seat;
+    this.match = new NetMatch({
+      battle: game,
+      seat: this.seat,
+      seed: (this.seed + id) >>> 0,
+      send: (packet) => this.send({ ...packet, id }),
+      fail: (reason) => this.fail(reason),
+    });
+    this.localReady = this.remoteReady = false;
+    this.playing = true;
+    this.onGame(game);
+  }
+  tick(readLocal) {
+    if (this.closed || !this.playing) return;
+    this.match.tick(readLocal);
+    if (!this.closed && this.match.done) {
+      this.playing = false;
+      this.onEnd();
+    }
+  }
+  fail(reason) {
+    if (this.closed) return;
+    this.close(false);
+    this.onFail(reason);
+  }
+  close(notify = true) {
+    if (this.closed) return;
+    this.closed = true;
+    clearInterval(this.timer);
+    if (notify && this.connected) {
+      try {
+        this.link.send('{"t":"leave"}');
+      } catch {}
+    }
+    this.link?.close();
+  }
+}

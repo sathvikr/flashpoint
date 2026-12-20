@@ -30,3 +30,30 @@ Both online players use the same keys. The [play guide](Play-Guide.txt) covers l
 | Pause offline | Esc |
 
 Some attacks use bright flashes.
+
+## Build from source
+
+The [game source](game/) includes the [battle simulation](game/battle.js), 3D rigs and animation, [Swift app](game/mac/), [room server](game/relay/), and tests for version 2.1. Run the following commands from the repository root.
+
+On macOS, install Apple's Command Line Tools and Python 3.9 or later. Build the universal Mac app and run its graphics and gameplay test with
+
+```sh
+python3 game/mac/build.py
+dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
+```
+
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root remains the published release.
+
+To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
+
+## Run the tests
+
+With Node.js 22 or later and npm, run
+
+```sh
+node --test game/*.test.cjs
+npm ci --prefix game/relay
+npm test --prefix game/relay
+```
+
+The multiplayer tests start a temporary server on your machine. See the [relay instructions](game/relay/) to run your own server.

@@ -1,0 +1,403 @@
+'use strict';
+
+// Nothing connects until Create Room or Join Room. The optional direct
+// path exchanges WebRTC descriptions privately with a trusted friend.
+const Online = (() => {
+  const server = 'wss://flashpoint-rooms-production.up.railway.app/v1';
+  let session,
+    state,
+    invitation,
+    typed,
+    message,
+    until,
+    leaving,
+    waiting = 0;
+  let direct = false;
+  function show(next) {
+    state = next;
+    typed = '';
+    message = '';
+    leaving = false;
+    openScreen('online');
+  }
+  function enter() {
+    kind = 3;
+    show('home');
+  }
+  function leave() {
+    session?.close();
+    session = null;
+    invitation = '';
+    Sound.music('menu');
+    show('home');
+  }
+  function back() {
+    if (screenName === 'fight') {
+      leaving = !leaving;
+      held.clear();
+      request[0].length = 0;
+      return;
+    }
+    if (state === 'home') openScreen('main', 2);
+    else leave();
+  }
+  function info(s) {
+    message = s;
+    until = t + 165;
+  }
+  function connect(seat, code) {
+    session?.close();
+    show('connecting');
+    session = new DuelSession({
+      seat,
+      fighter: choice,
+      server: direct ? null : server,
+      onStatus(next, value) {
+        invitation = value || '';
+        show(next);
+        if (next === 'ready') Sound.play('select');
+      },
+      onGame(game) {
+        choice = game.p[seat].id;
+        battle = game;
+        leaving = false;
+        waiting = 0;
+        state = 'live';
+        openScreen('fight');
+        Sound.music('battle');
+      },
+      onEnd() {
+        show('results');
+        Sound.music('menu');
+      },
+      onFail(why) {
+        Sound.music('menu');
+        show('error');
+        message = why;
+      },
+    });
+    session.connect(code);
+  }
+  function copyText() {
+    return screenName === 'online' && state === 'invite' ? invitation : '';
+  }
+  function copied() {
+    info(
+      direct
+        ? session.seat
+          ? 'Reply copied. Send it back to your host.'
+          : 'Invite copied. Paste the reply here.'
+        : 'Room code copied.',
+    );
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(copyText());
+      copied();
+    } catch {
+      info('Use Command-C to copy.');
+    }
+  }
+  function paste(text) {
+    if (screenName !== 'online' || typeof text !== 'string' || text.length > 65536) return;
+    const s = text.replace(/\s+/g, '');
+    if (state === 'join' && !direct) {
+      if (!/^[A-Z2-9]{6}$/i.test(s)) return info('Paste the six characters from your friend.');
+      typed = s.toUpperCase();
+      message = '';
+    } else if (direct && state === 'join') {
+      if (!s.startsWith('FP1-H-')) return info('Paste the invite from the host.');
+      connect(1, s);
+    } else if (direct && state === 'invite' && !session.seat) {
+      if (!s.startsWith('FP1-J-')) return info('Paste your friend’s reply.');
+      show('connecting');
+      session.accept(s);
+    }
+  }
+  async function read() {
+    try {
+      paste(await navigator.clipboard.readText());
+    } catch {
+      info('Use Command-V to paste.');
+    }
+  }
+  function change(dir) {
+    if (state === 'home') choice = (choice + 3 + dir) % 3;
+    else if (state === 'ready' && session.seat && !session.localReady) {
+      session.rival = 3 - session.fighter - session.rival;
+    } else return;
+    Sound.play('move');
+  }
+  function confirmChoice() {
+    Sound.play('select');
+    if (state === 'home') {
+      if (slot === 0) connect(0);
+      else show('join');
+    } else if (state === 'join') {
+      if (!direct && typed.length === 6) connect(1, typed);
+      else if (direct) read();
+      else info('Enter all six characters.');
+    } else if (state === 'invite') copy();
+    else if (state === 'ready' || state === 'results') session.ready();
+    else if (state === 'error') leave();
+  }
+  function toggle() {
+    direct = !direct;
+    Sound.play('move');
+    show('home');
+  }
+  function inputKey(k) {
+    if (k === 'Escape') return back();
+    if (state === 'join' && !direct) {
+      if (k === 'Backspace') typed = typed.slice(0, -1);
+      else if (/^(Key[A-HJ-NP-Z]|Digit[2-9])$/.test(k) && typed.length < 6) {
+        typed += k.slice(-1);
+        message = '';
+        Sound.play('move');
+      } else if (k === 'Enter' || k === 'Space') confirmChoice();
+      return;
+    }
+    if (['Enter', 'Space', 'KeyJ'].includes(k)) return confirmChoice();
+    if (state === 'home') {
+      if (k === 'Tab') return toggle();
+      if (['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(k)) {
+        slot = 1 - slot;
+        Sound.play('move');
+        return;
+      }
+    }
+    if (['ArrowLeft', 'KeyA'].includes(k)) change(-1);
+    if (['ArrowRight', 'KeyD'].includes(k)) change(1);
+    if (state === 'invite' && direct && !session.seat && k === 'KeyV') read();
+  }
+  function action(label, fn = confirmChoice) {
+    const prev = slot;
+    slot = 0;
+    menuList(91, 486, [label], 407, 56);
+    regions.at(-1).fn = fn;
+    slot = prev;
+  }
+  function nameplate(id, arrows) {
+    const label = ['Minato Namikaze', 'Whis', 'Sasuke Uchiha'][id];
+    brush(591, 541, 544, 69, '#050b22ee');
+    txt(label, 855, 575, 41, paper, 'center', brushName, 5, 0.04);
+    txt(
+      ['Flying Raijin', 'Ultra Instinct', 'Rinnegan'][id],
+      855,
+      629,
+      23,
+      colors[id],
+      'center',
+      display,
+      4,
+      0.09,
+    );
+    if (arrows)
+      for (const side of [-1, 1]) {
+        const x = 855 + side * 241;
+        poly(gold, x + 9 * side, 575, x - 5 * side, 565, x - 5 * side, 585);
+        region(x - 28, 545, 56, 60, -1, () => change(side));
+      }
+  }
+  const line = (s, y, n = 20, col = paper) => txt(s, 72, y, n, col, 'left', plain, 2);
+  const heading = (s, y = 208, n = 36, col = paper) =>
+    txt(s, 71, y, n, col, 'left', brushTitle, 5, 0.03);
+  function draw() {
+    const ready = state === 'ready',
+      result = state === 'results',
+      canPick = ready && session.seat && !session.localReady;
+    const id = ready || result ? (session.seat ? session.rival : session.fighter) : choice;
+    Stage.portrait(id, t + carry * 0.06);
+    rect(0, 0, 737, 720, shade(0, 0, 737, 0, ['#040718fa', '#08112aee', '#0b172cc0', '#0c132100']));
+    heading('Online Versus', 88, 50);
+    brush(46, 134, 475, 5, gold);
+    nameplate(id, state === 'home' || canPick);
+    const help = [];
+    if (state === 'home') {
+      heading(direct ? 'Direct Invite' : 'Private Room', 210, 34, gold);
+      line(
+        direct ? 'Exchange an invite and a reply.' : 'Share a six-character code with a friend.',
+        269,
+      );
+      line(
+        direct
+          ? 'Only share network details with someone you trust.'
+          : 'Choose a fighter before hosting.',
+        303,
+        17,
+        '#bdd4f3',
+      );
+      menuList(
+        91,
+        392,
+        direct ? ['Create Invite', 'Join by Invite'] : ['Create Room', 'Join Room'],
+        379,
+        63,
+      );
+      line('YOU     /     ' + names[id].toUpperCase(), 544, 18, colors[id]);
+      help.push(
+        ['← →', 'Fighter'],
+        ['↑↓', 'Select'],
+        ['Enter', 'Confirm', confirmChoice],
+        ['Tab', direct ? 'Room codes' : 'Direct invite', toggle],
+      );
+    } else if (state === 'connecting') {
+      heading('Connecting' + '.'.repeat(1 + (Math.floor(t / 21) % 3)), 298, 37, gold);
+      line('Preparing your match.', 367);
+    } else if (state === 'invite' && !direct) {
+      heading('Room Code', 220, 33, gold);
+      txt(invitation.split('').join(' '), 71, 302, 60, paper, 'left', display, 5, 0.05);
+      line('Send this code to your friend.', 376);
+      line('Waiting for a rival' + '.'.repeat(1 + (Math.floor(t / 21) % 3)), 412, 19, '#aedffa');
+      action('Copy Code', copy);
+      help.push(['⌘C', 'Copy', copy]);
+    } else if (state === 'join' && !direct) {
+      heading('Join Room', 210, 37, gold);
+      line('Enter the six-character code.', 265);
+      for (let i = 0; i < 6; i++) {
+        const x = 72 + i * 69;
+        brush(x, 357, 55, 5, i === typed.length ? gold : '#a9b8d2');
+        txt(typed[i] || '', x + 26, 327, 42, paper, 'center', display, 3);
+      }
+      action('Join Room');
+      help.push(['⌘V', 'Paste', read], ['Enter', 'Join', confirmChoice]);
+    } else if (state === 'join') {
+      heading('Direct Invite', 220, 37, gold);
+      line('Paste your friend’s full invite.', 296);
+      line('You’ll get a reply to send back.', 333, 18, '#bdd4f3');
+      action('Paste Invite', read);
+      help.push(['⌘V', 'Paste', read]);
+    } else if (state === 'invite') {
+      heading(session.seat ? 'Send Reply' : 'Your Invite', 219, 36, gold);
+      line(
+        session.seat
+          ? 'Copy the reply and send it to the host.'
+          : 'Copy the invite and send it to a friend.',
+        287,
+      );
+      line(
+        session.seat
+          ? 'Stay here until they paste your reply.'
+          : 'Paste their reply here to connect.',
+        322,
+        18,
+        '#bdd4f3',
+      );
+      line('Direct invites expire in three minutes.', 374, 16, '#bdd4f3');
+      action(session.seat ? 'Copy Reply' : 'Copy Invite', copy);
+      help.push(['⌘C', 'Copy', copy]);
+      if (!session.seat) help.push(['⌘V', 'Paste reply', read]);
+    } else if (ready || result) {
+      heading(
+        result ? (battle.win === session.seat ? 'Victory' : 'Defeat') : 'Rival Connected',
+        212,
+        37,
+        gold,
+      );
+      const theirId = session.seat ? session.fighter : session.rival;
+      line('YOU     /     ' + names[id].toUpperCase(), 279, 20, colors[id]);
+      line(
+        'RIVAL   /     ' +
+          (!session.seat && !session.remoteReady && ready
+            ? 'CHOOSING'
+            : names[theirId].toUpperCase()),
+        319,
+      );
+      if (result)
+        line(
+          'Rounds won     ' + battle.score[session.seat] + '  –  ' + battle.score[1 - session.seat],
+          363,
+        );
+      else if (canPick) line('Choose your fighter with ← and →.', 365, 18, '#bdd4f3');
+      if (session.localReady) heading('Waiting for rival…', 486, 31);
+      else action(result ? 'Rematch' : 'Ready');
+      line(
+        (session.remoteReady ? 'Rival ready' : 'Connected') +
+          (session.latency == null ? '' : '   /   ' + session.latency + ' ms'),
+        553,
+        17,
+        '#9ff3ea',
+      );
+      if (canPick) help.push(['← →', 'Fighter']);
+      if (!session.localReady) help.push(['Enter', result ? 'Rematch' : 'Ready', confirmChoice]);
+    } else if (state === 'error') {
+      heading('Match Closed', 221, 35, gold);
+      let row = '',
+        y = 293;
+      for (const word of String(message).split(' ')) {
+        if (row.length + word.length > 42) {
+          line(row, y, 18);
+          y += 28;
+          row = '';
+        }
+        row += word + ' ';
+      }
+      line(row, y, 18);
+      action('Back to Lobby', leave);
+    }
+    if (state !== 'error' && message && until > t) line(message, 594, 17, '#ffe179');
+    help.push(['Esc', state === 'home' ? 'Main menu' : ready || result ? 'Leave' : 'Back', back]);
+    hints(help);
+  }
+  function hud() {
+    if (!session?.playing) return;
+    if (leaving) {
+      brush(300, 560, 690, 70, '#05081cf2');
+      txt(
+        'Leave match?   Enter  /  Leave     Esc  /  Keep fighting',
+        640,
+        593,
+        23,
+        paper,
+        'center',
+        plain,
+      );
+      region(425, 563, 243, 60, -1, leave);
+      region(670, 563, 238, 60, -1, back);
+    }
+    if (waiting > 12) {
+      brush(392, 485, 495, 52, '#080c23ee');
+      txt('Waiting for connection…', 640, 510, 27, gold, 'center', display, 4);
+    }
+    if (battle.cut) return;
+    const ping = session.latency;
+    brush(20, 656, 166, 39, '#060a20df');
+    for (let i = 0; i < 4; i++)
+      rect(
+        39 + i * 6,
+        684 - 4 * (i + 1),
+        4,
+        (i + 1) * 4,
+        ping == null || ping < 155 - 32 * i ? '#74ebda' : '#575778',
+      );
+    txt(ping == null ? 'ONLINE' : ping + ' ms', 107, 677, 17, paper, 'center', plain);
+    txt('Esc  /  Leave', 1207, 678, 16, paper, 'center', plain, 3);
+    region(1135, 652, 145, 54, -1, back);
+  }
+  function tick(read) {
+    if (!session?.playing) return;
+    session.tick(() => (leaving ? { dir: 0, depth: 0, guard: false, press: '' } : read()));
+    waiting = session?.match?.stalled ? waiting + 1 : 0;
+  }
+  return {
+    enter,
+    back,
+    leave,
+    paste,
+    copyText,
+    copied,
+    draw,
+    tick,
+    hud,
+    input: inputKey,
+    get state() {
+      return state;
+    },
+    get session() {
+      return session;
+    },
+    get leaving() {
+      return leaving;
+    },
+  };
+})();

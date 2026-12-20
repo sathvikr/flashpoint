@@ -1,0 +1,286 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const scripts = ['battle.js', 'netcode.js'].map((path) =>
+  readFileSync(join(__dirname, path), 'utf8'),
+);
+const source = scripts.join('\n') + '\n;({ Battle, NetMatch })';
+const seed = 0x90234532;
+const idle = () => ({ dir: 0, depth: 0, guard: false, press: '' });
+
+// Isolated pages with separate audio mixers. Randomness outside the match
+// seed would allow a menu sound or a rendered particle to change combat.
+function page(choice = 0, rival) {
+  const audio = [];
+  const math = Object.create(Math);
+  math.random = () => assert.fail('Unexpected global randomness during network combat');
+  const { Battle, NetMatch } = vm.runInNewContext(source, {
+    Math: math,
+    Sound: {
+      play(...event) {
+        audio.push(event);
+      },
+    },
+  });
+  const battle = new Battle(3, choice, 1, true, rival);
+  battle.netSeed = seed;
+  return { battle, NetMatch, audio };
+}
+
+function generator(start) {
+  return (n) => {
+    start = (Math.imul(start, 22695477) + 1) >>> 0;
+    return Math.floor((start / 4294967296) * n);
+  };
+}
+
+// Deliver reliable packets in order, with different jitter in each direction,
+// one longer traffic pause and occasional missed display frames on one side.
+function play(choice, prepare, controls, rival) {
+  const reference = page(choice, rival);
+  prepare(reference.battle);
+  const delay = reference.NetMatch.delay;
+  const queues = [[], []],
+    random = generator(9901);
+  let clock = 0,
+    stalls = 0,
+    replayedRewind = false;
+  const peers = [0, 1].map((seat) => {
+    const p = page(choice, rival);
+    prepare(p.battle);
+    p.battle.localSeat = seat;
+    const match = new p.NetMatch({
+      seat,
+      battle: p.battle,
+      seed,
+      fail: (message) => assert.fail(message + ' at ' + clock),
+      send(packet) {
+        assert.equal(packet.t, 'input');
+        const wait = seat ? 5 + random(8) : 2 + random(6);
+        queues[1 - seat].push({ packet: JSON.parse(JSON.stringify(packet)), at: clock + wait });
+      },
+    });
+    return { ...p, match, reads: 0 };
+  });
+  const sample = (seat, n) => ({ ...idle(), ...controls(seat, n) });
+  let length = 0,
+    warps = 0,
+    rewinds = 0;
+  while (!reference.battle.done && length < 4000) {
+    const b = reference.battle;
+    const wasRewinding = !!b.rewind;
+    b.tick([0, 1].map((seat) => (length < delay ? idle() : sample(seat, length - delay))));
+    if (b.p.some((f) => f.hidden === 3) && !b.stop) warps++;
+    if (b.rewind && !wasRewinding) rewinds++;
+    length++;
+  }
+  assert.ok(reference.battle.done, 'the scripted match must end');
+  while (clock < 6000 && !peers.every((p) => p.match.done)) {
+    for (const [seat, p] of peers.entries()) {
+      const { battle, match } = p;
+      const q = queues[seat];
+      while (q.length && q[0].at <= clock && !(clock >= 40 && clock < 65)) {
+        const { packet } = q.shift();
+        if (packet.end) assert.equal(match.done, false);
+        match.receive(packet);
+      }
+      if (seat && clock % 49 === 1) continue;
+      const reads = p.reads,
+        round = battle.round,
+        roster = battle.p;
+      const before = match.rollbacks;
+      const advanced = match.tick(() => sample(seat, p.reads++));
+      if (!advanced) assert.equal(p.reads, reads, 'lost a command to a stall');
+      if (match.stalled) stalls++;
+      if (match.rollbacks > before && battle.rewind?.t > 0) replayedRewind = true;
+      if (round === battle.round) assert.equal(battle.p, roster, 'rollback reset the camera');
+      assert.ok(match.frame - match.confirmed <= 10);
+    }
+    clock++;
+  }
+  for (const p of peers) {
+    assert.ok(p.match.done);
+    assert.equal(p.match.confirmed, length);
+    assert.equal(p.reads, length);
+    assert.ok(p.match.rollbacks > 0);
+    assert.equal(p.match.frames.size, 0);
+    assert.deepEqual(p.audio, reference.audio, 'a predicted sound was lost or played twice');
+    const { localSeat, ...state } = p.battle;
+    assert.equal(localSeat, p.match.seat);
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(state)),
+      JSON.parse(JSON.stringify(reference.battle)),
+    );
+  }
+  assert.ok(stalls > 0);
+  return { warps, rewinds, replayedRewind, battle: reference.battle };
+}
+
+for (const choice of [0, 1]) {
+  test(
+    'P' +
+      (choice + 1) +
+      ' Minato • delayed combat, random warps and rewind match an offline replay',
+    () => {
+      const random = generator(4343);
+      const buttons = [
+        'jab',
+        'shot',
+        'fan',
+        'chase',
+        'step',
+        'dash',
+        'evade',
+        'assist',
+        'heavy',
+        'jump',
+        'rise',
+        'super',
+        'barrage',
+        'nova',
+      ];
+      const moves = [0, 1].map(() =>
+        Array.from({ length: 2100 }, () => ({
+          dir: random(3) - 1,
+          depth: random(3) - 1,
+          guard: random(6) === 0,
+          press: random(8) === 0 ? buttons[random(buttons.length)] : '',
+        })),
+      );
+      const prepare = (b) => {
+        b.intro = 0;
+        b.clock = 900;
+        b.score = [1, 1];
+        b.p[1 - choice].energy = 100;
+      };
+      const result = play(choice, prepare, (seat, t) => {
+        if (t >= 260) return moves[seat][t];
+        if (seat !== choice) return { press: t === 238 ? 'nova' : '' };
+        return {
+          dir: t > 80 && t < 110 ? (choice ? -1 : 1) : 0,
+          depth: t > 200 && t < 237 ? -1 : 0,
+          press: { 0: 'fan', 70: 'step', 102: 'assist', 135: 'fan', 190: 'step' }[t] || '',
+        };
+      });
+      assert.ok(result.warps >= 2 && result.rewinds >= 1 && result.replayedRewind);
+    },
+  );
+}
+
+test('Sasuke swaps and genjutsu replay against Whis in either seat', () => {
+  for (const sasuke of [0, 1]) {
+    const result = play(
+      sasuke ? 1 : 2,
+      (b) => {
+        b.intro = 0;
+        b.clock = 365;
+        b.score = [1, 1];
+        b.p[0].x = -230;
+        b.p[1].x = 230;
+        for (const f of b.p) f.energy = 100;
+      },
+      (seat, t) => ({
+        press:
+          seat === sasuke
+            ? { 0: 'nova', 99: 'step', 118: 'shot', 222: 'fan' }[t] || ''
+            : t === 127
+              ? 'nova'
+              : '',
+        depth: t > 127 ? (t % 4 < 2 ? 1 : -1) : 0,
+      }),
+      sasuke ? 2 : 1,
+    );
+    assert.equal(result.rewinds, 1);
+    assert.ok(result.battle.p[1 - sasuke].hp <= 90);
+  }
+});
+
+test('both peers confirm the same final frame after a round reset', () => {
+  const result = play(
+    0,
+    (b) => {
+      b.clock = 230;
+    },
+    (seat, t) => (seat ? { guard: t % 37 === 0 } : t % 32 === 0 ? { press: 'shot' } : {}),
+  );
+  assert.equal(result.battle.round, 2);
+  assert.deepEqual([...result.battle.score], [2, 0]);
+});
+
+test('malformed commands, sequence gaps and invalid checkpoints terminate once', () => {
+  const { battle, NetMatch } = page();
+  const n = NetMatch.delay;
+  for (const packet of [
+    null,
+    { t: 'other' },
+    { t: 'input', n: n + 1, v: 0 },
+    { t: 'input', n, v: -1 },
+    { t: 'input', n, v: 0.5 },
+    { t: 'input', n, v: 18 * NetMatch.buttons.length },
+    { t: 'input', n, v: 'jab' },
+    { t: 'input', check: 999, hash: 1, end: false },
+  ]) {
+    const errors = [];
+    const match = new NetMatch({
+      battle,
+      seed: 0,
+      seat: 0,
+      send: assert.fail,
+      fail: (m) => errors.push(m),
+    });
+    match.receive(packet);
+    match.receive(packet);
+    assert.equal(errors.length, 1);
+    assert.equal(match.tick(assert.fail), false);
+    assert.equal(match.done, false);
+  }
+});
+
+test('an uncorrectable disagreement stops play at a confirmed checkpoint', () => {
+  const peers = [],
+    errors = [];
+  for (const seat of [0, 1]) {
+    const { battle, NetMatch } = page();
+    battle.p[0].hp -= seat;
+    peers.push(
+      new NetMatch({
+        battle,
+        seed,
+        seat,
+        send: (p) => peers[1 - seat].receive(p),
+        fail: (reason) => errors.push(reason),
+      }),
+    );
+  }
+  for (let i = 0; i < 72; i++) for (const p of peers) p.tick(idle);
+  assert.ok(errors.some((reason) => /sync/i.test(reason)));
+  assert.ok(peers.every((p) => p.failed && !p.done));
+});
+
+test('separate peers replay live Amaterasu zones, swap slashes and full Susanoo', () => {
+  for (const seat of [0, 1]) {
+    const result = play(
+      seat ? 1 : 2,
+      (b) => {
+        b.intro = 0;
+        b.clock = 359;
+        b.score = [1, 1];
+        b.p[0].x = -215;
+        b.p[1].x = 215;
+        b.p[seat].energy = 100;
+      },
+      (i, t) => ({
+        press:
+          i === seat
+            ? { 0: 'amaterasu', 57: 'susanoo', 220: 'step' }[t] || ''
+            : { 142: 'dash', 162: 'jab', 185: 'jab' }[t] || '',
+      }),
+      seat ? 2 : 1,
+    );
+    assert.ok(result.battle.p[1 - seat].hp <= 56);
+  }
+});

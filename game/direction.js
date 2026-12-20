@@ -1,0 +1,453 @@
+'use strict';
+// A two-subject camera. All distances are in metres. The baseline is the
+// line between the actors, with an unbroken orientation through cross-ups.
+window.makeDirector = function (camera) {
+  const T = THREE,
+    V = T.Vector3,
+    { cos, sin, atan2, abs, max, min } = Math;
+  const curve = (from, to, v) => T.MathUtils.smoothstep(v, from, to);
+  const center = new V(),
+    front = new V(),
+    side = new V(),
+    look = new V(),
+    offset = new V();
+  let safety = 0;
+  const eyeSpace = new V(),
+    trace = new V(),
+    hook = new V();
+  let fightWeight = 0,
+    chase = 0,
+    bank = 0,
+    push = 0;
+  const cameraKeys = {
+    // Side, elevation and roll as Minato transfers between the two feet.
+    // Every strike has a deliberate sight line along its moving limb.
+    tag: [0.21, 0.09, 0.018, 'handL'],
+    jab: [-0.44, 0.068, -0.028, 'handR'],
+    kick: [0.26, -0.101, 0.063, 'footR'],
+    cross: [-0.35, 0.133, -0.049, 'handR'],
+    step: [-0.39, 0.091, -0.054, 'handR'],
+    heavy: [0.35, 0.119, 0.03, 'handR'],
+    rise: [0.31, -0.115, 0.038, 'handR'],
+    finish: [-0.52, 0.084, -0.068, 'handR'],
+    super: [-0.44, 0.033, 0.048, 'handR'],
+    air: [0.21, 0.099, -0.032, 'footR'],
+    arc: [-0.27, -0.09, 0.047, 'handR'],
+    wheel: [-0.46, -0.17, 0.068, 'handR'],
+    dive: [0.19, 0.23, -0.041, 'handL'],
+    brand: [-0.28, 0.08, -0.048, 'handR'],
+    lift: [0.42, -0.11, 0.055, 'handR'],
+    snare: [-0.41, 0.055, -0.04, 'handL'],
+    burial: [0.33, 0.17, 0.047, 'head'],
+    planet: [-0.2, 0.21, -0.052, 'handL'],
+    fireball: [0.39, 0.01, 0.03, 'head'],
+    susanoo: [-0.38, -0.008, 0.047, 'handL'],
+  };
+  // Whis moves through the guard in a single advancing phrase. Keep the
+  // camera on one side of the staff's arc from the sweep to the final blow.
+  const angelKeys = {
+    jab: [-0.26, 0.084, 0.024, 'handR'],
+    kick: [-0.13, -0.044, -0.035, 'footR'],
+    cross: [0.21, 0.16, -0.051, 'handL'],
+    finish: [0.43, -0.09, 0.052, 'handL'],
+    heavy: [0.26, 0.146, 0.035, 'handL'],
+  };
+  let yaw = 0,
+    distance = 0,
+    altitude = 0,
+    impact = 0,
+    beat = 0,
+    stride = 0;
+  return function frame(b, rigs, clock, dt, reset, portrait) {
+    const [a, b2] = b.p,
+      p = rigs[a.id].root.position,
+      other = rigs[b2.id].root.position;
+    const seconds = clock / 60,
+      half = Math.hypot(p.x - other.x, p.z - other.z) / 2;
+    const boom = b.fx.find((e) => e.type === 'shockwave');
+
+    // Either ninja can own the shot. In a sword / kunai match pick the
+    // active striker, using the most recent contact to settle cross-ups.
+    const ninja =
+      a.id === 1
+        ? b2
+        : b2.id === 1
+          ? a
+          : b2.move && (!a.move || b.beat?.attacker === b2.id)
+            ? b2
+            : a;
+    const whis = ninja === a ? b2 : a;
+    const launching = !ninja.id && ninja.mode === 'nova' && ninja.t > 7 && ninja.t <= 20;
+    const pillar =
+      whis.mode === 'barrage' && !b.cut && whis.focusPoint ? 1 - curve(39, 57, whis.t) : 0;
+    const rewind = b.rewind && !b.cut ? 1 - curve(18, b.rewind.duration, whis.t) : 0;
+    const dodge = whis.dodge > 0 ? curve(0, 8, whis.dodge) * (1 - curve(8, 14, whis.dodge)) : 0;
+    const slicing = ninja.mode === 'barrage';
+    const move = slicing ? ['cross', 'kick', 'rise', 'finish'][ninja.slice] : ninja.mode;
+    const angel =
+      whis.id === 1 && !!angelKeys[whis.mode] && (!cameraKeys[move] || b.beat?.attacker === 1);
+    const attacker = angel ? whis : ninja;
+    const defender = angel ? ninja : whis;
+    const shot = angel ? angelKeys[whis.mode] : cameraKeys[move];
+    const marker = b.beat;
+    const age = marker ? clock - marker.at : 1000;
+    const incoming = marker?.attacker === ninja.id && !marker.guard;
+    const launchAge = incoming && marker.launch ? age : 1000;
+    const airborneChase = launchAge < 48 && ['barrage', 'finish', 'super'].includes(marker.attack);
+    const since = clock - b.time + attacker.t - attacker.contactTick;
+    const nearAttack = shot && !b.cut && half < 2.5 && since < 7 && launchAge > 16;
+    const pulse =
+      marker?.attacker === attacker.id && !marker.guard && age < 15
+        ? curve(-1, 2, age) * (1 - curve(2, 14, age))
+        : 0;
+    const aim = nearAttack ? curve(-8, -1, since) * (1 - curve(0, 6, since)) : 0;
+    const signSide = ninja.side;
+    const sweeping = slicing && ninja.t <= 47 && !b.cut;
+    const following = slicing && ninja.slice === 3 && ninja.t < 46;
+    const running = b.p.some((f) => f.mode === 'run' || f.mode === 'dash');
+    const swing = b.p.some((f) => f.move && !ranged.includes(f.mode) && f.t <= f.move[1] + 2);
+    const up = max(p.y, other.y);
+    const approach = (n) => (reset ? 1 : 1 - Math.exp(-dt * n));
+    const fadeIntro = b.kind !== 2 && !b.film ? 1 - curve(0, 92, clock) : 0;
+    impact = lerp(impact, b.impact > 0 || b.stop > 0 ? 1 : 0, approach(0.18));
+    beat = lerp(beat, swing ? 1 : 0, approach(0.11));
+    stride = lerp(stride, running ? 1 : 0, approach(0.13));
+    // Forward travel favours the near fighter's shoulder. In-fighting opens
+    // the angle so the attack and the opponent's reaction remain legible.
+    fightWeight = lerp(fightWeight, nearAttack ? 1 : 0, approach(nearAttack ? 0.34 : 0.13));
+    chase = lerp(
+      chase,
+      airborneChase ? curve(1, 17, launchAge) * (1 - curve(27, 48, launchAge)) : 0,
+      approach(0.19),
+    );
+    push = lerp(push, max(aim * 0.65, pulse), approach(0.42));
+    const range = curve(0.52, 4.45, half);
+    const drift = 0.19 * sin(seconds * 0.94) + 0.068 * sin(seconds * 1.61);
+    const bearing = atan2(-b.axis.z, b.axis.x);
+    const lead = (b.kind === 1 && !b.film ? 0.6 : 1) * (a.face || 1);
+    let goal =
+      bearing +
+      drift -
+      lead * (0.22 + 1.02 * range + 0.16 * curve(4, 10, half) + stride * 0.13) +
+      0.32 * beat;
+    // Keep the combatants separated when they close the initial gap early.
+    goal += fadeIntro * 1.31 * curve(0.6, 2.6, half);
+    if (b.ending > 1) goal += 0.85 * curve(0, 104, b.ending);
+    if (b.film) goal += 0.32 * sin(clock * 0.021);
+    // Build the orbit from actual approach vectors. Advance the lens
+    // through each exit rather than oscillating on an unrelated clock.
+    if (nearAttack) {
+      let shift = shot[0] * attacker.face;
+      if (sweeping) {
+        shift = signSide * ([-0.21, -0.08, -0.24, -0.39][ninja.slice] - 0.16 * curve(-6, 4, since));
+      }
+      const desired = bearing + shift;
+      goal += atan2(sin(desired - goal), cos(desired - goal)) * fightWeight;
+    }
+    // Stay on the strike side until the airborne finisher releases. Ease
+    // directly into the over-shoulder pursuit without reversing the pan.
+    if (airborneChase && launchAge < 19 && marker.attack === 'barrage') {
+      const target = bearing - marker.dir * lerp(0.36, 1.07, curve(1, 19, launchAge));
+      goal += atan2(sin(target - goal), cos(target - goal)) * (1 - curve(15, 19, launchAge));
+    }
+    if (chase > 0.01 && marker) {
+      const follow = bearing - marker.dir * 1.125;
+      goal += atan2(sin(follow - goal), cos(follow - goal)) * chase;
+    }
+    goal += whis.face * (0.24 * pillar - 0.21 * rewind) + dodge * (whis.dodgeSide || 1) * 0.15;
+    // Settle into a wider side view under the cut-in. A fighter can
+    // cross the other one several times as the kunai jumps play back.
+    if (b.rewind) {
+      const phase = b.rewind.t / b.rewind.duration;
+      goal = bearing + whis.face * (0.3 - 0.53 * phase);
+    }
+    if (b.impactSide) goal = bearing + b.impactSide * (0.44 - 0.99 * curve(0, 26, b.stop));
+    const changing = abs(a.vz) + abs(b2.vz) > 1;
+    yaw +=
+      atan2(sin(goal - yaw), cos(goal - yaw)) *
+      approach(
+        ninja.mode === 'tag'
+          ? 0.24
+          : sweeping
+            ? 0.155
+            : changing
+              ? 0.16
+              : 0.059 + 0.055 * fightWeight + 0.037 * chase,
+      );
+    const relative = yaw - bearing;
+    const depth = half * sin(relative),
+      parallel = half * cos(relative);
+    let margin =
+      4.52 + 0.37 * up - 0.07 * range - 0.64 * beat - 0.66 * impact + 0.3 * cos(seconds * 0.73);
+    margin = lerp(margin, 3.87 + 0.37 * up - 0.42 * push + 0.28 * (following ? 1 : 0), fightWeight);
+    const slamWeight =
+      marker?.attack === 'barrage' && launchAge < 22
+        ? curve(0, 6, launchAge) * (1 - curve(10, 22, launchAge))
+        : 0;
+    margin -= 0.52 * slamWeight;
+    margin += 0.57 * pillar + 0.48 * rewind - 0.37 * dodge;
+    const blast = boom ? curve(3, 17, clock - boom.born) * (1 - curve(19, 36, boom.t)) : 0;
+    const framing =
+      abs(depth) + max(margin, 1.22 * abs(parallel) + 0.92) + blast * 1.95 + 0.7 * fadeIntro;
+    distance = lerp(distance, framing, approach(framing > distance ? 0.24 : 0.092));
+    distance = max(distance, abs(depth) + max(2.84, 0.88 * abs(parallel) + 0.66));
+    const trackingHeight = shot ? shot[1] + (following ? 0.22 * (1 - curve(-7, 1, since)) : 0) : 0;
+    altitude = lerp(
+      altitude,
+      lerp(
+        (launching ? 0.43 : 0.014 + 0.067 * range + 0.047 * sin(0.79 * seconds)) +
+          0.14 * fadeIntro -
+          0.08 * impact +
+          0.065 * stride +
+          0.065 * blast,
+        trackingHeight,
+        fightWeight,
+      ) -
+        0.055 * chase +
+        0.124 * pillar +
+        0.21 * rewind,
+      approach(launching || sweeping ? 0.18 : 0.09 + 0.078 * fightWeight),
+    );
+    front.set(sin(yaw), 0, cos(yaw));
+    side.set(front.z, 0, -front.x);
+    look.copy(p).lerp(other, 0.5);
+    look.y = 1.08 + 0.54 * up + 0.08 * range + 0.16 * rewind;
+    look.addScaledVector(side, ((depth * parallel) / distance) * 0.81);
+    // The defender is the visual anchor while Minato is gone. Follow the
+    // incoming wrist/heel through contact, then hand off to the launched body.
+    if (shot && fightWeight > 0.01) {
+      const weight = aim * fightWeight * (attacker.hidden ? 0 : 0.28);
+      rigs[attacker.id].bones[shot[3]].getWorldPosition(trace);
+      hook.copy(rigs[defender.id].root.position);
+      hook.y += 1.12;
+      look.lerp(hook, fightWeight * (attacker.hidden ? 0.52 : 0.15));
+      trace.y = clamp(trace.y, look.y - 0.46, look.y + 0.4);
+      look.lerp(trace, weight);
+    }
+    if (chase > 0.01) {
+      hook.copy(rigs[whis.id].root.position);
+      hook.y += 0.81;
+      look.lerp(hook, 0.19 * chase);
+    }
+    if (pillar) {
+      // Keep the original impact point visible when Minato runs clear.
+      hook
+        .set(whis.focusPoint.x / 143, 1.9, whis.focusPoint.z / 143)
+        .sub(look)
+        .clampLength(0, 2.6);
+      look.addScaledVector(hook, 0.16 * pillar);
+    }
+    if (dodge) {
+      rigs[1].bones.head.getWorldPosition(trace);
+      look.lerp(trace, 0.14 * dodge);
+    }
+    center.lerp(look, approach(a.hidden || b2.hidden ? 0.29 : 0.166 + 0.075 * fightWeight));
+    offset.subVectors(center, look);
+    if (offset.length() > 0.68) center.copy(look).addScaledVector(offset, 0.68 / offset.length());
+    // Compensate for perspective foreshortening at the near end of the line.
+    look.copy(center);
+    look.y -= ((altitude * depth * depth) / distance) * 0.77;
+    camera.position.copy(look).addScaledVector(front, distance);
+    camera.position.y += altitude * distance;
+    let roll =
+      -0.063 * slamWeight * ninja.face -
+      0.027 * sin(seconds) * beat +
+      0.018 * sin(seconds * 0.53) * range;
+    bank = lerp(
+      bank,
+      shot ? shot[2] * attacker.face * fightWeight * (0.3 + 0.7 * aim) : 0,
+      approach(0.19),
+    );
+    roll += bank + 0.042 * (whis.dodgeSide || 1) * dodge - 0.031 * rewind;
+    let lens = 43.4 + stride * 1.35 + 1.8 * fadeIntro - 1.58 * push + chase * 2.4;
+    // A short tracking shot during the confirmed Rasengan. Hit-stop freezes
+    // button timing, but the camera, shoulders and the vortex follow through.
+    const contact = b.impactSide && b.stop > 0;
+    if (contact) {
+      const u = curve(0, 26, 26 - b.stop + clock - b.time);
+      const angle = bearing + b.impactSide * lerp(-0.65, 0.35, u);
+      front.set(sin(angle), 0, cos(angle));
+      const punch = rigs[0].bones.handR.getWorldPosition(look);
+      look.lerp(center, 0.41);
+      look.y += 0.24 + 0.08 * u;
+      camera.position.copy(punch).addScaledVector(front, lerp(2.64, 2.21, u));
+      camera.position.y += 0.39 - 0.69 * u;
+      roll = b.impactSide * lerp(0.21, -0.12, u);
+      lens = 41.5 - 1.8 * u;
+    }
+    if (portrait && !a.id) {
+      // Bring the grip into the foreground while keeping the blade clear
+      // of the menu and the brush-stroke nameplate.
+      const arc = 0.322 + 0.023 * sin(seconds * 0.63);
+      front.set(sin(arc), 0, cos(arc)).applyQuaternion(rigs[0].root.quaternion);
+      side.set(front.z, 0, -front.x);
+      rigs[0].bones.head.getWorldPosition(look);
+      look.y -= 0.267;
+      look.addScaledVector(side, -0.56);
+      camera.position.copy(look).addScaledVector(front, 1.82);
+      camera.position.y += 0.27;
+      lens = 38;
+      roll = 0;
+    } else if ((portrait && a.id === 2) || (b.cut && b.action.id === 2 && !portrait)) {
+      const r = rigs[2];
+      const u = portrait
+        ? 0.45 + 0.2 * sin(seconds)
+        : curve(0, 1, (38 - b.cut + clock - b.time) / 38);
+      const eye = !portrait && b.action.mode === 'nova';
+      const chidori = !portrait && b.action.mode === 'super';
+      const arc = portrait
+        ? 0.27 + 0.045 * sin(seconds * 0.74)
+        : eye
+          ? 0.6 - 0.7 * u
+          : -0.65 + 1.17 * u;
+      front.set(sin(arc), 0, cos(arc)).applyQuaternion(r.root.quaternion);
+      side.set(front.z, 0, -front.x);
+      r.bones.head.getWorldPosition(look);
+      if (portrait) {
+        look.addScaledVector(side, -0.66);
+        look.y -= 0.342;
+      } else if (!eye) {
+        r.bones.handL.getWorldPosition(trace);
+        look.lerp(trace, chidori ? 0.1 + 0.17 * u : 0.14 + 0.25 * u);
+      }
+      camera.position
+        .copy(look)
+        .addScaledVector(
+          front,
+          portrait ? 2.23 : eye ? 1.29 - 0.69 * u : chidori ? 1.66 - 0.46 * u : 1.62 + 0.97 * u,
+        );
+      camera.position.y += portrait
+        ? 0.155
+        : eye
+          ? 0.04
+          : chidori
+            ? 0.18 + 0.16 * u
+            : -0.04 + 0.32 * u;
+      lens = 38;
+      roll = portrait || eye ? 0 : 0.094 - 0.16 * u;
+    } else if (b.cut && b.action.id === 1 && !portrait) {
+      // Approach from the open hand side so the staff and its glow don't
+      // obscure his expression. On the rewind the orbit runs in reverse.
+      const rig = rigs[1],
+        reverse = b.action.mode === 'nova';
+      const u = clamp((38 - b.cut + clock - b.time) / 38, 0, 1);
+      const rise = curve(0.14, 0.91, u),
+        arc = reverse ? -0.99 + 0.67 * u : -0.19 - 0.69 * u;
+      front.set(sin(arc), 0, cos(arc)).applyQuaternion(rig.root.quaternion);
+      rig.bones.head.getWorldPosition(look);
+      trace.set(0, 0.98, 0).applyMatrix4(rig.staff.matrixWorld);
+      look.lerp(trace, 0.26 * rise);
+      look.y -= 0.035 + 0.094 * sin(Math.PI * u);
+      camera.position.copy(look).addScaledVector(front, 1.42 + 1.62 * rise);
+      camera.position.y += reverse ? -0.084 + 0.47 * u : 0.18 - 0.49 * u;
+      lens = 39 + 2.4 * rise;
+      roll = (reverse ? -1 : 1) * (0.085 - 0.15 * u);
+    } else if (b.cut || portrait) {
+      // Separate continuous moving take during the charge. It never crosses
+      // through a head on its way to or from the wide combat shot.
+      const f = portrait ? a : b.action,
+        actor = rigs[f.id];
+      const u = portrait
+        ? 0.47 + 0.22 * sin(seconds)
+        : clamp((38 - b.cut + clock - b.time) / 38, 0, 1);
+      const arc = portrait ? 0.96 * (1 - 0.98 * u) : -1.13 + 0.65 * u;
+      front.set(sin(arc), 0, cos(arc)).applyQuaternion(actor.root.quaternion);
+      side.set(front.z, 0, -front.x);
+      actor.bones.head.getWorldPosition(look);
+      look.y -= portrait ? 0.44 : 0.102 + 0.176 * u;
+      if (portrait) look.addScaledVector(side, -0.72);
+      else look.addScaledVector(side, -0.08);
+      camera.position.copy(look).addScaledVector(front, portrait ? 3.21 : 1.17 + 0.82 * u);
+      camera.position.y += portrait ? 0.12 : 0.28 - 0.46 * u;
+      lens = portrait ? 39 : 40 - 2 * u;
+      roll = portrait ? 0 : -0.125 + 0.19 * u;
+    }
+    const sasuke = a.id === 2 ? a : b2.id === 2 ? b2 : null;
+    if (sasuke && !portrait && (!b.cut || b.action === sasuke)) {
+      const mode = sasuke.mode;
+      const t = sasuke.t + clock - b.time;
+      if (mode === 'susanoo' && b.cut) {
+        const u = curve(0, 24, 38 - b.cut + clock - b.time);
+        const arc = -0.34 + 0.91 * u;
+        front.set(sin(arc), 0, cos(arc)).applyQuaternion(rigs[2].root.quaternion);
+        look.copy(rigs[2].root.position);
+        look.y += 1.38 + 0.63 * u;
+        camera.position.copy(look).addScaledVector(front, 1.92 + 4.58 * u);
+        camera.position.y -= 0.12 + 1.23 * u;
+        lens = 41 + 2 * u;
+        roll = -0.08 + 0.12 * u;
+      } else if (mode === 'kirin' && !b.cut) {
+        const widen = 1 - curve(25, 42, t);
+        const rise = (3.93 - look.y) * widen;
+        look.y += rise;
+        camera.position.y += rise;
+        offset.subVectors(camera.position, look);
+        offset.y = lerp(offset.y, -2.32, widen);
+        const d = offset.length();
+        camera.position
+          .copy(look)
+          .addScaledVector(offset, 1 + (Math.max(0, 11.3 - d) * widen) / Math.max(0.01, d));
+        roll += widen * 0.058 * sin(t * 0.12);
+      } else if (mode === 'susanoo' || mode === 'planet') {
+        const full = mode === 'susanoo';
+        const u = full ? 1 - curve(44, 60, t) : curve(0, 11, t) * (1 - curve(29, 48, t));
+        const h = (full ? 2.04 : 2.21) + rigs[2].root.position.y;
+        const lift = (h - look.y) * u;
+        look.y += lift;
+        camera.position.y += lift;
+        offset.subVectors(camera.position, look);
+        const d = offset.length();
+        camera.position.addScaledVector(
+          offset,
+          (Math.max(0, (full ? 6.94 : 7.14) - d) * u) / Math.max(0.01, d),
+        );
+      }
+    }
+    // Damped, time-continuous impact noise, never per-render randomness.
+    const shake = b.shake * 0.0036;
+    camera.position.x += shake * sin(clock * 1.83);
+    camera.position.y += shake * sin(clock * 2.47);
+    camera.fov = lens;
+    camera.updateProjectionMatrix();
+    camera.lookAt(look);
+    camera.rotateZ(roll + shake * 0.14 * sin(clock * 1.41));
+
+    camera.updateMatrixWorld();
+    if (!b.cut && !portrait && !contact) {
+      const tanY = Math.tan((camera.fov * Math.PI) / 360),
+        tanX = tanY * camera.aspect;
+      let need = 0;
+      for (const f of b.p) {
+        const rig = rigs[f.id];
+        const showStaff =
+          f.id === 1 &&
+          (f.mode === 'nova' ||
+            f.mode === 'barrage' ||
+            f.mode === 'guard' ||
+            f.mode === 'jab' ||
+            f.mode === 'super' ||
+            f.mode === 'step');
+        for (let i = 0; i < (showStaff ? 6 : 5); i++) {
+          if (i === 5) eyeSpace.set(0, 1.075, 0).applyMatrix4(rig.staff.matrixWorld);
+          else if (i >= 2)
+            rig.bones[i === 4 ? 'head' : i === 2 ? 'footL' : 'footR'].getWorldPosition(eyeSpace);
+          else {
+            eyeSpace.copy(rig.root.position);
+            if (i === 1) eyeSpace.y += f.id === 1 ? 2.37 : 1.85;
+          }
+          eyeSpace.applyMatrix4(camera.matrixWorldInverse);
+          need = max(
+            need,
+            eyeSpace.z + (abs(eyeSpace.x) + 0.34) / (0.928 * tanX),
+            eyeSpace.z + (abs(eyeSpace.y) + 0.075) / ((i === 5 ? 0.78 : 0.94) * tanY),
+          );
+        }
+      }
+      safety = max(need, reset ? 0 : safety * Math.exp(-dt * 0.115));
+      if (safety > 0.001) {
+        camera.translateZ(safety);
+        camera.updateMatrixWorld();
+      }
+    }
+  };
+};

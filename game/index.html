@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Flashpoint</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #03070f;
+        color: #fffae8;
+        font: bold 20px system-ui;
+        overflow: hidden;
+        user-select: none;
+      }
+      main {
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        width: min(100vw, 177.77778vh);
+        height: min(100vh, 56.25vw);
+        touch-action: none;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        position: absolute;
+        inset: 0;
+        outline: none;
+      }
+
+      [hidden] {
+        display: none;
+      }
+      #boot {
+        display: grid;
+        height: 100%;
+        place-items: center;
+        letter-spacing: 0.2em;
+        font-size: 15px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="boot">LOADING…</div>
+      <canvas
+        width="1920"
+        height="1080"
+        aria-label="Flashpoint. Choose Single Battle, Local Versus, Online Versus, Training, Cinema or Controls. Use arrows and Enter, or click."
+        tabindex="0"
+      ></canvas>
+    </main>
+    <script src="fonts.js"></script>
+    <script src="audio.js"></script>
+    <script src="battle.js"></script>
+    <script src="paint.js"></script>
+    <script src="gauges.js"></script>
+    <script src="three.min.js"></script>
+    <script src="scenery.js"></script>
+    <script src="world.js"></script>
+    <script src="heads.js"></script>
+    <script src="rig.js"></script>
+    <script src="motion.js"></script>
+    <script src="direction.js"></script>
+    <script src="susanoo.js"></script>
+    <script src="kirin.js"></script>
+    <script src="effects.js"></script>
+    <script src="lighting.js"></script>
+    <script src="composite.js"></script>
+    <script src="arena.js"></script>
+    <script src="cinema.js"></script>
+    <script src="netcode.js"></script>
+    <script src="direct.js"></script>
+    <script src="session.js"></script>
+    <script src="online.js"></script>
+    <script src="game.js"></script>
+  </body>
+</html>

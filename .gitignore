@@ -1,0 +1,12 @@
+/dist/
+/game/scenery.js
+node_modules/
+__pycache__/
+*.py[cod]
+.DS_Store
+.env
+.env.*
+.railway/
+*.p12
+*.p8
+*.pem

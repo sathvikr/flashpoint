@@ -1,0 +1,191 @@
+'use strict';
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const { setTimeout: delay } = require('node:timers/promises');
+const { Script } = require('node:vm');
+const { createRelay } = require('./server.cjs');
+
+const gameScript = new Script(
+  ['battle.js', 'netcode.js', 'session.js']
+    .map((file) => readFileSync(join(__dirname, '..', file), 'utf8'))
+    .join('\n') + '\nDuelSession',
+);
+
+function client(server, seat, fighter) {
+  // Each player owns a separate game runtime and a native WebSocket.
+  const DuelSession = gameScript.runInNewContext({
+    WebSocket,
+    crypto,
+    performance,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    Sound: { play() {} },
+  });
+  const peer = { games: [], ends: 0, failures: [] };
+  peer.session = new DuelSession({
+    seat,
+    fighter,
+    server,
+    onStatus(status, code) {
+      peer.status = status;
+      if (status === 'invite') peer.code = code;
+    },
+    onGame(game) {
+      peer.games.push(game);
+    },
+    onEnd() {
+      peer.ends++;
+    },
+    onFail(reason) {
+      peer.failures.push(reason);
+    },
+  });
+  return peer;
+}
+
+async function until(peers, description, complete, advance) {
+  const deadline = performance.now() + 5000;
+  while (!complete()) {
+    for (const peer of peers) assert.deepEqual(peer.failures, [], description);
+    assert.ok(performance.now() < deadline, 'Timed out waiting for ' + description);
+    advance?.();
+    await delay(1);
+  }
+}
+
+async function pair(t, fighter) {
+  const relay = createRelay();
+  const peers = [];
+  t.after(async () => {
+    for (const { session } of peers) session.close(false);
+    await new Promise((resolve) => relay.close(resolve));
+  });
+  relay.listen(0, '127.0.0.1');
+  await once(relay, 'listening');
+  const url = 'ws://127.0.0.1:' + relay.address().port + '/v1';
+  peers.push(client(url, 0, fighter), client(url, 1, 1 - fighter));
+  const [host, guest] = peers;
+  await host.session.connect();
+  await until(peers, 'room code', () => host.code);
+  assert.match(host.code, /^[A-Z2-9]{6}$/);
+  await guest.session.connect(host.code);
+  await until(peers, 'hello exchange', () => peers.every((p) => p.status === 'ready'));
+  assert.equal(guest.session.fighter, fighter);
+  assert.equal(guest.session.seed, host.session.seed);
+  return peers;
+}
+
+async function start(peers, id) {
+  const [first, second] = peers;
+  first.session.ready();
+  await until(peers, 'first ready', () => second.session.remoteReady);
+  for (const p of peers) assert.equal(p.games.length, id - 1);
+  second.session.ready();
+  await until(peers, 'both ready', () => peers.every((p) => p.games.length === id));
+  for (const { session, games } of peers) {
+    assert.equal(session.id, id);
+    assert.equal(games.at(-1).localSeat, session.seat);
+    assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
+  }
+}
+
+function sameGame([host, guest]) {
+  // Compare the simulation independently of the protocol's own checksums.
+  const state = (peer) => {
+    const game = structuredClone(peer.games.at(-1));
+    delete game.localSeat;
+    return game;
+  };
+  assert.deepEqual(state(host), state(guest));
+}
+
+test('rejects a 2.0 peer before the mismatched Whis speeds can desync', () => {
+  const host = client('ws://127.0.0.1', 0, 1);
+  host.session.receive(JSON.stringify({ t: 'hello', v: 2, seat: 1, fighter: 0, seed: 1 }));
+  assert.deepEqual(host.failures, ['Both players need the same game version.']);
+  assert.equal(host.games.length, 0);
+  assert.equal(host.session.closed, true);
+});
+
+test('private room negotiates seats, exchanges attacks and reports a deliberate leave', async (t) => {
+  const peers = await pair(t, 1);
+  const [host, guest] = peers;
+  await start(peers, 1);
+  // Play through the normal round intro. Both projectiles launch before either lands.
+  const attacks = [{ 101: 'shot' }, { 103: 'fan' }];
+  await until(
+    peers,
+    'two attacks and two checkpoints',
+    () => peers.every(({ session: s }) => s.match.frame === 150 && s.match.lastCheck >= 120),
+    () => {
+      for (const { session: s } of peers) {
+        if (s.match.frame < 150) s.tick(() => ({ press: attacks[s.seat][s.match.frame] || '' }));
+      }
+    },
+  );
+  const game = host.games[0];
+  assert.deepEqual(
+    Array.from(game.p, (f) => f.id),
+    [1, 0],
+  );
+  assert.ok(game.p.every((f) => f.hp < 100));
+  assert.equal(game.anchors.length, 4);
+  sameGame(peers);
+  guest.session.close();
+  await until([], 'leave notification', () => host.session.closed);
+  assert.deepEqual(host.failures, ['Your rival left the match.']);
+  assert.deepEqual(guest.failures, []);
+});
+
+test('confirmed KO requires fresh consent to rematch and handles a lost socket', async (t) => {
+  const peers = await pair(t, 0);
+  const [host, guest] = peers;
+  await start(peers, 1);
+  // Start one jab from match point. The game handles the KO and victory animation.
+  for (const peer of peers) {
+    const game = peer.games[0];
+    game.intro = 0;
+    game.score[1] = 1;
+    game.p[0].hp = 1;
+    game.p[1].x = game.p[0].x + 125;
+  }
+  await until(
+    peers,
+    'confirmed result',
+    () => peers.every((p) => p.ends),
+    () => {
+      host.session.tick(() => ({}));
+      guest.session.tick(() => ({ press: guest.session.match.frame === 0 ? 'jab' : '' }));
+    },
+  );
+  sameGame(peers);
+  assert.deepEqual(Array.from(host.games[0].score), [0, 2]);
+  await start([guest, host], 2);
+  sameGame(peers);
+  assert.deepEqual(Array.from(host.games[1].score), [0, 0]);
+  for (const p of peers) assert.equal(p.ends, 1);
+  // Confirm the new match accepts input on both existing connections.
+  for (const p of peers) p.games[1].intro = 0;
+  const startX = host.games[1].p[0].x;
+  await until(
+    peers,
+    'rematch movement',
+    () => peers.every(({ session }) => session.match.frame === 12),
+    () => {
+      for (const { session } of peers) {
+        if (session.match.frame < 12) session.tick(() => ({ dir: session.seat ? -1 : 1 }));
+      }
+    },
+  );
+  assert.ok(guest.games[1].p[0].x > startX);
+  assert.ok(host.games[1].p[1].x < -startX);
+  sameGame(peers);
+  host.session.link.socket.close();
+  await until([], 'socket disconnect', () => peers.every((p) => p.session.closed));
+  for (const p of peers) assert.deepEqual(p.failures, ['Your rival disconnected.']);
+});
