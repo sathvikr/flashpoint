@@ -32,11 +32,11 @@ function match(owner) {
   b.p[0].x = -68;
   b.p[1].x = 68;
   const itachi = b.p[owner];
-  function hud(seat, kind = 3) {
+  function hud(seat, kind = 3, index = owner) {
     const view = Object.assign(Object.create(b), { localSeat: seat, kind });
     assert.equal(view.showTruth(itachi), kind === 3 && owner === seat);
     labels.length = 0;
-    runtime.duelSide(view, itachi, owner, 0.5);
+    runtime.duelSide(view, b.p[index], index, 0.5);
     return labels.slice();
   }
   function advance(input = {}, press = '') {
@@ -55,7 +55,7 @@ function match(owner) {
       sounds,
     });
   }
-  return { itachi, hud, advance };
+  return { itachi, rival: b.p[1 - owner], hud, advance };
 }
 
 for (const owner of [0, 1]) {
@@ -108,3 +108,15 @@ for (const owner of [0, 1]) {
     });
   }
 }
+
+test('the false pause keeps its genjutsu countdown private to the caster', () => {
+  for (const owner of [0, 1]) {
+    const { hud, rival } = match(owner);
+    rival.mindPause = 12;
+    const seesTimer = (viewer, kind) =>
+      hud(viewer, kind, 1 - owner).some((s) => s.startsWith('GENJUTSU '));
+    assert.equal(seesTimer(owner, 3), true);
+    assert.equal(seesTimer(1 - owner, 3), false);
+    assert.equal(seesTimer(owner, 1), false);
+  }
+});

@@ -614,7 +614,7 @@ function duelRinnegan(f, side, pulse, controls, combo, swapReady, cast) {
   if (storm) duelRibbon(391, 33, (107 * f.storm) / KIRIN_TICKS, 2, 2, '#64ecff');
 }
 
-function sharingan(ready = true) {
+function sharingan(ready) {
   c.save();
   duelDisk(10.5, black);
   duelDisk(8.8, ready ? '#ff4f58' : '#9b6976');
@@ -927,7 +927,8 @@ function duelSide(b, f, index, pulse) {
     c.restore();
   } else if (combo && local && escape) duelComboPrompt(f, controls, side);
   duelMedallion(f, side, pulse);
-  if ((f.tsuku || f.mindPause) && !b.ending) duelCaptive(f, side);
+  // Only the caster gets a countdown. The victim sees an ordinary pause.
+  if ((f.tsuku || (f.mindPause && !local)) && !b.ending) duelCaptive(f, side);
   for (let i = 0; i < 2; i++) duelGem(551 + i * 22, b.score[index] > i);
   const ready = f.assistCD <= 0;
   const hue = ready ? colors[f.id] : '#a3a2b5';

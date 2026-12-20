@@ -1,4 +1,4 @@
-FLASHPOINT 3.4    /    MINATO  ·  WHIS  ·  SASUKE  ·  ITACHI
+FLASHPOINT 3.4.1    /    MINATO  ·  WHIS  ·  SASUKE  ·  ITACHI
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -32,7 +32,8 @@ energy. The gold hint at the bottom shows the current setting.
 
 ONLINE VERSUS
 
-Both players need version 3.4 for Online Versus.
+Versions 3.4 and 3.4.1 work together online. Use 3.4.1 on both Macs
+for the updated pause effect.
 In Online Versus, press
 Left or Right to choose a fighter and select Create Room. Send your
 friend the six-character code. They choose Join Room, enter the code

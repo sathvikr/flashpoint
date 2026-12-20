@@ -826,14 +826,10 @@ function roundMenu(remaining = 0, side = -1) {
   c.save();
   // The illusion uses the same paint and lettering, without creating any
   // clickable actions or changing the real screen, selection or match clock.
-  if (fake) {
-    const fade = clamp((remaining - fightSubframe) / 9, 0, 1);
-    c.globalAlpha = fade;
-    if (side !== -1) {
-      c.translate(side ? 1100 : 180, 285);
-      c.scale(0.45, 0.45);
-      c.translate(-640, -350);
-    }
+  if (side !== -1) {
+    c.translate(side ? 1100 : 180, 285);
+    c.scale(0.45, 0.45);
+    c.translate(-640, -350);
   }
   if (side === -1) rect(0, 0, 1280, 720, '#050913aa');
   brush(305, 93, 670, 501, '#050916d9');
@@ -856,19 +852,6 @@ function roundMenu(remaining = 0, side = -1) {
       ['Enter', 'Confirm', fake ? null : confirm],
       ['Esc', pause ? 'Resume' : 'Main Menu', fake ? null : back],
     ]);
-  if (fake && remaining <= 14) {
-    // The red eye and ink cuts give the trick away as the menu breaks.
-    const u = (14 - remaining + fightSubframe) / 14;
-    c.translate(640, 342);
-    c.rotate(-0.16);
-    brush(-384, -13, 768, 26, '#820d28c9');
-    brush(-365, -3, 730, 6, '#ff4651');
-    c.scale(1 + 0.35 * u, 1 + 0.35 * u);
-    glow(0, 0, 104, '#e01940', 0.65, 68);
-    c.rotate(u * 1.4);
-    c.scale(4.4, 4.4);
-    sharingan();
-  }
   c.restore();
 }
 function readControls(a, i) {
