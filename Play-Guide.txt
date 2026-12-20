@@ -1,0 +1,289 @@
+FLASHPOINT    /    MINATO  ·  WHIS  ·  SASUKE
+
+On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
+The app runs locally. Use Command-Q to quit.
+The Mac Graphics menu changes 3D resolution during play and saves it.
+The default is 2560 × 1440 on Apple silicon and 1920 × 1080 on Intel.
+Try 3840 × 2160 for extra detail, or 1600 × 900 for smoother play.
+Use a keyboard for local or online play. Some attacks and movie cuts flash brightly.
+
+GET STARTED
+
+Use the arrows and Enter, or click menu items. On the fighter screen,
+move Up or Down between rows. Use Left and Right to change each choice.
+Pick two different characters for Fighter and Rival. Set the difficulty
+for a CPU opponent, then choose Start Battle.
+
+Single Battle    First to two rounds against the CPU
+Local Versus     Two players on one keyboard
+Online Versus    Private matches on two computers
+Training         Unlimited Ki against a recovering dummy
+Cinema           A live 3D exhibition. Space pauses. Esc exits.
+Controls         Use Left and Right to browse the guide. Esc goes back.
+
+Press P or Esc to pause offline. Choose Controls to check combos during a fight.
+Press F for fullscreen or M to toggle sound.
+
+In Training, press T to make the dummy fire a shot. Try swapping places
+with Amenotejikara, dodging with Ultra Instinct or reflecting the shot
+with Angel Barrier. Your HP resets after three seconds without taking
+damage.
+
+ONLINE VERSUS
+
+Both players need version 2.0. In Online Versus, press
+Left or Right to choose a fighter and select Create Room. Send your
+friend the six-character code. They choose Join Room, enter the code
+and press Enter. They can choose either remaining fighter with Left
+and Right. Press Ready on both computers to start. Room codes are
+single use and expire after ten minutes if nobody joins.
+
+Both players use the Player 1 keys, even on the right side. Look for
+YOU next to your fighter. Genjutsu distorts only the target's screen.
+During play, Esc opens the leave prompt. The fight continues. Press
+Enter to leave or Esc to resume fighting. Both players must agree to
+a rematch.
+
+Rooms use the Flashpoint relay on Railway. Only match messages and
+controller inputs are exchanged. Offline modes work without a network.
+For a direct connection instead, press Tab in the online lobby on
+both computers. Choose Create Invite, copy the invitation and share
+it privately. Your friend chooses Join by Invite, pastes it and sends
+their reply for you to paste. Use Command-C and Command-V on Mac.
+Direct invites contain network addresses and expire in three minutes.
+Share only with a trusted friend. Direct matches use Google's STUN
+service for address discovery. If either network blocks a direct
+connection, press Tab in the lobby to switch back to room codes.
+
+CONTROLS
+
+Hold the direction before tapping the button after +. Spaces separate
+taps. Player 2 can use the number row or the number pad.
+
+                         Player 1          Player 2
+Move left / right        A / D             Left / Right
+Circle opponent          Q / E             Comma / Period
+Guard or dodge           Hold S            Hold Down
+Attack                   J                 1
+Launcher                 W+J               Up+1
+Heavy strike             S+J               Down+1
+Jump                     K                 2
+Dash                     L                 3
+Retreat                  S+L               Down+3
+Seal, slash or shot      U                 4
+Special                  I                 5
+Echo assist              O                 6
+
+The camera tracks both fighters. They turn as they move. Circle to
+sidestep a shot, or tap Jump again in the air for a double jump.
+Dash toward your opponent or hold left or right to pick a direction.
+Retreat takes you away from them. Minato vanishes in a golden flash
+and reappears at the end of either move.
+
+Echo assist calls in a supporting projectile and recharges in six seconds.
+
+The green bar shows HP. Land hits to fill the blue bar up to 100 Ki.
+Most specials cost 50 Ki. Whis spends 90 Ki on Temporal Do-Over.
+Sasuke uses 20 Ki to swap, 25 for Amaterasu and 75 for Susanoo.
+The five slashes below the blue bar show when Dash and Retreat are
+ready again. Minato's warps work even while these moves recharge.
+
+MINATO    /    FLYING RAIJIN
+
+                         Player 1          Player 2
+Palm seal (close)        U                 4
+Warp slash (marked)      U up close        4 up close
+Throw kunai (far)        U                 4
+Throw five kunai         W+U               Up+4
+Warp to a blade          S+U               Down+4
+Warp behind rival        W+L               Up+3
+Rasengan                 I                 5
+Yellow Flash             W+I               Up+5
+Rasengan Drop            S+I               Down+5
+
+Hold Guard to block. The orange bar drains as you defend. A heavy
+strike can break your guard, so let go between attacks to recover.
+
+Move close until U SEAL or 4 SEAL lights up beside Minato's name.
+Tap the button to mark your rival with a palm seal. A clean touch
+deals no damage. The gold MARKED stamp stays lit until the round
+ends or Whis uses Temporal Do-Over. Only the palm seal can mark a rival.
+
+Tap again as the seal lands to follow with a warp slash. Outside a
+combo, tap U or 4 once up close to slash a marked rival. At a distance
+the same button throws a kunai.
+
+Between combos, W+L or Up+3 warps behind a marked rival as often as
+you like. Yellow Flash and Rasengan Drop both require a mark. The
+first chains four strikes and the second hits from above. Rasengan
+warps to a marked rival at any distance. Without a mark it lunges a
+short way. Each of Minato's specials costs 50 Ki.
+
+Outside combos, the counter includes flying and planted blades. Missed kunai
+stay on the ground for seven seconds, up to eight at once. Echo shots
+and reflected kunai cannot serve as warp points.
+
+Warp to a blade prioritizes a single kunai in flight. Otherwise it
+picks a random flying or planted blade. Hold A or D as you warp to
+pick the leftmost or rightmost blade instead. Player 2 uses Left or
+Right. With no blade available, the move slashes a marked rival.
+Neither the blade warp nor the warp behind a rival has a cooldown.
+
+WHIS    /    ULTRA INSTINCT
+
+                         Player 1          Player 2
+Ultra Instinct           Hold S            Hold Down
+Light orb                U                 4
+Three-orb spread         W+U               Up+4
+Angel Barrier            S+U               Down+4
+Divine Light             I                 5
+Pillar of Light          W+I               Up+5
+Temporal Do-Over (90 Ki) S+I               Down+5
+
+Hold Ultra Instinct to dodge incoming attacks without taking damage
+or risking a guard break. Release to attack. An attack already in
+progress or a hit stun must end before the stance can start.
+Whis travels by dashing. W+L or Up+3 also gives him a normal dash.
+
+Cast Angel Barrier before attacking or mid-combo. It can stop one
+melee hit or reflect one projectile within two seconds. The violet bar
+tracks its six-second cooldown from the moment you cast it.
+
+Divine Light fires a long-range beam. Pillar of Light plants a stationary
+four-hit column at your rival's position. Aim for the end of a dash.
+
+Temporal Do-Over moves your rival back to where they stood three seconds
+of combat ago. During the first three seconds they return to their
+starting position. Whis stays in place. Both attacks stop and both
+HP bars stay the same. Rewind clears Genjutsu, Minato's palm seal,
+his planted kunai and all opposing shots, including Echo shots.
+It also clears Sasuke's delayed cut, black flames and Kirin charge.
+
+Each cast costs 90 Ki. Look for the violet diamond on the blue bar
+and the key prompt beside Whis's hourglass. As long as Whis has HP
+left, he can rewind during either fighter's combo or even after a
+knockdown. Cast again as soon as you have enough Ki.
+
+SASUKE UCHIHA    /    RINNEGAN
+
+                         Player 1          Player 2
+Guard                    Hold S            Hold Down
+Lightning Bolt           U                 4
+Three-Bolt Spread        W+U               Up+4
+Amenotejikara (20 Ki)    S+U               Down+4
+Chidori                  I                 5
+Rinnegan Barrage         W+I               Up+5
+Genjutsu                 S+I               Down+5
+Amaterasu (25 Ki)        S+O               Down+6
+Susanoo (75 Ki)          W+O               Up+6
+Kirin (after fireball)   W+U               Up+4
+
+Sasuke blocks like Minato. Release Guard between attacks to let the
+orange bar recover. Use the spread to cover a rival who keeps circling.
+W+L or Up+3 gives Sasuke a normal dash.
+
+Amenotejikara instantly trades places with your rival. The violet
+diamond marks 20 Ki on the blue bar. Watch SWAP beside Sasuke's name
+for the 1.5-second recharge. Use the swap to turn a cornered position
+into an opening, cancel your own strike or escape hit stun. Swap
+as an enemy winds up to interrupt their swing. A delayed cut strikes
+your previous position. Tap J right after the swap to chase it across
+the arena, then continue the chain. Guard or dash to evade the cut.
+
+Amaterasu ignites a fixed circle at your rival's position after a
+short warning. The fire lasts five seconds. Recasting moves it.
+Walk onto your own flames and swap to pull a rival back into them.
+The armored Susanoo has a two-hit punch. Its skeletal hand also joins
+your regular strikes at no Ki cost.
+
+SASUKE    /    COMBO ROUTES
+
+                         Player 1          Player 2
+Swap pursuit             S+U J J           Down+4 1 1
+Gaol Flame Burial        J J J J J J       1 1 1 1 1 1
+Great Fire Assault       J J J J W+J J     1 1 1 1 Up+1 1
+Planetary Devastation    J J J J S+J J     1 1 1 1 Down+1 1
+Flame Control Drop       W+J J J J J       Up+1 1 1 1 1
+
+Start within sword range. Tap in rhythm as strikes connect.
+Choose a direction on the fifth tap.
+A neutral chain ends in black flames. Hold up to launch into a fireball
+or down to lift the ground and crush your rival with a meteor.
+Start with a launcher to follow into four air hits and a diving slam.
+
+Landing Great Fire Assault replaces Three-Bolt Spread with Kirin
+for six seconds. Watch the blue timer. Spend 50 Ki to call a lightning
+dragon onto the opponent's position. They can escape the marked circle
+before the strike lands. After use or expiry the spread returns.
+
+Chidori drives straight at your rival. Rinnegan Barrage swaps positions
+as you slash four times. Genjutsu hits at medium range for 10 damage
+and distorts your rival's vision for three seconds. The controls stay
+the same. Watch the timer under the affected fighter's bars. Guard or
+Ultra Instinct can prevent the illusion. Whis can also clear it with
+Temporal Do-Over.
+
+COMBO ESCAPES
+
+                         Player 1          Player 2
+Minato warp              W+L or S+U        Up+3 or Down+4
+Whis barrier             S+U               Down+4
+Whis rewind (90 Ki)      S+I               Down+5
+Sasuke swap (20 Ki)      S+U               Down+4
+
+You can escape from the first hit of either fighter's combo. Use
+the warp, barrier or swap prompt below SPECIAL before a full knockdown.
+After a knockdown, Whis can still use Temporal Do-Over until KO.
+
+Minato can escape hit stun or cancel his own attack by warping to a
+planted kunai. Throw a spread before closing in to set up an escape.
+During a combo the counter shows only planted blades. Each warp
+uses one. Hold A or D to choose the leftmost or rightmost blade,
+or let the warp pick one at random. Player 2 holds Left or Right.
+
+With no planted kunai, neither warp works during a combo. A blade
+in flight or a mark on a rival cannot get Minato out. Close U or 4
+also loses its warp slash until the combo ends. His four-hit chain
+and specials still teleport as usual.
+
+Whis can break hit stun with Angel Barrier or raise it during his
+own combo without interrupting his attack. The usual six-second
+cooldown applies.
+
+COMBOS
+
+Press the next button as each hit lands.
+
+                         Player 1          Player 2
+Four-hit chain           J J J J           1 1 1 1
+Air juggle               J J W+J K J       1 1 Up+1 2 1
+Special finish           J J I             1 1 5
+Whis barrier follow-up   J J S+U           1 1 Down+4
+Minato five hits         U U J J J J       4 4 1 1 1 1
+Minato seven hits        U J J J W+I       4 1 1 1 Up+5
+
+Minato's four-hit chain opens with a jab and a kick. Clean hits warp
+him behind his rival automatically. The chain works without a mark
+and preserves any mark already on the rival.
+
+Whis opens with a palm strike, then kicks, sweeps and finishes with his
+staff. Whis can also cast Angel Barrier after landing the palm strike,
+kick or sweep.
+
+Sasuke follows a jab and a kick with two sword strikes. Swap after
+the kick to cross sides, or finish with Chidori if you have 50 Ki.
+
+For an air juggle, launch on hit three, jump after your opponent and
+strike. For a special finish, spend 50 Ki as the kick connects.
+
+MINATO    /    PALM SEAL COMBOS
+
+Start both combos within palm range. The seal itself adds no hits.
+If your rival is marked, skip the first U or 4 in either sequence.
+
+Five hits    Tap U to mark your rival. Tap U again as the seal lands.
+             Start the four-hit chain with J as the slash connects.
+
+Seven hits   Tap U to mark your rival. Tap J three times, then hold W and
+             tap I as the third strike lands. Yellow Flash costs
+             50 Ki and finishes with four more strikes.
