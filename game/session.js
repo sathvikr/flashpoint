@@ -61,8 +61,8 @@ class RoomLink {
 // Both players run the match in the same seat order. A rematch can only
 // start after two independent confirmations for its own match number.
 class DuelSession {
-  // Peers simulate movement locally. Reject builds with different movement speeds.
-  static protocol = 4;
+  // Peers simulate movement locally. Reject builds with different steering rules.
+  static protocol = 5;
   constructor({ seat, fighter, server, onStatus, onGame, onEnd, onFail }) {
     this.seat = seat;
     this.fighter = fighter;

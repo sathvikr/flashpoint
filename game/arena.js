@@ -251,7 +251,17 @@ const Stage = (() => {
       }
       // Reconstruct the recorded pose on the rig without reviving attacks.
       const pose = f.id !== 1 && b.rewind && !b.cut ? b.rewind.pose : f;
-      poseFighter(r, pose, b, time, dt, reset || (slot === 2 && extraPose !== lastExtra));
+      // On reveal the public rig may still be facing a hit on the far
+      // side of the stage. Start from the private pose, never the decoy's recoil.
+      const revealed = f === itachi && lastExtra === 'guard' && !itachi.veil;
+      poseFighter(
+        r,
+        pose,
+        b,
+        time,
+        dt,
+        reset || revealed || (slot === 2 && extraPose !== lastExtra),
+      );
       r.head.emote?.(pose, time, b);
       r.shadow.position.set(body.position.x, 0.012, body.position.z);
       r.shadow.material.opacity = 0.74 / (1 + body.position.y * 2.1);

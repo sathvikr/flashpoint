@@ -1,4 +1,4 @@
-FLASHPOINT 3.0    /    MINATO  ·  WHIS  ·  SASUKE  ·  ITACHI
+FLASHPOINT 3.1    /    MINATO  ·  WHIS  ·  SASUKE  ·  ITACHI
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -32,7 +32,7 @@ energy. The gold hint at the bottom shows the current setting.
 
 ONLINE VERSUS
 
-Both players need version 3.0. In Online Versus, press
+Both players need version 3.1. In Online Versus, press
 Left or Right to choose a fighter and select Create Room. Send your
 friend the six-character code. They choose Join Room, enter the code
 and press Enter. They can choose any remaining fighter with Left
@@ -64,7 +64,7 @@ taps. Player 2 can use the number row or the number pad.
 
                          Player 1          Player 2
 Approach / back away     W / S             Up / Down
-Circle left / right      A / D             Left / Right
+Sidestep left / right    A / D             Left / Right
 Defend while moving      Hold E            Hold 0
 Charge while standing    Hold M            Hold 7
 Attack                   J                 1
@@ -78,7 +78,8 @@ Special                  I                 5
 Echo assist              O                 6
 
 Hold W to close in or S to walk backward while facing your rival.
-Hold A or D to circle. You can combine directions and hold E before
+Hold A or D to strafe left or right in a straight line. Release both
+keys to stop. A+L and D+L dash sideways. Hold E before
 or after you start walking. Release E to attack. Hold W or S as you
 tap an action to choose its alternate move, then release the direction
 for a neutral follow-up. Tap Jump again in the air for a double jump.
@@ -161,7 +162,7 @@ or risking a guard break. Keep walking in any direction. The stance
 costs 1.2 Ki per second. Release to attack. An attack already in
 progress or a hit stun must end before the stance can start. At zero
 Ki, charge up and press the defense key again.
-Whis runs and circles 20% faster than Minato and Sasuke. His dash
+Whis runs and sidesteps 20% faster than Minato and Sasuke. His dash
 and retreat cover more ground in the same time. W+L or Up+3 also
 gives him a normal dash.
 
@@ -258,7 +259,8 @@ Tsukuyomi (50)           W+I               Up+5
 Susanoo (75)             S+I               Down+5
 
 Hold E before a strike lands. Your rival sees a convincing double
-and can hit, launch or mark it. Walk around them or hold W to pass
+and can hit, launch or mark it. Hold E+S to back away behind the
+illusion. S alone is a visible backstep. Hold E+W to pass
 through them. S+U shatters the double and reveals you as a flock.
 To attack, release E first, then tap your move. A fresh press of E
 creates another double. You cannot hide while being hit.

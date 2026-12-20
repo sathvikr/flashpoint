@@ -312,3 +312,28 @@ for (const id of [0, 1]) {
     },
   );
 }
+
+test('the revealed Itachi faces the current rival as both move around the arena', () => {
+  const rig = makeFighter3D(3);
+  rig.updateCloth = () => {};
+  const b = new Battle(3, 3, 1, true, 0);
+  b.intro = 0;
+  b.netSeed = 19;
+  b.localSeat = 0;
+  const [f, foe] = b.p;
+  f.x = -75;
+  foe.x = 75;
+  for (let i = 0; i < 142; i++) {
+    b.tick([
+      { dir: 1, depth: 0, guard: i < 20, walk: true },
+      { dir: 0, depth: 0, walk: true },
+    ]);
+    rig.root.position.set(f.x / 143, 0, f.z / 143);
+    poseFighter(rig, f, b, b.time, 1, !i);
+    if (i > 31) {
+      const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(rig.root.quaternion);
+      const toward = new THREE.Vector3(foe.x - f.x, 0, foe.z - f.z).normalize();
+      assert.ok(forward.dot(toward) > 0.99, 'tracking a stale private target at frame ' + i);
+    }
+  }
+});

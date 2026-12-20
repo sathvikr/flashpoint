@@ -452,7 +452,7 @@ const guides = [
     heading: 'Action',
     rows: [
       ['Approach / back away', 'W / S', '↑ / ↓'],
-      ['Circle left / right', 'A / D', '← / →'],
+      ['Sidestep left / right', 'A / D', '← / →'],
       ['Defend  ·  hold while moving', 'E', '0'],
       ['Charge  ·  hold while standing still', 'M', '7'],
       ['Attack  ·  tap as each strike lands', 'J', '1'],
@@ -750,7 +750,7 @@ function play() {
       txt(
         kind === 1
           ? 'P1   WASD     E  Defend     M  Charge     J K L   U I O          P2   Arrows     0  Defend     7  Charge     1 2 3   4 5 6          P  Pause'
-          : `W/S  In/out    A/D  Circle    E  ${defense}    M  Charge    J  Attack    K  Jump    L  Dash    ${technique}    I  Special    O  Assist`,
+          : `W/S  In/out    A/D  Strafe    E  ${defense}    M  Charge    J  Attack    K  Jump    L  Dash    ${technique}    I  Special    O  Assist`,
         640,
         681,
         kind === 2 ? 16 : 17,

@@ -325,3 +325,29 @@ test('rollback reproduces Itachi walking unseen, a false hit, crow escape, charg
     assert.ok(result.battle.p[seat].eyeCD > 0);
   }
 });
+
+test('delayed lateral steering through E release and a diagonal crow pass replays identically', () => {
+  for (const seat of [0, 1]) {
+    const result = play(
+      seat ? 0 : 3,
+      (b) => {
+        b.intro = 0;
+        b.clock = 340;
+        b.score = [1, 1];
+        b.p[0].hp = 91;
+      },
+      (i, t) =>
+        i === seat
+          ? {
+              walk: true,
+              guard: t < 85,
+              depth: t < 30 || (t > 128 && t < 157) ? -1 : 0,
+              dir: t >= 30 && t < 107 ? 1 : t >= 130 && t < 159 ? -1 : 0,
+              press: { 125: 'step', 161: 'step', 204: 'dash' }[t] || '',
+            }
+          : { walk: true, dir: t >= 48 && t <= 80 ? 1 : 0 },
+      seat ? 3 : 0,
+    );
+    assert.ok(!result.battle.p[seat].veil);
+  }
+});

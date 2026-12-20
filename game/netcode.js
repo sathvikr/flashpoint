@@ -126,6 +126,8 @@ class NetMatch {
     const state = [
       b.netSeed,
       b.round,
+      b.moveAxis,
+      b.settle,
       b.score,
       b.clock,
       b.time,

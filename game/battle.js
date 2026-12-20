@@ -157,6 +157,9 @@ class Actor {
       // heading so the visual rig can turn freely without reversing controls.
       face: side,
       travelYaw: null,
+      steering: null,
+      pass: null,
+      drift: null,
       stride: 0,
       strideStep: 0,
       side,
@@ -224,6 +227,9 @@ class Actor {
   }
   set(m) {
     this.mode = m;
+    if (!['run', 'guard', 'idle', 'jump'].includes(m)) {
+      this.steering = this.drift = this.pass = null;
+    }
     this.broken = false;
     if (m !== 'chain') {
       this.stage = 0;
@@ -363,6 +369,8 @@ class Battle {
     this.clock = 99 * 60;
     this.p = [new Actor(this.choice, -START_X, 1), new Actor(this.rival, START_X, -1)];
     this.axis = { x: 1, z: 0 };
+    this.moveAxis = this.axis;
+    this.settle = 0;
     this.fx = [];
     this.shots = [];
     this.dummyShot = false;
@@ -415,8 +423,8 @@ class Battle {
     this.fx.push(fx);
     return fx;
   }
-  // The signed fight axis turns with strafing. Keep its sign through
-  // cross-ups so left/right still correspond to the same sides of the view.
+  // The signed combat axis drives facing, knockback and hitboxes. It can
+  // turn significantly in a single step at close range.
   direction(a, b) {
     return sign((b.x - a.x) * this.axis.x + (b.z - a.z) * this.axis.z);
   }
@@ -846,7 +854,7 @@ class Battle {
     a.face = this.direction(a, b);
     this.orient();
   }
-  dash(a, b, key, dir) {
+  dash(a, b, key, dir, walking) {
     a.vz = 0;
     a.set('dash');
     a.ttl = a.noticeTime = 0;
@@ -859,6 +867,7 @@ class Battle {
     a.cd = 28;
     a.inv = 8;
     const retreat = key === 'evade';
+    if (walking && dir && !retreat) a.steering = this.moveAxis;
     const heading = retreat ? -a.face : dir || a.face;
     const speeds = movement[a.id];
     a.vx = heading * (retreat ? speeds.retreat : speeds.dash);
@@ -1054,6 +1063,7 @@ class Battle {
       f.vx = f.vy = f.vz = 0;
       f.strideStep = f.stun = f.hidden = f.dodge = f.flash = f.inv = f.combo = f.link = f.ttl = 0;
       f.focusPoint = f.cancelDir = f.travelYaw = null;
+      f.steering = f.drift = f.pass = null;
       f.queue = '';
       f.followUps.length = f.trail.length = 0;
       f.noticeTime = 0;
@@ -1257,14 +1267,89 @@ class Battle {
     f.energy = clamp(left, 0, 60000) / 600;
     return left >= 0;
   }
+  // Movement and camera share a ground reference independent of rendering.
+  // Keep right fixed during a sidestep, including a brief stop or reversal.
+  // Only visible movement can turn the reference shared by both players.
+  updateMoveAxis() {
+    const moving = this.p.find((f) => f.steering);
+    if (moving) {
+      this.moveAxis = moving.steering;
+      this.settle = 12;
+      return;
+    }
+    if (this.settle) {
+      this.settle--;
+      return;
+    }
+    // Reacquire during an approach or attack. Once stopped, keep the
+    // picked lane so a later opposite input retraces the path.
+    if (this.p.every((f) => !f.move && !f.flight && f.mode !== 'dash' && !f.strideStep)) return;
+    const { x, z } = this.moveAxis;
+    const dot = x * this.axis.x + z * this.axis.z;
+    const cross = x * this.axis.z - z * this.axis.x;
+    const delta = clamp(Math.atan2(cross * sign(dot), Math.abs(dot)), -0.026, 0.026);
+    const c = Math.cos(delta),
+      s = Math.sin(delta);
+    this.moveAxis = { x: x * c - z * s, z: x * s + z * c };
+  }
+  // Lock the course of a held chord in world space. A normal W/S step
+  // tracks the target. During a free pass the same press carries through.
+  walkVector(f, rival, input, speed, passThrough = false) {
+    const side = input.dir || 0,
+      forward = -(input.depth || 0);
+    f.steering = side ? f.steering || this.moveAxis : null;
+    const lane = f.steering || this.moveAxis;
+    let dx = rival.x - f.x,
+      dz = rival.z - f.z;
+    const gap = Math.hypot(dx, dz);
+    if (gap > 0.01) {
+      dx /= gap;
+      dz /= gap;
+    } else {
+      dx = this.axis.x * f.face;
+      dz = this.axis.z * f.face;
+    }
+    if (!forward || !(passThrough || side)) f.pass = null;
+    else {
+      if (!f.pass || f.pass.forward !== forward || f.pass.side !== side) {
+        if (side) {
+          const facing = sign(dx * lane.x + dz * lane.z);
+          dx = lane.x * facing;
+          dz = lane.z * facing;
+        }
+        f.pass = { x: dx, z: dz, forward, side };
+      }
+      dx = f.pass.x;
+      dz = f.pass.z;
+    }
+    const step = speed / (side && forward ? Math.SQRT2 : 1);
+    f.backpedal = forward < 0;
+    return { x: step * (forward * dx - side * lane.z), z: step * (forward * dz + side * lane.x) };
+  }
+  // Physics and attack reactions use the fight axis. Project only at the
+  // boundary so turning to face the adversary never rotates prior momentum.
+  drive(a, vector, rate = 1) {
+    const prior = a.drift;
+    const x = lerp(prior?.x || 0, vector.x, rate);
+    const z = lerp(prior?.z || 0, vector.z, rate);
+    a.drift = { x: x * 0.81, z: z * 0.81 };
+    a.vx = x * this.axis.x + z * this.axis.z;
+    a.vz = z * this.axis.x - x * this.axis.z;
+  }
   locomotion(a, input, scale = 1) {
-    const along = input.walk ? -(input.depth || 0) * a.face : input.dir || 0;
-    const across = input.walk ? input.dir || 0 : input.depth || 0;
-    const speed = (movement[a.id].run * scale) / (along && across ? Math.SQRT2 : 1);
+    const speed = movement[a.id].run * scale;
     const rate = a.airborne ? 0.14 : 0.41;
-    a.vx = lerp(a.vx, along * speed, rate);
-    a.vz = lerp(a.vz, across * speed, rate);
-    a.backpedal = !!input.walk && along * a.face < 0;
+    if (input.walk) {
+      const rival = this.p[a === this.p[0] ? 1 : 0];
+      this.drive(a, this.walkVector(a, rival, input, speed), rate);
+      return;
+    }
+    // CPU and cinema commands already specify radial and tangent motion.
+    a.steering = a.pass = a.drift = null;
+    const stride = speed / (input.dir && input.depth ? Math.SQRT2 : 1);
+    a.vx = lerp(a.vx, (input.dir || 0) * stride, rate);
+    a.vz = lerp(a.vz, (input.depth || 0) * stride, rate);
+    a.backpedal = false;
   }
   conceal(a) {
     const real = Object.assign(new Actor(3, a.x, a.side), a, {
@@ -1274,7 +1359,9 @@ class Battle {
       ttl: 0,
       veil: null,
     });
-    real.forward = 0;
+    real.vx = real.vy = real.vz = 0;
+    real.drift = real.pass = null;
+    a.steering = a.pass = a.drift = null;
     real.set('guard');
     a.veil = real;
     a.set('idle');
@@ -1282,27 +1369,21 @@ class Battle {
     a.followUps.length = 0;
     a.backpedal = false;
   }
+  faceHidden(real, b) {
+    const gap = separation(real, b);
+    if (gap < 1) return;
+    real.face = this.direction(real, b);
+    real.axis = { x: ((b.x - real.x) * real.face) / gap, z: ((b.z - real.z) * real.face) / gap };
+  }
   walkHidden(a, b, input) {
     const real = a.veil;
     real.t++;
     real.lastX = real.x;
     real.lastZ = real.z;
-    const forward = -(input.depth || 0),
-      side = input.dir || 0;
-    const angle = Math.atan2(b.z - real.z, b.x - real.x);
-    const heading =
-      forward && real.forward === forward && real.steering === side ? real.heading : angle;
-    real.heading = heading;
-    real.forward = forward;
-    real.steering = side;
-    const dx = Math.cos(heading),
-      dz = Math.sin(heading);
-    const speed = (movement[3].run * 0.79) / Math.max(1, Math.hypot(forward, side));
-    real.x = onStage(real.x + speed * (forward * dx - side * dz));
-    real.z = depthLimit(real.z + speed * (forward * dz + side * dx));
-    real.face = this.direction(real, b);
-    real.axis = { x: Math.cos(angle) * real.face, z: Math.sin(angle) * real.face };
-    real.backpedal = forward < 0;
+    const move = this.walkVector(real, b, input, movement[3].run * 0.79, true);
+    real.x = onStage(real.x + move.x);
+    real.z = depthLimit(real.z + move.z);
+    this.faceHidden(real, b);
     real.strideStep = Math.hypot(real.x - real.lastX, real.z - real.lastZ) / 184;
     real.stride = (real.stride + real.strideStep) % 1;
     if (real.strideStep) real.travelYaw = Math.atan2(real.x - real.lastX, real.z - real.lastZ);
@@ -1318,6 +1399,11 @@ class Battle {
       Sound.play('reveal', this.pan(a.x));
     }
     Object.assign(a, real, {
+      // Only the private rig needs its own facing. The public fighter must
+      // resume tracking the live battle axis on the very first frame.
+      axis: null,
+      pass: null,
+      drift: null,
       veil: null,
       guardLatch: true,
       pendingReveal: false,
@@ -1333,6 +1419,7 @@ class Battle {
     a.lastZ = a.z;
     this.orient();
     a.face = this.direction(a, b);
+    if (!b.move && !b.stun && !b.flight) b.face = -a.face;
     if (b.link || b.mode === 'barrage' || b.mode === 'chain' || b.approach) {
       b.ttl = b.link = b.combo = b.followUps.length = 0;
       b.approach = null;
@@ -1366,8 +1453,6 @@ class Battle {
     a.energy -= FLIGHT_COST;
     a.ttl = a.stun = a.inv = a.vx = a.vz = a.vy = a.flash = a.followUps.length = 0;
     a.flight = 1;
-    a.flyInput = 0;
-    a.flyFace = this.direction(a, b);
     a.releaseDown = input.depth > 0;
     a.guardLatch = true;
     a.set('flock');
@@ -1387,12 +1472,9 @@ class Battle {
       return;
     }
     a.flight++;
-    const toward = a.releaseDown ? 0 : -(input.depth || 0);
-    if (toward !== a.flyInput) a.flyFace = this.direction(a, b);
-    a.flyInput = toward;
-    const speed = 16 / Math.max(1, Math.hypot(toward, input.dir || 0));
-    a.vx = speed * toward * (a.flyFace || a.face);
-    a.vz = speed * (input.dir || 0);
+    const command = a.releaseDown ? { ...input, depth: 0 } : input;
+    this.drive(a, this.walkVector(a, b, command, 16, true));
+    a.face = this.direction(a, b);
     a.vy = -Math.min(a.y, 8);
     a.ttl = a.followUps.length = 0;
   }
@@ -1508,7 +1590,7 @@ class Battle {
     if (a.veil) {
       this.spend(a.veil, 1.5);
       this.walkHidden(a, b, input);
-      input = { dir: 0, depth: 0, press: '', guard: true };
+      input = { dir: 0, depth: 0, press: '', walk: true, guard: true };
     }
     const m = a.mode,
       move = a.move;
@@ -1709,7 +1791,7 @@ class Battle {
     }
     a.guard = Math.max(0, a.guard - 0.6);
     if (dashCommands.includes(key) && !dashCooling) {
-      this.dash(a, b, key, a.queuedDir || input.dir);
+      this.dash(a, b, key, a.queuedDir || input.dir, input.walk);
       return;
     }
     if (key === 'jump' && (!a.airborne || a.jumps < 2)) {
@@ -1815,8 +1897,13 @@ class Battle {
     if (a.tsuku) return;
     if (a.flight) a.y = Math.max(0, a.y - 9);
     const { x, z } = this.axis;
-    a.x = onStage(a.x + x * a.vx - z * a.vz);
-    a.z = depthLimit(a.z + z * a.vx + x * a.vz);
+    if (a.mode === 'dash' && a.steering) {
+      a.x = onStage(a.x - a.steering.z * a.vx);
+      a.z = depthLimit(a.z + a.steering.x * a.vx);
+    } else {
+      a.x = onStage(a.x + x * a.vx - z * a.vz);
+      a.z = depthLimit(a.z + z * a.vx + x * a.vz);
+    }
     a.vz *= 0.81;
     if (!a.flight && (a.airborne || a.vy)) {
       a.y += a.vy;
@@ -2335,7 +2422,9 @@ class Battle {
         whis.noticeTime = 58;
       }
     }
-    const before = whis ? rewindSample(opponent.veil || opponent, this.axis) : null;
+    const before = whis
+      ? rewindSample(opponent.veil || opponent, opponent.veil?.axis || this.axis)
+      : null;
     for (const f of this.p) {
       if (!f.stun && !f.tsuku && !f.inv && f.mode !== 'hit' && f.mode !== 'down') {
         f.exposure = 0;
@@ -2362,10 +2451,10 @@ class Battle {
     if (this.kind !== 2) this.clock--;
     // Compensate for the radial drift of discrete tangential steps.
     const radial = separation(a, b),
-      tangent = a.vz - b.vz;
+      tangent = (a.drift ? 0 : a.vz) - (b.drift ? 0 : b.vz);
     if (!a.tsuku && !b.tsuku && !a.flight && !b.flight && radial > 48 && tangent) {
       const pull = this.direction(a, b) * (radial - Math.sqrt(radial * radial - tangent * tangent));
-      const share = Math.abs(a.vz) / (Math.abs(a.vz) + Math.abs(b.vz));
+      const share = a.drift ? 0 : b.drift ? 1 : Math.abs(a.vz) / (Math.abs(a.vz) + Math.abs(b.vz));
       a.x += this.axis.x * share * pull;
       a.z += this.axis.z * share * pull;
       b.x -= this.axis.x * (1 - share) * pull;
@@ -2389,8 +2478,14 @@ class Battle {
       a.z = depthLimit(a.z - this.axis.z * leftPush);
       b.z = depthLimit(b.z + this.axis.z * rightPush);
     }
+    for (const f of this.p) {
+      const foe = f === a ? b : a;
+      if (f.veil) this.faceHidden(f.veil, foe);
+      if (!f.move && !f.stun && f.mode !== 'dash') f.face = this.direction(f, foe);
+    }
     this.trackTravel(a);
     this.trackTravel(b);
+    this.updateMoveAxis();
     // Resolve simultaneous contacts from one snapshot. Heavy trades keep their knockback.
     const hits = this.p.map((f, i) =>
       this.contact(f, this.p[1 - i]) ? [f, this.p[1 - i], f.move, f.mode] : null,

@@ -59,9 +59,13 @@ window.makeDirector = function (camera) {
     beat = 0,
     stride = 0;
   return function frame(b, rigs, clock, dt, reset, portrait) {
-    const [a, b2] = b.p,
-      p = rigs[a.id].root.position,
-      other = rigs[b2.id].root.position;
+    const [a, b2] = b.p;
+    // Only the owner's private view follows the live body. For every other
+    // camera the public fighter is the sole source of position and motion.
+    const owner = b.p.find((f) => f.veil && b.showTruth(f) && rigs[4]?.root.visible);
+    const track = (f) => rigs[f === owner ? 4 : f.id].root.position;
+    const p = track(a),
+      other = track(b2);
     const seconds = clock / 60,
       half = Math.hypot(p.x - other.x, p.z - other.z) / 2;
     const boom = b.fx.find((e) => e.type === 'shockwave');
@@ -101,9 +105,10 @@ window.makeDirector = function (camera) {
     const age = marker ? clock - marker.at : 1000;
     const incoming = marker?.attacker === ninja.id && !marker.guard;
     const launchAge = incoming && marker.launch ? age : 1000;
-    const airborneChase = launchAge < 48 && ['barrage', 'finish', 'super'].includes(marker.attack);
+    const airborneChase =
+      !owner && launchAge < 48 && ['barrage', 'finish', 'super'].includes(marker.attack);
     const since = clock - b.time + attacker.t - attacker.contactTick;
-    const nearAttack = shot && !b.cut && half < 2.5 && since < 7 && launchAge > 16;
+    const nearAttack = !owner && shot && !b.cut && half < 2.5 && since < 7 && launchAge > 16;
     const pulse =
       marker?.attacker === attacker.id && !marker.guard && age < 15
         ? curve(-1, 2, age) * (1 - curve(2, 14, age))
@@ -112,7 +117,8 @@ window.makeDirector = function (camera) {
     const signSide = ninja.side;
     const sweeping = slicing && ninja.t <= 47 && !b.cut;
     const following = slicing && ninja.slice === 3 && ninja.t < 46;
-    const running = b.p.some((f) => f.mode === 'run' || f.mode === 'dash');
+    const running =
+      b.p.some((f) => f.mode === 'run' || f.mode === 'dash') || !!owner?.veil.strideStep;
     const swing = b.p.some((f) => f.move && !ranged.includes(f.mode) && f.t <= f.move[1] + 2);
     const up = max(p.y, other.y);
     const approach = (n) => (reset ? 1 : 1 - Math.exp(-dt * n));
@@ -170,19 +176,39 @@ window.makeDirector = function (camera) {
       goal = bearing + whis.face * (0.3 - 0.53 * phase);
     }
     if (b.impactSide) goal = bearing + b.impactSide * (0.44 - 0.99 * curve(0, 26, b.stop));
+    // Sidestepping must not drive the lens around the opponent. The same
+    // stable ground reference drives both local seats and both online views.
+    // Keep the original camera choreography for the film and attack cuts.
+    const lane = owner?.veil.steering || b.moveAxis;
+    const steering = !!owner || !!b.settle || b.p.some((f) => f.flight || f.steering);
+    const walking =
+      !b.film &&
+      !portrait &&
+      !b.cut &&
+      !b.rewind &&
+      !b.impactSide &&
+      (steering || (!swing && !chase && b.p.some((f) => f.drift)));
+    if (walking) {
+      const travelBearing = atan2(-lane.z, lane.x);
+      goal = travelBearing - (0.78 + 0.41 * range) + 0.026 * sin(seconds * 0.71);
+    }
     const changing = abs(a.vz) + abs(b2.vz) > 1;
-    yaw +=
-      atan2(sin(goal - yaw), cos(goal - yaw)) *
-      approach(
-        ninja.mode === 'tag'
-          ? 0.24
-          : sweeping
-            ? 0.155
-            : changing
-              ? 0.16
-              : 0.059 + 0.055 * fightWeight + 0.037 * chase,
-      );
-    const relative = yaw - bearing;
+    const error = atan2(sin(goal - yaw), cos(goal - yaw));
+    if (walking) yaw += reset ? error : clamp(error * approach(0.15), -0.047 * dt, 0.047 * dt);
+    else
+      yaw +=
+        error *
+        approach(
+          ninja.mode === 'tag'
+            ? 0.24
+            : sweeping
+              ? 0.155
+              : changing
+                ? 0.16
+                : 0.059 + 0.055 * fightWeight + 0.037 * chase,
+        );
+    // Frame the actual two subjects independently of the steering axis.
+    const relative = yaw - atan2(p.z - other.z, other.x - p.x);
     const depth = half * sin(relative),
       parallel = half * cos(relative);
     let margin =
@@ -204,6 +230,7 @@ window.makeDirector = function (camera) {
       altitude,
       lerp(
         (launching ? 0.43 : 0.014 + 0.067 * range + 0.047 * sin(0.79 * seconds)) +
+          (walking ? 0.29 * (1 - curve(0.18, 0.92, abs(parallel))) : 0) +
           0.14 * fadeIntro -
           0.08 * impact +
           0.065 * stride +
@@ -223,7 +250,7 @@ window.makeDirector = function (camera) {
     look.addScaledVector(side, ((depth * parallel) / distance) * 0.81);
     // The defender is the visual anchor while Minato is gone. Follow the
     // incoming wrist/heel through contact, then hand off to the launched body.
-    if (shot && fightWeight > 0.01) {
+    if (!owner && shot && fightWeight > 0.01) {
       const weight = aim * fightWeight * (attacker.hidden ? 0 : 0.28);
       rigs[attacker.id].bones[shot[3]].getWorldPosition(trace);
       hook.copy(rigs[defender.id].root.position);
@@ -232,7 +259,7 @@ window.makeDirector = function (camera) {
       trace.y = clamp(trace.y, look.y - 0.46, look.y + 0.4);
       look.lerp(trace, weight);
     }
-    if (chase > 0.01) {
+    if (!owner && chase > 0.01) {
       hook.copy(rigs[whis.id].root.position);
       hook.y += 0.81;
       look.lerp(hook, 0.19 * chase);

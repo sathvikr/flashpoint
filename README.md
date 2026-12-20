@@ -1,10 +1,15 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.0 for Mac](https://github.com/sathvikr/flashpoint/releases/download/v3.0/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.1 for Mac](https://github.com/sathvikr/flashpoint/releases/download/v3.1/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke and Itachi. Play against the CPU, practice in Training or challenge a friend locally or online.
 
-## What’s new in 3.0
+## What’s new in 3.1
+
+- **A/D** now move sideways in a straight line. The camera holds steady when you stop. **A+L** and **D+L** dash in the same directions.
+- Itachi’s camera follows his real position through genjutsu. Hold **E+S** to back away under cover. **S** alone is a visible backstep. Your online rival sees one ordinary fighter until the reveal.
+
+## Combat guide
 
 - Hold **E** to defend on the move. Itachi leaves a double his rival can hit while he slips behind them. Release **E** to reveal his true position and health.
 - As Itachi, tap **S+U** to enter or leave crow flight, **I** for Amaterasu, **W+I** for Tsukuyomi or **S+I** for Susanoo. Tsukuyomi holds the target for three seconds. Follow up with your own attacks to deal damage.
@@ -21,7 +26,7 @@ This build is locally signed and has not been notarized by Apple. macOS may show
 
 ## Play a friend online
 
-Both players need version 3.0. Choose **Online Versus**. One player creates a room and shares the six-character code privately. The other selects **Join Room** and enters the code. Pick different fighters and press **Ready** on both Macs.
+Both players need version 3.1. Choose **Online Versus**. One player creates a room and shares the six-character code privately. The other selects **Join Room** and enters the code. Pick different fighters and press **Ready** on both Macs.
 
 ## Controls
 
@@ -30,7 +35,7 @@ Both online players use the same keys. The [play guide](Play-Guide.txt) covers l
 | Action | Keys |
 | --- | --- |
 | Approach or back away | W / S |
-| Circle left or right | A / D |
+| Sidestep left or right | A / D |
 | Defend while moving | Hold E |
 | Charge while standing still | Hold M |
 | Attack, jump, dash | J, K, L |
@@ -43,7 +48,7 @@ Some attacks use bright flashes.
 
 ## Build from source
 
-The [game source](game/) includes the [battle simulation](game/battle.js), 3D rigs and animation, [Swift app](game/mac/), [room server](game/relay/), and tests for version 3.0. Run the following commands from the repository root.
+The [game source](game/) includes the [battle simulation](game/battle.js), 3D rigs and animation, [Swift app](game/mac/), [room server](game/relay/), and tests for version 3.1. Run the following commands from the repository root.
 
 On macOS, install Apple's Command Line Tools and Python 3.9 or later. Build the universal Mac app and run its graphics and gameplay test with
 

@@ -63,7 +63,9 @@
     barrage = false,
     peak = 0,
     stage = 0,
-    confirmed = 0;
+    confirmed = 0,
+    sideStart,
+    sideRight;
   function step(now) {
     try {
       if (!ready) return requestAnimationFrame(step);
@@ -225,7 +227,7 @@
             tap('KeyP');
             tap('ArrowDown');
             tap('Enter');
-            confirmed = 0;
+            ((confirmed = 0), sideStart, sideRight);
             width = 3840;
             window.flashpointWidth = width;
             window.dispatchEvent(new Event('resize'));
@@ -450,8 +452,36 @@
         } else if (stage === 30 && actor.mode === 'idle') {
           tap('KeyR');
           if (battle.finiteTraining || actor.energy !== 100) throw Error('Unlimited meter failed');
+          sideStart = { x: actor.x, z: actor.z };
+          key('KeyE', true);
+          key('KeyD', true);
+          stage++;
+        } else if (stage === 31 && actor.veil && actor.veil.t > 25) {
+          sideRight = new THREE.Vector3(1, 0, 0).applyQuaternion(Stage.view.camera.quaternion);
+          if (
+            !rigs[4].root.visible ||
+            (actor.veil.x - sideStart.x) * sideRight.x +
+              (actor.veil.z - sideStart.z) * sideRight.z <
+              65
+          )
+            throw Error('Hidden D reversed');
+          sideStart = { x: actor.veil.x, z: actor.veil.z };
+          key('KeyE', false);
+          stage++;
+        } else if (stage === 32 && !actor.veil && actor.t > 28) {
+          const right = new THREE.Vector3(1, 0, 0).applyQuaternion(Stage.view.camera.quaternion);
+          if (
+            rigs[4].root.visible ||
+            right.dot(sideRight) < 0.92 ||
+            (actor.x - sideStart.x) * right.x + (actor.z - sideStart.z) * right.z < 75
+          )
+            throw Error('D or camera reversed on reveal');
+          const heading = new THREE.Vector3(0, 0, 1).applyQuaternion(rigs[3].root.quaternion);
+          const toward = new THREE.Vector3(target.x - actor.x, 0, target.z - actor.z).normalize();
+          if (heading.dot(toward) < 0.96) throw Error('Itachi facing stale target');
+          key('KeyD', false);
           report(
-            'PASS All four rigs, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, double damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
+            'PASS Hidden and revealed sidestep, facing and camera, all four rigs, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, double damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
               (((frames - 1) * 1000) / (now - first)).toFixed(1) +
               ' display frames/s over ' +
               ((now - first) * 0.001).toFixed(2) +
