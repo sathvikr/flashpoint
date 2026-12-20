@@ -183,7 +183,7 @@ for (const id of [0, 1]) {
         assert.ok(game.fx.some((f) => f.type === 'seal'));
         tick('shot');
         until(() => hits.length === 1, 'missing follow-up slash');
-        assert.equal(b.hp, 86);
+        assert.equal(b.hp, 96.92);
         assert.ok(hits[0].gap < 0);
         assert.equal(b.mark, true);
       });

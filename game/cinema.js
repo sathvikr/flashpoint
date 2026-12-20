@@ -28,7 +28,10 @@ const exhibition = (() => {
     733: 'super',
   };
   return (time) => {
-    const command = events[time] || '';
+    // Whis recovers enough energy for Pillar of Light while Minato regroups.
+    const charging = time >= 518 && time < 615;
+    if (time >= 615) time -= 97;
+    const command = (!charging && events[time]) || '';
     // After Temporal Do-Over clears the first seal, close the gap on
     // foot and land a new palm before the final teleports.
     const run = time < -20 ? -1 : time < 6 ? 1 : 0;
@@ -41,6 +44,7 @@ const exhibition = (() => {
             ? -1
             : run,
       depth: !i && time > -31 && time < -6 ? -1 : 0,
+      charge: i === 1 && charging,
       guard: i === 1 && time >= 1 && time <= 45,
       press: command.startsWith('-') === Boolean(i) ? command.replace('-', '') : '',
     }));
@@ -56,6 +60,8 @@ const Film = (() => {
     start() {
       scene = new Battle(1, 0, 1, true);
       scene.film = true;
+      // The exhibition opens with both fighters ready for a full special.
+      scene.p.forEach((f) => (f.energy = 100));
       scene.intro = 0;
       elapsed = -82;
       paused = false;
@@ -73,7 +79,7 @@ const Film = (() => {
       if (paused || !scene) return;
       const time = elapsed++;
       scene.tick(exhibition(time));
-      if (scene.ending >= 104 || elapsed > 830) back();
+      if (scene.ending >= 104 || elapsed > 927) back();
     },
     draw(sub) {
       if (!paused) subframe = sub;

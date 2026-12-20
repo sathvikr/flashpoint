@@ -122,6 +122,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     [0x0075ff, 0x17eaff, 0xf1ffff],
     [0x6b31ff, 0x70ddff, 0xfffaff],
     [0xff8513, 0xffef2e, 0xffffe8],
+    [0x880525, 0xff3a15, 0xffcc8b],
   ].map((row) => row.map((col) => new T.Color(col)));
   // Broken, tapered brush strokes skimming the sphere in several planes.
   // The same geometry continues behind the ball and in front of the palm.
@@ -290,7 +291,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
   }
   // One translucent, depth-tested batch. A ribbon consists of successive
   // edge pairs, so smoke rings, weapon trails and embers can pass behind rigs.
-  const capacity = 12288;
+  const capacity = 32768;
   const xyz = new T.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage);
   const rgba = new T.BufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
     T.DynamicDrawUsage,
@@ -573,7 +574,19 @@ window.makeEffects3D = function (scene, camera, rigs) {
 
   const flashBeats = ['cross', 'kick', 'rise', 'finish'];
   function bladeMode(f) {
-    if (f.mode !== 'barrage' || f.id === 1) return f.mode;
+    if (f.id === 3 && f.mode === 'jab') return 'tag';
+    if (f.id === 3 && f.mode === 'air') return 'cross';
+    if (f.mode === 'chain') {
+      const kick =
+        (f.route === 'up' && f.stage === 1) ||
+        (f.route === 'down' && f.stage === 0) ||
+        (f.route === 'air' && (f.stage === 2 || (f.stage === 3 && f.id === 3)));
+      if (kick) return 'kick';
+      if ((f.id === 3 || !f.id) && !f.finisher && f.stage % 2 !== f.slice) return 'tag';
+      if (f.id === 1 && (!f.stage || f.finisher)) return 'jab';
+      return f.route === 'up' ? 'rise' : 'cross';
+    }
+    if (f.mode !== 'barrage' || f.id === 1 || f.id === 3) return f.mode;
     return flashBeats[f.slice];
   }
   function contactPoint(rig, move, out) {
@@ -653,7 +666,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
   // a soft interior and a flickering knife-edge on its windward side.
   function aura(root, heat, time, tint) {
     if (heat < 0.01) return;
-    const palette = tint === 0x50e7ff ? 0 : tint === 0xb073ff ? 1 : 2;
+    const palette = tint === 0xff3a15 ? 3 : tint === 0x50e7ff ? 0 : tint === 0xb073ff ? 1 : 2;
     const [deep, bright, white] = vortexPalettes[palette];
     const phase = time * 0.09;
     for (let j = 0; j < 21; j++) {
@@ -921,6 +934,9 @@ window.makeEffects3D = function (scene, camera, rigs) {
   // sidestep they lean in the direction the shoulder is moving.
   function instinct(root, f, time) {
     const strength = sin(pi * clamp((f.dodge || 0) / 14, 0, 1));
+    const motion = new V(f.x - f.lastX, 0, f.z - f.lastZ);
+    if (!Number.isFinite(motion.x + motion.z)) motion.set(0, 0, 0);
+    motion.clampLength(0, 12);
     axial.set(1, 0, 0).applyQuaternion(root.quaternion);
     for (let j = 0; j < 17; j++) {
       const cycle = (noise(j + 9) + time * (0.014 + 0.009 * noise(j))) % 1;
@@ -936,7 +952,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
         offset
           .set(cos(a) * radius, h, sin(a) * radius)
           .add(root.position)
-          .addScaledVector(axial, (f.dodgeSide || 1) * strength * 0.33 * v);
+          .addScaledVector(axial, (f.dodgeSide || 1) * strength * 0.33 * v)
+          .addScaledVector(motion, -0.046 * v * cycle);
         tangent.set(cos(a), 0.08, sin(a));
         const w = (j % 3 ? 0.026 : 0.071) * arc;
         const alpha = arc * sin(cycle * pi) * (0.56 + 0.37 * strength);
@@ -1411,13 +1428,170 @@ window.makeEffects3D = function (scene, camera, rigs) {
   // actually pass between a fighter's legs and behind the torso.
   const soot = new T.Color(0x0e0616),
     violetEdge = new T.Color(0x8646c1);
-  const plum = new T.Color(0x381757),
-    spark = new T.Color(0xf5afff);
+  const plum = new T.Color(0x381757);
   const flameTip = new T.Color(0xe8380c);
   const ember = new V(),
     gust = new V(),
     bank = new V();
-  function inferno(p, radius, height, heat, time, fire = false, count = 29) {
+  // Jet-black cores, spiralling hooks, torn wisps and independent hot ash.
+  // The travelling shot uses the same flames laid back along its velocity.
+  const cinder = new T.Color(0xff3908),
+    garnet = new T.Color(0xbb1738);
+  const blackInk = new T.Color(0x060412),
+    irisInk = new T.Color(0x200f33);
+  const fireRight = new V(),
+    fireUp = new V(),
+    fireAxis = new V();
+  const fireBase = new V(),
+    fireCurl = new V();
+  function blackFlame(p, radius, height, heat, time, count = 29, jet) {
+    if (heat < 0.005) return;
+    fireRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    fireUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    fireAxis.copy(jet || up).multiplyScalar(jet ? -1 : 1);
+    const breadth = jet ? 0.33 : 0.174;
+    for (let j = 0; j < count; j++) {
+      const f = time * 0.104 + j * 2.317;
+      const a = j * 2.39996 + 0.24 * sin(f * 0.57);
+      const d = sqrt(noise(36.7 * j + 32.8));
+      const h =
+        height *
+        (0.69 + 0.51 * noise(51 * j + 0.56)) *
+        (1.22 - 0.45 * d) *
+        (0.92 + 0.17 * sin(f * 1.27));
+      const w = radius * breadth * (0.52 + 0.72 * noise(17.7 * j));
+      const dir = sin(a) < 0 ? -1 : 1;
+      fireBase
+        .set(cos(a), 0, sin(a))
+        .multiplyScalar(radius * d * 0.83)
+        .add(p);
+      if (jet)
+        fireBase
+          .copy(p)
+          .addScaledVector(fireRight, radius * d * cos(a))
+          .addScaledVector(fireUp, radius * d * sin(a));
+      else fireBase.y += 0.028;
+      // Camera-facing flames stay low enough to preserve the eyes. A thin
+      // secondary tongue trails the core and separates as the tip frays.
+      const near = jet
+        ? 0
+        : (fireBase.x - p.x) * camera.matrixWorld.elements[8] +
+          (fireBase.z - p.z) * camera.matrixWorld.elements[10];
+      const top = jet ? h : h * (1 - 0.51 * ease(-0.32, 0.31, near));
+      const lean = dir * (0.08 + 0.19 * cos(f * 0.67));
+      const velocity = f * (1 + 0.045 * sin(j));
+      const lift = (noise(j * 61.7) + time * 0.032) % 1;
+      for (let band = 0; band < 3; band++) {
+        const haze = band === 2;
+        const steps = haze ? 12 : 20;
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const swish = u * 10.3 - velocity;
+          const wind = sin(swish) + 0.25 * cos(u * 24 - f * 1.93) + 0.088 * sin(36 * u - f * 2.26);
+          const tip = ease(0.32, 1, u);
+          const side = sin(14 * u - f + 1.64) * (0.05 + 0.13 * u);
+          const q =
+            (1 - u) ** 1.35 *
+            (1 + 0.36 * wind + 0.23 * sin(u * 43 - f * 2.6) + 0.11 * cos(u * 62 + f));
+          const mid =
+            radius *
+            (u * lean +
+              (0.045 + 0.095 * u) * wind +
+              0.036 * sin(16 * u - f * 0.8) +
+              (band === 1 ? side : 0) +
+              (haze ? tip * 0.15 * dir : 0));
+          const heightAt =
+            top *
+            (u * (haze ? 1.23 : band === 1 ? 0.89 : 0.94) + 0.038 * sin(9 * u - velocity) * u);
+          fireCurl
+            .copy(fireBase)
+            .addScaledVector(fireAxis, heightAt)
+            .addScaledVector(fireRight, mid);
+          if (jet) fireCurl.addScaledVector(up, radius * (0.63 + wind * 0.34) * u);
+          const fade = heat * (1 - tip * 0.42);
+          if (!band)
+            pair(
+              !i,
+              fireCurl,
+              fireRight,
+              -w * q,
+              w * q,
+              blackInk,
+              fade,
+              j % 3 ? soot : irisInk,
+              fade,
+            );
+          else if (haze)
+            pair(
+              !i,
+              fireCurl,
+              fireRight,
+              -w * (0.9 + q),
+              w * (0.7 + q),
+              soot,
+              fade * 0.28 * (1 - u),
+              plum,
+              0,
+            );
+          else
+            pair(
+              !i,
+              fireCurl,
+              fireRight,
+              -w * q * 0.17,
+              w * q * 0.44,
+              blackInk,
+              fade * 0.91,
+              j % 5 ? plum : violetEdge,
+              fade * (0.48 + 0.29 * sin(f + u * 3)),
+            );
+        }
+      }
+      if (j % 3 === 0) {
+        // The last light leaves the tip and breaks up into hot flecks.
+        ember
+          .copy(fireCurl)
+          .addScaledVector(fireRight, dir * lift * 0.18)
+          .addScaledVector(up, lift * 0.26);
+        glint(ember, 0.009, 0.037, cinder, heat * sin(pi * lift));
+      }
+      for (let i = 0; i < 3; i++) {
+        const seed = j * 7.1 + i * 3;
+        const u = (noise(seed + 3) + time * (0.012 + 0.023 * noise(seed))) % 1;
+        const drift = radius * u * (0.52 * sin(seed) + 0.41 * sin(f - u * 4));
+        ember
+          .copy(fireBase)
+          .addScaledVector(fireAxis, h * u * 1.27)
+          .addScaledVector(fireRight, drift);
+        ember.y += u * (jet ? 0.62 : 0.11);
+        const op = heat * sin(pi * u),
+          size = (0.015 + 0.017 * noise(seed + 32)) * min(1, radius * 2);
+        if (i === 0) glint(ember, size * 0.31, size * 1.41, cinder, op);
+        else {
+          gust.copy(ember).addScaledVector(fireUp, -size);
+          pair(true, gust, fireRight, 0, 0, blackInk, 0);
+          pair(false, ember, fireRight, -size * 0.58, size * 0.43, i === 1 ? soot : cinder, op);
+          gust
+            .copy(ember)
+            .addScaledVector(fireUp, size * 1.58)
+            .addScaledVector(fireRight, size * dir);
+          pair(false, gust, fireRight, 0, 0, i === 1 ? irisInk : goldEdge, op * 0.2);
+        }
+      }
+    }
+    if (radius > 0.22) {
+      const src = p.clone().addScaledVector(fireAxis, height * 0.23);
+      sprites.push({
+        kind: 'light',
+        p: src,
+        color: '#fa2b0d',
+        size: radius * 1.46,
+        alpha: 0.113 * heat,
+      });
+    }
+  }
+
+  function inferno(p, radius, height, heat, time, count) {
     if (heat < 0.005) return;
     bank.set(1, 0, 0).applyQuaternion(camera.quaternion);
     for (let j = 0; j < count; j++) {
@@ -1436,17 +1610,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
         const width = w * (1 - u) ** 0.77 * (1 + 0.37 * sin(12 * u - ph));
         ember.set(r * cos(a), u * h + 0.029, r * sin(a)).add(p);
         ember.addScaledVector(bank, curl * radius * 0.74);
-        pair(
-          !i,
-          ember,
-          bank,
-          -width,
-          width,
-          fire ? goldEdge : soot,
-          heat,
-          fire ? flameTip : soot,
-          heat,
-        );
+        pair(!i, ember, bank, -width, width, goldEdge, heat, flameTip, heat);
       }
       for (let i = 0; i <= 12; i++) {
         const u = i / 12;
@@ -1455,23 +1619,13 @@ window.makeEffects3D = function (scene, camera, rigs) {
         const width = w * (1 - u) ** 0.77 * (1 + 0.37 * sin(12 * u - ph));
         ember.set(r * cos(a), u * h + 0.03, r * sin(a)).add(p);
         ember.addScaledVector(bank, curl * radius * 0.74);
-        pair(
-          !i,
-          ember,
-          bank,
-          width * 0.35,
-          width * 1.16,
-          fire ? hot : plum,
-          0.5 * heat,
-          fire ? goldEdge : violetEdge,
-          heat * 0.82,
-        );
+        pair(!i, ember, bank, width * 0.35, width * 1.16, hot, 0.5 * heat, goldEdge, heat * 0.82);
       }
       const v = (noise(j * 31.1) + time * 0.02) % 1;
       ember
         .set(cos(a) * base * (1 + v * 0.56), h * (0.16 + 1.35 * v), sin(a) * base * (1 + v * 0.56))
         .add(p);
-      glint(ember, 0.012 * radius, 0.033 * radius, fire ? lemon : spark, sin(pi * v) * heat);
+      glint(ember, 0.012 * radius, 0.033 * radius, lemon, sin(pi * v) * heat);
     }
   }
   function flameField(zone, time) {
@@ -1496,9 +1650,9 @@ window.makeEffects3D = function (scene, camera, rigs) {
     const pool = simple(sphere, 'ashes', 0x1c0a2a, 0.83 * heat);
     pool.scale.set(size, 0.034, size);
     pool.position.copy(p);
-    inferno(p, size, (0.49 + 1.34 * flare) * heat, heat, time);
+    blackFlame(p, size, (1.08 + 1.01 * flare) * heat, heat, time);
     for (let j = 0; j < 4; j++) {
-      const wave = simple(ring, 'ashline', j % 2 ? 0x843fac : 0x140818, heat * (0.72 - 0.12 * j));
+      const wave = simple(ring, 'ashline', j % 2 ? 0x572478 : 0x140818, heat * (0.72 - 0.12 * j));
       wave.scale.setScalar(size * (0.82 + 0.063 * j + 0.04 * sin(time * 0.22 + j)));
       wave.position.copy(p);
       wave.rotation.x = pi / 2;
@@ -1586,7 +1740,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     mesh.scale.setScalar(r);
     mesh.rotation.set(0.026 * t, 0.046 * t, 0.012 * t);
     mesh.material.uniforms.heat.value = 0.13 + 0.9 * ease(13, 29, t);
-    if (drop > 0.01) inferno(p, r, drop * 2, 0.88 * drop, t, true, 19);
+    if (drop > 0.01) inferno(p, r, drop * 2, 0.88 * drop, t, 19);
   }
   function gravityWell(p, t, time) {
     const collect = ease(-9, 17, t),
@@ -1674,12 +1828,12 @@ window.makeEffects3D = function (scene, camera, rigs) {
     if (type === 'fireballBurst') {
       fireSphere(p, 0.42 + 1.11 * ease(0, 0.36, u), time, fade);
       p.y -= 0.62;
-      inferno(p, 1.18, 1.92 * fade, fade, time, true, 21);
+      inferno(p, 1.18, 1.92 * fade, fade, time, 21);
     }
     if (type === 'diveBurst' || type === 'burialBurst' || type === 'blazeBurst') {
       p.y = 0.033;
       const size = type === 'blazeBurst' ? 0.54 : 1;
-      inferno(p, size, 2.87 * fade * size, fade, time, false, 19);
+      blackFlame(p, size, 2.87 * fade * size, fade, time, 19);
     }
     if (type === 'susanooBurst' || type === 'planetBurst' || type === 'riftBurst') {
       const r = type === 'riftBurst' ? 0.56 : 1.7;
@@ -1711,7 +1865,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
         r.position.copy(p);
         r.scale.setScalar(1.01);
         r.rotation.x = pi / 2;
-        inferno(p, 0.95, 0.41 * ease(0, 10, t), 0.68, time, false, 18);
+        blackFlame(p, 0.95, 0.41 * ease(0, 10, t), 0.68, time, 18);
       }
       const eye = new V(0.041, 0.008, 0.09).applyMatrix4(rig.bones.head.matrixWorld);
       sprites.push({
@@ -1748,7 +1902,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
       if (m === 'dive' || m === 'brand' || m === 'finish') {
         const hilt = new V(0, 0.13, 0).applyMatrix4(rig.sword.matrixWorld);
         for (let i = 0; i < 5; i++)
-          inferno(hilt.clone().lerp(blade, i / 4), 0.118, 0.39 * power, power, time + i, false, 5);
+          blackFlame(hilt.clone().lerp(blade, i / 4), 0.118, 0.39 * power, power, time + i, 5);
       } else lightning(blade, 0.39, time, power, 6);
     }
   }
@@ -1769,7 +1923,12 @@ window.makeEffects3D = function (scene, camera, rigs) {
         if (t > 26 && fade > 0) {
           strike.y = 0.59;
           lightning(strike, 3.65, time, ease(26, 34, t) * fade, 25);
-          sprites.push({ kind: 'chidori', p: strike, heat: ease(26, 34, t) * fade, contact: true });
+          sprites.push({
+            kind: 'chidori',
+            p: strike,
+            heat: ease(26, 34, t) * fade,
+            contact: true,
+          });
         }
       }
     }
@@ -1841,14 +2000,245 @@ window.makeEffects3D = function (scene, camera, rigs) {
         .addScaledVector(normal, 0.83 * cos(a));
       glint(boltTip, 0.01, 0.084, lilac, fade);
     }
-    sprites.push({ kind: 'light', p: p.clone(), size: 0.98, color: '#ac70ff', alpha: 0.55 * fade });
+    sprites.push({
+      kind: 'light',
+      p: p.clone(),
+      size: 0.98,
+      color: '#ac70ff',
+      alpha: 0.55 * fade,
+    });
   }
+  // The flight path is presentation-only. Clear its samples across rewinds,
+  // round changes or a corrected flight state instead of bridging the jump.
+  const flightPath = [];
+  const crowCenter = new V(),
+    crowDir = new V(),
+    crowSide = new V(),
+    joint = new V(),
+    wing = new V(),
+    wingWrist = new V(),
+    heading = new V();
+  const raven = new T.Color(0x282139),
+    quill = new T.Color(0x47395b);
+  function crow(pos, dir, size, beat, alpha) {
+    crowSide.crossVectors(dir, up).normalize();
+    // Body, neck, head, hooked beak and fan tail, all in travel space.
+    function body(first, x, y, w, hue) {
+      joint
+        .copy(pos)
+        .addScaledVector(dir, x * size)
+        .addScaledVector(up, y * size);
+      pair(first, joint, up, -w * size, w * size, blackInk, alpha, hue, alpha);
+    }
+    body(true, -0.57, 0.01, 0.064, soot);
+    body(false, -0.23, -0.02, 0.049, blackInk);
+    body(false, -0.04, 0, 0.129, raven);
+    body(false, 0.14, 0.029, 0.132, blackInk);
+    body(false, 0.24, 0.116, 0.102, raven);
+    body(false, 0.34, 0.123, 0.079, soot);
+    body(false, 0.4, 0.105, 0.04, blackInk);
+    body(false, 0.52, 0.06, 0, blackInk);
+    for (const side of [-1, 1]) {
+      const lift = sin(beat) * 0.88 + 0.22,
+        tipAngle = sin(beat - 0.91) * 0.97 + 0.12;
+      wing
+        .copy(crowSide)
+        .multiplyScalar(side * cos(lift))
+        .addScaledVector(up, sin(lift));
+      pair(true, pos, dir, -0.24 * size, 0.17 * size, blackInk, alpha, soot, alpha);
+      joint
+        .copy(pos)
+        .addScaledVector(wing, 0.419 * size)
+        .addScaledVector(dir, 0.057 * size);
+      pair(false, joint, dir, -0.223 * size, 0.127 * size, blackInk, alpha, raven, alpha);
+      wing
+        .copy(crowSide)
+        .multiplyScalar(side * cos(tipAngle))
+        .addScaledVector(up, sin(tipAngle));
+      const wrist = wingWrist.copy(joint);
+      joint.addScaledVector(wing, 0.29 * size).addScaledVector(dir, -0.102 * size);
+      pair(false, joint, dir, -0.224 * size, 0.102 * size, soot, alpha, blackInk, alpha);
+      for (let k = 0; k < 6; k++) {
+        const s = k / 5;
+        joint.copy(wrist).addScaledVector(wing, 0.18 * size);
+        const d = (0.042 - s * 0.29) * size;
+        pair(true, joint, dir, d - 0.087 * size, d + 0.074 * size, blackInk, alpha, raven, alpha);
+        joint.addScaledVector(wing, (0.442 - s * 0.38) * size);
+        const spread = d - (0.23 + 0.1 * s) * size;
+        pair(false, joint, dir, spread, spread + 0.012 * size, blackInk, alpha, soot, alpha);
+      }
+      // Split tail and ember eye.
+      pair(true, pos, crowSide, -size * 0.089, size * 0.089, blackInk, alpha);
+      joint.copy(pos).addScaledVector(dir, -0.58 * size);
+      pair(false, joint, crowSide, 0, side * 0.162 * size, blackInk, alpha);
+    }
+    joint
+      .copy(pos)
+      .addScaledVector(dir, 0.304 * size)
+      .addScaledVector(up, 0.156 * size);
+    glint(joint, 0.015 * size, 0.049 * size, garnet, alpha);
+  }
+  function feather(p, a, scale, alpha) {
+    wing.set(cos(a), sin(a), 0.33).normalize().applyQuaternion(camera.quaternion);
+    crowSide.set(-sin(a), cos(a), 0.1).normalize().applyQuaternion(camera.quaternion);
+    for (let i = 0; i <= 7; i++) {
+      const v = i / 7;
+      const w = sin(pi * v) * scale;
+      joint
+        .copy(p)
+        .addScaledVector(wing, (v - 0.5) * scale)
+        .addScaledVector(crowSide, v * v * scale * 0.21);
+      pair(!i, joint, crowSide, -0.17 * w, (i === 3 ? 0.03 : 0.106) * w, soot, alpha, quill, alpha);
+    }
+  }
+  function flyingCrows(f, b, time, root) {
+    const landing = f.mode === 'reform';
+    const expand = landing ? 1 - ease(0, 9, f.t) : ease(-1, 6, f.flight);
+    const previous = flightPath[0];
+    if (
+      previous &&
+      (previous.f !== f ||
+        previous.tick > b.time ||
+        previous.tick + 6 < b.time ||
+        (!landing && f.flight < previous.flight))
+    )
+      flightPath.length = 0;
+    crowDir.set(f.x - f.lastX, 0, f.z - f.lastZ);
+    if (!(crowDir.lengthSq() > 0.001)) crowDir.set(b.axis.x * f.face, 0, b.axis.z * f.face);
+    crowDir.normalize();
+    if (!flightPath.length || flightPath[0].tick !== b.time) {
+      flightPath.unshift({
+        f,
+        tick: b.time,
+        flight: f.flight,
+        p: root.position.clone(),
+        dir: crowDir.clone(),
+      });
+      if (flightPath.length > 25) flightPath.pop();
+    }
+    for (let j = 0; j < 16; j++) {
+      const a = j * 2.4 + time * 0.027,
+        s = j === 0 ? 0 : 0.21 + noise(j + 48) * 0.46;
+      const sample = flightPath[min(flightPath.length - 1, Math.floor(j * 0.6))];
+      crowCenter.copy(root.position).lerp(sample.p, expand);
+      crowCenter.x += s * cos(a) * expand;
+      crowCenter.z += s * sin(a) * expand;
+      crowCenter.y += 1.09 + (0.58 * sin(j * 8.36) + 0.096 * cos(time * 0.25 + j)) * expand;
+      if (!j) crowCenter.addScaledVector(crowDir, 0.41 * expand);
+      heading.copy(sample.dir).applyAxisAngle(up, 0.31 * sin(time * 0.091 + j));
+      // Keep the local heading intact while the wing joints are evaluated.
+      crow(
+        crowCenter,
+        heading,
+        (0.262 + 0.121 * noise(j + 2) + (j === 0 ? 0.16 : 0)) * (0.43 + 0.57 * expand),
+        time * (0.24 + 0.09 * noise(j)) + j * 2.29,
+        min(1, expand * 2),
+      );
+    }
+    for (let i = 0; i < 32; i++) {
+      const v = (time * 0.031 + noise(i + 48)) % 1;
+      const sample = flightPath[Math.floor(v * (flightPath.length - 1))];
+      crowCenter.copy(sample.p);
+      crowCenter.x += 0.69 * sin(i * 38 + v * 1.7);
+      crowCenter.z += 0.52 * cos(i * 5 + v * 2);
+      crowCenter.y += (1 - v) * (1.26 + 0.61 * sin(i));
+      feather(crowCenter, i + v * 6, 0.116 + 0.093 * noise(i), sin(pi * v) * expand);
+    }
+  }
+  function scatterCrows(p, u, time, reveal) {
+    const count = reveal ? 15 : 8;
+    // The displacement burst completes in six ticks. Loose feathers trail it.
+    const phase = ease(0, reveal ? 6 / 28 : 0.86, u);
+    for (let j = 0; j < count; j++) {
+      const a = j * 2.4;
+      crowDir.set(cos(a), 0, sin(a));
+      crowCenter
+        .copy(p)
+        .addScaledVector(crowDir, (0.19 + phase * 1.53) * (0.39 + 0.79 * noise(j * 31)));
+      crowCenter.y += 0.55 * sin(j * 0.94) + u * (0.18 + 1.42 * noise(j * 3));
+      crow(
+        crowCenter,
+        crowDir,
+        0.214 + noise(j) * 0.21,
+        time * 0.34 + j * 2,
+        1 - ease(0.09, 0.82, u),
+      );
+    }
+    for (let i = 0; i < 37; i++) {
+      const a = i * 2.4 + u;
+      const d = (0.23 + u * 1.31) * (0.74 + noise(i));
+      crowCenter
+        .set(d * cos(a), 0.4 * sin(i * 6.1) + sin(pi * u) * noise(i) * 1.48, d * sin(a))
+        .add(p);
+      feather(crowCenter, i + u * 6, 0.126 + 0.11 * noise(i), 1 - u);
+    }
+  }
+  function shuriken(pos, dir, time) {
+    const axis = new V(0, 1, 0).applyAxisAngle(dir, 0.41).normalize();
+    const rim = simple(ring, 'star', 0x101627, 0.94);
+    rim.position.copy(pos);
+    rim.scale.setScalar(0.041);
+    rim.quaternion.setFromUnitVectors(new V(0, 0, 1), axis);
+    for (let k = 0; k < 4; k++) {
+      wing.copy(dir).applyAxisAngle(axis, k * pi * 0.5 + time * 0.41);
+      joint.copy(pos).addScaledVector(wing, 0.029);
+      crowSide.crossVectors(axis, wing);
+      pair(true, joint, crowSide, -0.04, 0.04, blackInk, 1, silver, 0.98);
+      joint.addScaledVector(wing, 0.049);
+      pair(false, joint, crowSide, -0.017, 0.026, soot, 0.99, brushBlue, 0.94);
+      joint.addScaledVector(wing, 0.097);
+      pair(false, joint, crowSide, 0.031, 0.031, silver, 0.96);
+    }
+    joint.copy(pos).addScaledVector(dir, -0.64);
+    pair(true, joint, up, 0, 0, garnet, 0);
+    pair(false, pos, up, -0.022, 0.022, garnet, 0.74, silver, 0.93);
+    glint(pos, 0.009, 0.092, silver, 0.92);
+  }
+  function finishingCast(e, p, u, time, b) {
+    const rig = rigs[e.attackerId],
+      f = b.p.find((actor) => actor.id === e.attackerId);
+    if (!rig?.root.visible || f?.mode !== 'chain' || !f.finisher) return;
+    const fire = e.attackerId === 3;
+    if (fire) p.set(0, -0.039, 0.153).applyMatrix4(rig.bones.head.matrixWorld);
+    else p.set(0, -0.093, 0.067).applyMatrix4(rig.bones.handR.matrixWorld);
+    const target = new V(e.toX, e.toY, e.toZ).divideScalar(meter);
+    const tip = p.clone().lerp(target, ease(0.16, 1, u));
+    if (!fire) {
+      launchOrb(tip, 0.078 + 0.161 * u, time, false, 1, true, e.attackerId === 1);
+      return;
+    }
+    fireSphere(tip, 0.052 + 0.54 * u, time, 1);
+    for (let j = 0; j < 11; j++) {
+      const a = 2.4 * j + time * 0.11;
+      gust.set(cos(a), sin(a), 0).applyQuaternion(camera.quaternion);
+      for (let i = 0; i <= 12; i++) {
+        const v = i / 12,
+          w = (0.04 + v * 0.46 * u) * (0.79 + 0.18 * sin(j + v * 7 - time * 0.45));
+        ember.copy(p).lerp(tip, v).addScaledVector(gust, w);
+        pair(!i, ember, gust, -w * 0.38, w * 0.18, lemon, 0.89, flameTip, 0.66);
+      }
+    }
+  }
+
   function fighter(f, b, time) {
     const rig = rigs[f.id],
       root = rig.root;
+    if (f.id === 3 && !b.cut && (f.flight || f.mode === 'reform')) flyingCrows(f, b, time, root);
     if (!root.visible) return;
     const t = f.t + (!b.cut && !b.stop ? time - b.time : 0);
     if (f.id === 2) sasuke(f, rig, b, t, time);
+    if (f.id === 3 && ['barrage', 'super'].includes(f.mode)) {
+      const u = ease(0, 7, t) * (1 - ease(f.move[0], f.move[0] + 6, t));
+      hand.set(0.042, 0.012, 0.105).applyMatrix4(rig.bones.head.matrixWorld);
+      glint(hand, 0.007, 0.096, garnet, u);
+      sprites.push({
+        kind: 'light',
+        p: hand.clone(),
+        color: '#ff1b09',
+        size: 0.185,
+        alpha: u * 0.91,
+      });
+    }
     if (f.illusion && !b.cut) {
       const age = ILLUSION_TICKS - f.illusion;
       const fade = ease(-1, 6, age) * ease(0, 18, f.illusion);
@@ -1863,12 +2253,32 @@ window.makeEffects3D = function (scene, camera, rigs) {
       eyeMark(rig.bones.head.getWorldPosition(centre).addScaledVector(up, 0.64), age, fade);
     }
     const cast = f.id === 1 && (f.mode === 'barrage' || f.mode === 'nova');
+    if (f.mode === 'charge') {
+      const heat = ease(0, 15, t);
+      const col = [0xffb007, 0x50e7ff, 0xb073ff, 0xff3a15][f.id];
+      aura(root, heat * 1.27, time, col);
+      centre.copy(root.position).y += 1;
+      orbitMotes(centre, 1.04, time, 24, heat, [lemon, aqua, lilac, cinder][f.id], true);
+      if (t < 22) dust(root.position, t / 22, 0.83, 83 + f.id);
+      else dust(root.position, ((t - 22) % 38) / 38, 0.57, 72 + f.id);
+      const base = simple(ring, 'charging', col, heat * 0.52);
+      base.rotation.x = pi / 2;
+      base.position.copy(root.position).y += 0.031;
+      base.scale.setScalar(0.56 + 0.12 * sin(time * 0.23));
+      sprites.push({
+        kind: 'light',
+        p: centre.clone(),
+        size: 1.18,
+        color: colors[f.id],
+        alpha: 0.135 * heat,
+      });
+    }
     if (f.id === 1) {
       if (f.barrier > 0 && !b.cut) divineShell(root.position, f.barrier, time);
       if (f.dodge > 0 || f.mode === 'guard') instinct(root, f, time);
       if (cast) staffCast(f, rig, b, t, time);
     }
-    const special = !cast && specials.includes(f.mode) && !!f.move;
+    const special = !cast && f.id !== 3 && specials.includes(f.mode) && !!f.move;
     const flashCombo = !f.id && f.mode === 'barrage';
     const powered = special && t < f.move[1] + 9 && (!flashCombo || b.cut || f.slice === 3);
     if (powered || f.mode === 'dash' || (!f.id && f.mode === 'step' && t < 15)) {
@@ -1881,10 +2291,10 @@ window.makeEffects3D = function (scene, camera, rigs) {
         root,
         heat * (f.id ? 1 : 0.61),
         time,
-        f.id === 2 ? 0xb073ff : f.id ? 0x50e7ff : 0xffb007,
+        f.id === 3 ? 0xff3a15 : f.id === 2 ? 0xb073ff : f.id ? 0x50e7ff : 0xffb007,
       );
     }
-    if (f.id !== 2 && special && (!flashCombo || b.cut || f.slice === 3)) {
+    if (f.id < 2 && special && (!flashCombo || b.cut || f.slice === 3)) {
       const charging = b.cut > 0;
       const u = charging ? (38 - b.cut + time - b.time) / 38 : 1;
       const fade = 1 - ease(f.move[1] + 1, f.move[1] + 10, t);
@@ -1942,7 +2352,12 @@ window.makeEffects3D = function (scene, camera, rigs) {
           });
       }
       if (charging) {
-        sprites.push({ kind: 'charge', p: hand.clone(), color: gold ? '#ffaf13' : '#2dceff', u });
+        sprites.push({
+          kind: 'charge',
+          p: hand.clone(),
+          color: gold ? '#ffaf13' : '#2dceff',
+          u,
+        });
       }
     } else if (f.id !== 1 && f.mode === 'guard') {
       const bubble = shield(root.position, 0.81, 0.98, 0x28d8ff);
@@ -1966,7 +2381,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
       f.mode !== 'nova' &&
       !b.cut
     ) {
-      const t0 = f.contactTick;
+      const t0 = f.mode === 'chain' && f.slice ? f.move[1] : f.contactTick;
       if (f.mode === 'tag') {
         const heat = ease(-3, -0.15, t - t0) * (1 - ease(0.1, 3.5, t - t0));
         if (heat > 0.001) {
@@ -2091,6 +2506,16 @@ window.makeEffects3D = function (scene, camera, rigs) {
   function projectile(s, time, sub) {
     point.set(s.x + s.vx * sub, s.y + s.vy * sub, s.z + s.vz * sub).divideScalar(meter);
     aim.set(s.vx, s.vy, s.vz).normalize();
+    if (s.id === 3) {
+      if (s.mode === 'blackfire') {
+        const length = min(2.68, 0.36 + s.age * 0.182);
+        blackFlame(point, 0.342, length, 0.99, time, 25, aim);
+        const core = simple(sphere, 'fire core', 0x090314, 0.96);
+        core.position.copy(point);
+        core.scale.setScalar(0.165);
+      } else shuriken(point, aim, time);
+      return;
+    }
     if (s.id === 2) {
       lightning(point, 0.34, time, 1, 7);
       end.copy(point).addScaledVector(aim, -0.78);
@@ -2337,6 +2762,24 @@ window.makeEffects3D = function (scene, camera, rigs) {
     if (u >= 1) return;
     const p = new V(e.fromX ?? e.x, e.fromY ?? e.y, e.fromZ ?? e.z).divideScalar(meter);
 
+    if (e.type === 'reveal' || e.type === 'flock')
+      return scatterCrows(p, u, time, e.type === 'reveal');
+    if (e.type === 'firecast')
+      return finishingCast(e, p, clamp((e.t + time - b.time) / e.life, 0, 1), time, b);
+    if (e.type === 'echo' && e.id === 3) {
+      const host = rigs[4].root;
+      if (!host.visible || !b.p.some((f) => f.id === 3 && f.mode === 'chain')) return;
+      const victim = rigs[b.p.find((f) => f.id !== 3).id].root;
+      const origin = rigs[4].bones.handR.getWorldPosition(new V());
+      for (let i = 0; i < 3; i++) {
+        const v = clamp(2.2 * u - 0.19 * i, 0, 1);
+        if (v >= 1) continue;
+        const dst = victim.position.clone().addScaledVector(up, 0.81 + i * 0.22);
+        const dir = dst.clone().sub(origin).normalize();
+        shuriken(origin.clone().lerp(dst, v), dir, time + i);
+      }
+      return;
+    }
     if (e.type.endsWith('Burst')) return jutsuBurst(e, p, u, time);
     if (e.type === 'swap') return exchangeGate(p, e, u, time);
     if (e.type === 'illusion') {
@@ -2401,20 +2844,24 @@ window.makeEffects3D = function (scene, camera, rigs) {
       const blast = ease(0, 0.68, u);
       const size = e.size;
       groundBlast(p, u, size, e.seed);
-      shield(p, (0.21 + blast * 2.18) * size, 1 - u * u, 0x33dfff).scale.y *= 0.87;
+      const red = b.p.some((f) => f.id === 3 && f.mode === 'nova');
+      shield(p, (0.21 + blast * 2.18) * size, 1 - u * u, red ? 0xff4a0d : 0x33dfff).scale.y *= 0.87;
       debris(p, u, size, b.impactSide ? 8 : 34, e.seed);
     } else if (e.type === 'hit') {
       if (elapsed > 16) return;
       if (e.attackerId === 1 && (e.attack === 'barrage' || e.attack === 'nova')) return;
       const attacker = b.p.find((f) => f.id === e.attackerId);
-      const move = e.attack === 'barrage' && e.attackerId !== 1 ? flashBeats[e.slice] : e.attack;
+      const move = attacker?.mode === e.attack ? bladeMode(attacker) : e.attack;
       const close =
         move &&
         !(e.attackerId === 2 && !['jab', 'kick', 'arc', 'wheel', 'air', 'brand'].includes(move)) &&
         !ranged.includes(move) &&
         move !== 'assist' &&
+        move !== 'nova' &&
         !(attacker?.id && move === 'super');
-      const cool = e.color !== '#ffb03e' || move === 'cross' || move === 'step' || move === 'rise';
+      const cool =
+        e.attackerId !== 3 &&
+        (e.color !== '#ffb03e' || move === 'cross' || move === 'step' || move === 'rise');
       if (
         close &&
         attacker &&
@@ -2432,6 +2879,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
         const overreach = point.subVectors(tip, victim.position).dot(forward);
         const weight = 1 - ease(2, 6, elapsed);
         if (overreach > 0) tip.addScaledVector(forward, -overreach);
+        if (e.attack === 'chain' && overreach < -0.28)
+          tip.addScaledVector(forward, -0.28 - overreach);
         if (move === 'rise') tip.y = min(tip.y, victim.position.y + 1.59);
         const reach = tip.distanceTo(p);
         const follow = 0.94 * (1 - 0.58 * ease(0.52, 1.25, reach));
@@ -2487,8 +2936,33 @@ window.makeEffects3D = function (scene, camera, rigs) {
       wash.material.opacity = b.cut ? 0.758 * sin((pi * b.cut) / 47) : 0.69;
       wash.renderOrder = 1;
     }
-    for (const f of b.p) fighter(f, b, time);
-    if (!b.cut) {
+    const captive = captiveView(b);
+    const privateScene = captive && b.kind !== 1 && !b.film;
+    if (privateScene) {
+      for (const e of b.fx)
+        if (
+          e.type === 'hit' &&
+          e.attackerId === 3 &&
+          time - e.born < 10 &&
+          e.born >= b.time - (EYE_DURATION - captive.tsuku)
+        ) {
+          const p = rigs[captive.id].root.position.clone().addScaledVector(up, 1.13);
+          const u = (time - e.born) / 10;
+          const a = (e.seed % pi) + 0.25;
+          gust.set(cos(a), sin(a), 0).applyQuaternion(camera.quaternion);
+          ember.set(-sin(a), cos(a), 0).applyQuaternion(camera.quaternion);
+          p.addScaledVector(camera.getWorldDirection(aim), -0.34);
+          for (let i = 0; i <= 16; i++) {
+            const v = i / 16,
+              w = sin(v * pi) * (1 - u);
+            joint.copy(p).addScaledVector(gust, (v - 0.5) * (0.67 + 4.9 * sqrt(u)));
+            pair(!i, joint, ember, -0.07 * w, 0.034 * w, garnet, 0.73 * w, hot, 0.98 * w);
+          }
+          glint(p, 0.038, 0.33, garnet, 1 - u);
+          sprites.push({ kind: 'light', p, color: '#ff0808', alpha: 1 - u, size: 0.47 });
+        }
+    } else for (const f of b.p) fighter(f, b, time);
+    if (!b.cut && !privateScene) {
       if (b.rewind) rewindTrail(b.rewind, b.stop ? 0 : time - b.time);
       for (const zone of b.zones) flameField(zone, time);
       if (b.anchors) for (const a of b.anchors) plantedBlade(a, time);
@@ -3212,7 +3686,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
       paintEye(640, 164 + 6 * sin(age * 0.06), 62 + 67 * (1 - ease(0, 27, age)), age, fade * 0.4);
       txt('Genjutsu', 640, 631, 32, '#ffcdee', 'center', brushTitle, 6, 0.03);
     }
-    if (b.cut || b.stop || b.p.some((f) => f.hidden)) {
+    if (!captiveView(b) && (b.cut || b.stop || b.p.some((f) => f.hidden))) {
       const force = b.cut ? 0.51 * sin((pi * b.cut) / 38) : b.stop ? min(1, b.stop * 0.16) : 0.67;
       rays(force, time);
     }
@@ -3285,7 +3759,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
         txt('Guard Break!', x, y - 44 * u, 29, gold, 'center', display, 5, 0.13);
       }
     }
-    if (b.flash > 0.004) rect(0, 0, 1280, 720, 'rgba(245,253,255,' + b.flash + ')');
+    if (b.flash > 0.004 && !captiveView(b))
+      rect(0, 0, 1280, 720, 'rgba(245,253,255,' + b.flash + ')');
   }
   return { update, overlay };
 };

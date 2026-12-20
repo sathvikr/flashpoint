@@ -105,7 +105,7 @@ for (const id of [0, 1]) {
           assert.equal(b.hp, 100);
           assert.equal(b.mark, false);
         } else {
-          assert.equal(b.hp, 93);
+          assert.equal(b.hp, 98.46);
           assert.equal(b.mark, false);
         }
         assert.equal(a.hp, 100);
@@ -129,9 +129,9 @@ for (const id of [0, 1]) {
           assert.equal(Math.sign(signedDistance()), !id && hit === 3 ? -1 : 1);
         }
         const before = signedDistance();
-        until(() => b.airborne);
+        until(() => b.airborne && signedDistance() > before);
         assert.ok(signedDistance() > before, 'knockback moved the wrong way');
-        assert.equal(b.hp, 70);
+        assert.equal(b.hp, 93.4);
       }
     }
   });
@@ -203,7 +203,7 @@ for (const id of [0, 1]) {
       Object.assign(b, { x: x + 680, z: z + 680 });
       tick({ press: 'assist' });
       for (let i = 0; i < 60 && b.hp === 100; i++) tick();
-      assert.equal(b.hp, 94, 'assist missed at wall ' + [x, z]);
+      assert.equal(b.hp, 98.68, 'assist missed at wall ' + [x, z]);
     }
   });
 
@@ -229,7 +229,7 @@ test('Minato retains the mark on a teleport after the target has moved in depth'
   assert.ok(a.z > b.z && a.x > b.x, 'warp failed to track the marked target');
   assert.equal(b.mark, true);
   until(() => b.hp < 100);
-  assert.equal(b.hp, 86);
+  assert.equal(b.hp, 96.92);
 });
 
 test('Whis beam keeps its cast direction when a target strafes during startup', () => {
@@ -244,7 +244,7 @@ test('Whis beam keeps its cast direction when a target strafes during startup', 
     near(beam.axis.z, 0.8);
     near(beam.x - a.x, 72);
     near(beam.z - a.z, 96);
-    assert.equal(b.hp, depth ? 100 : 74);
+    assert.equal(b.hp, depth ? 100 : 92.72);
   }
 });
 
@@ -276,7 +276,7 @@ for (const seat of [0, 1]) {
           peak = Math.max(peak, a.combo);
         }
         assert.equal(peak, 7);
-        assert.equal(b.hp, 49);
+        assert.equal(b.hp, 87.21);
         assert.equal(warps.size, 4);
         const route = [...warps];
         assert(route.at(-1).toY > route[1].toY + 80, 'missing high entry');

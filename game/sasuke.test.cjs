@@ -30,8 +30,8 @@ function duel(seat, rival, gap = 130, kind = 1) {
 }
 
 test('each pairing persists on reset and rejects invalid or duplicate fighters', () => {
-  for (const a of [0, 1, 2])
-    for (const b of [0, 1, 2]) {
+  for (const a of [0, 1, 2, 3])
+    for (const b of [0, 1, 2, 3]) {
       if (a === b) {
         assert.throws(() => new Battle(1, a, 1, true, b), /distinct/);
         continue;
@@ -40,7 +40,7 @@ test('each pairing persists on reset and rejects invalid or duplicate fighters',
       game.reset();
       assert.deepEqual([game.p[0].id, game.p[1].id, game.rival], [a, b, b]);
     }
-  for (const id of [-1, '1', 3, 0.5])
+  for (const id of [-1, '1', 4, 0.5])
     assert.throws(() => new Battle(1, 2, 1, true, id), /distinct/);
   assert.equal(new Battle(1, 2, 1, true).rival, 0);
 });
@@ -137,7 +137,7 @@ for (const seat of [0, 1]) {
     test(pair + ' • sword chain, Chidori rush, and four swap contacts connect', () => {
       const chain = duel(seat, rival);
       for (let i = 0; i < 80; i++) chain.tick([0, 8, 24, 43].includes(i) ? 'jab' : '');
-      assert.equal(chain.target.hp, 70);
+      assert.equal(chain.target.hp, 93.4);
       for (const attack of ['super', 'barrage']) {
         const { game, s, target, tick, until } = duel(seat, rival, 834);
         tick(attack);
@@ -145,7 +145,7 @@ for (const seat of [0, 1]) {
         const combo = attack === 'super' ? 1 : 4;
         until(() => game.fx.some((f) => f.type === (combo === 1 ? 'lightning' : 'swap')));
         until(() => s.combo === combo);
-        assert.equal(target.hp, combo === 1 ? 72 : 69);
+        assert.equal(target.hp, combo === 1 ? 92.16 : 91.32);
         assert.equal(s.swapCD, 0);
       }
     });
@@ -179,7 +179,7 @@ for (const seat of [0, 1]) {
     until(() => s.mode === 'idle');
     tick('step');
     until(() => s.mode === 'idle');
-    assert.equal(target.hp, 83, 'Genjutsu and the delayed swap slash both connected');
+    assert.equal(target.hp, 95.66, 'Genjutsu and the delayed swap slash both connected');
     const hpBeforeRewind = target.hp;
     tick('shot');
     until(() => game.shots.length);
@@ -203,11 +203,11 @@ for (const seat of [0, 1]) {
     }
   }
   for (const [keys, last, hp, hits] of [
-    ['jjjjjj', 'burial', 57, 6],
-    ['jjjjwj', 'fireball', 55, 6],
-    ['jjjjsj', 'planet', 52, 6],
-    ['wjjjj', 'dive', 62, 5],
-    ['kjjjj', 'dive', 70, 4],
+    ['jjjjjjjj', 'burial', 87.55, 10],
+    ['jjjjwjjj', 'fireball', 87.14, 10],
+    ['jjjjsjjj', 'planet', 86.54, 10],
+    ['wjjjj', 'dive', 91.64, 5],
+    ['kjjjj', 'dive', 93.4, 4],
   ])
     test(player + ' • ' + keys + ' finishes with ' + last, () => {
       for (const delay of [8, 14, 19]) {
@@ -275,7 +275,7 @@ for (const seat of [0, 1]) {
     d.tick('amaterasu');
     assert.equal(d.s.energy, 25);
     d.until(() => d.game.zones.length);
-    assert.equal(d.target.hp, 90);
+    assert.equal(d.target.hp, 97.8);
     const fire = d.game.zones[0];
     d.until(() => d.s.mode === 'idle');
     d.s.x = fire.x;
@@ -284,14 +284,14 @@ for (const seat of [0, 1]) {
     assert.equal(d.s.hp, 100);
     d.tick('step');
     assert.equal(d.s.energy, 5);
-    assert.equal(d.target.hp, 85);
+    assert.equal(d.target.hp, 96.7);
     assert.equal(d.game.zones.length, 2);
     d.target.energy = 90;
     d.tick('', 'nova');
     d.until(() => d.game.rewind);
     assert.equal(d.game.zones.length, 0);
     d.until(() => !d.game.rewind);
-    assert.equal(d.target.hp, 85);
+    assert.equal(d.target.hp, 96.7);
   });
   test(player + ' • fire expires after five live seconds and never hits its caster', () => {
     const d = duel(seat, 0, 660);
@@ -315,9 +315,9 @@ for (const seat of [0, 1]) {
     d.tick('susanoo');
     assert.equal(d.s.energy, 0);
     d.until(() => d.s.combo === 1);
-    assert.equal(d.target.hp, 89);
+    assert.equal(d.target.hp, 96.92);
     d.until(() => d.s.combo === 2);
-    assert.equal(d.target.hp, 66);
+    assert.equal(d.target.hp, 90.48);
     assert.equal(d.target.mode, 'down');
     const far = duel(seat, 0, 1850);
     far.s.energy = 100;
@@ -327,7 +327,7 @@ for (const seat of [0, 1]) {
   });
   test(player + ' • Great Fire Assault primes Kirin once, then spread returns', () => {
     const d = duel(seat, 0, 150);
-    chain(d, 'jjjjwj');
+    chain(d, 'jjjjwjjj');
     d.until(() => d.s.storm);
     const meter = d.s.energy;
     d.until(() => d.target.mode === 'idle');
@@ -336,7 +336,7 @@ for (const seat of [0, 1]) {
     assert.equal(d.s.storm, 0);
     assert.equal(d.s.energy, meter - 50);
     d.until(() => d.game.beat?.attack === 'kirin');
-    assert.equal(d.target.hp, 20);
+    assert.equal(d.target.hp, 77.34);
     d.until(() => d.s.mode === 'idle');
     d.tick('fan');
     assert.equal(d.s.mode, 'fan');

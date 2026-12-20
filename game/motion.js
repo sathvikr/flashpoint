@@ -274,25 +274,35 @@
     bone.quaternion.slerp(parentQ.multiply(twistQ).multiply(boneQ), weight);
   }
   function contactArm(r, target, pose) {
-    const upper = pose.stamp ? r.bones.upperArmL : r.bones.upperArmR;
-    const fore = pose.stamp ? r.bones.foreArmL : r.bones.foreArmR;
+    const left = pose.stamp || pose.leftHit || pose.seal;
+    const upper = left ? r.bones.upperArmL : r.bones.upperArmR;
+    const fore = left ? r.bones.foreArmL : r.bones.foreArmR;
+    const weight = pose.seal || pose.strike;
     upper.getWorldPosition(shoulder);
-    wrist.set(target.x / 143, target.y / 143 + pose.heightTarget, target.z / 143);
+    if (pose.seal) {
+      wrist.set(0.037, pose.sealHeight ?? 0.072, 0.239);
+      r.bones.chest.localToWorld(wrist);
+    } else wrist.set(target.x / 143, target.y / 143 + pose.heightTarget, target.z / 143);
     axis.subVectors(wrist, shoulder);
-    const span = clamp(axis.length() - (pose.stampGap ?? 0.115), 0.106, 0.578);
+    const span = clamp(axis.length() - (pose.seal ? 0 : (pose.stampGap ?? 0.115)), 0.106, 0.578);
     axis.normalize();
     wrist.copy(shoulder).addScaledVector(axis, span);
-    pole.set(pose.stamp ? 1 : -1, -0.62, -0.15).applyQuaternion(r.root.quaternion);
+    pole.set(left ? 1 : -1, pose.seal ? -1.5 : -0.62, -0.15).applyQuaternion(r.root.quaternion);
     pole.addScaledVector(axis, -pole.dot(axis)).normalize();
     const along = (0.31 * 0.31 - 0.27 * 0.27 + span * span) / (2 * span);
     elbow
       .copy(shoulder)
       .addScaledVector(axis, along)
       .addScaledVector(pole, Math.sqrt(Math.max(0, 0.31 * 0.31 - along * along)));
-    pointBone(upper, elbow.sub(shoulder), pose.strike);
+    pointBone(upper, elbow.sub(shoulder), weight);
     fore.getWorldPosition(elbow);
-    pointBone(fore, wrist.sub(elbow), pose.strike);
-    if (pose.stamp) {
+    pointBone(fore, wrist.sub(elbow), weight);
+    if (pose.seal) {
+      fore.getWorldQuaternion(parentQ).invert();
+      r.bones.chest.getWorldQuaternion(twistQ);
+      q.setFromEuler(euler.set(0.11, -0.3, -3.03, 'YXZ')).premultiply(twistQ);
+      r.bones.handL.quaternion.slerp(parentQ.multiply(q), weight);
+    } else if (pose.stamp) {
       // Hold fingers upright and press the palm flat against the target.
       fore.getWorldQuaternion(parentQ).invert();
       q.setFromEuler(euler.set(0, -PI / 2, PI, 'YXZ')).premultiply(r.root.quaternion);
@@ -498,7 +508,7 @@
   function turnRoot(body, f, b, dt, reset) {
     const axis = f.mode === 'super' && f.id === 1 && f.aim ? f.aim : (f.axis ?? b.axis);
     const stagger = (f.mode === 'down' || f.mode === 'hit') && f.reaction;
-    const travel = (f.mode === 'run' || (f.mode === 'dash' && !f.tagged)) && f.travelYaw != null;
+    const travel = f.mode === 'dash' && !f.tagged && f.travelYaw != null;
     const target = stagger
       ? atan2(-stagger.x, -stagger.z)
       : travel
@@ -511,48 +521,109 @@
     body.rotation.y += angle * amount;
     return angle * (1 - amount);
   }
-  function runCycle(p, f, sub) {
-    // One complete cycle per two steps. The stance foot travels backwards
-    // in local space at ground speed. During swing, a cubic returns it to
-    // the forward contact point with matching velocity at both ends.
-    const w = f.id === 1;
-    const phase = 1 + f.stride - f.strideStep * (1 - sub);
-    const cycle = w ? 210 / (143 * 1.08) : 184 / 143;
-    const stance = w ? 0.425 : 0.365;
+  // Feet are driven by the displacement after collision. The root keeps
+  // looking at the opponent while each step follows the travel heading.
+  function footwork(p, f, b, clock) {
+    if (!f.strideStep || f.travelYaw == null) return;
+    const axis = f.axis ?? b.axis;
+    const angle = f.travelYaw - atan2(axis.x * f.face, axis.z * f.face);
+    const across = sin(angle),
+      forward = cos(angle);
+    const phase = 1 + f.stride - f.strideStep * (1 - clock.sub);
+    const cycle = f.id === 1 ? 210 / (143 * 1.08) : 184 / 143;
     const swing = cos(2 * PI * phase),
       lift = sin(2 * PI * phase);
-    const weight = ease(0.002, 0.025, f.strideStep);
-    if (!weight) return;
+    const w = f.id === 1,
+      quiet = f.id === 3,
+      guard = f.mode === 'guard',
+      slow = w || quiet;
+    const stance = slow ? 0.442 : 0.385;
     const bounce = 0.5 - 0.5 * cos(4 * PI * (phase - stance / 2));
-    p.height = lerp(p.height, w ? 0.831 + 0.044 * bounce : 0.71 + 0.068 * bounce, weight);
-    p.pitch = lerp(p.pitch, w ? 0.11 + 0.022 * bounce : 0.56 + 0.067 * bounce, weight);
-    p.turn = lerp(p.turn, (w ? 0.107 : 0.206) * swing, weight);
-    p.waist = lerp(p.waist, -0.118 * swing, weight);
-    p.roll = -0.052 * lift * weight;
-    p.head = -0.026;
+    const weight = ease(0.0003, 0.021, f.strideStep);
+    const h = w ? 0.844 : quiet ? 0.821 : 0.708;
+    p.height = lerp(p.height, h + (slow ? 0.027 : 0.053) * bounce, weight);
+    p.waist = weight * (0.24 * across - 0.086 * swing);
+    p.turn += weight * ((guard ? 0.08 : 0.16) * swing + 0.1 * across);
+    p.pitch += 0.082 * forward * weight;
+    p.roll -= weight * (0.038 * lift + 0.1 * across);
+    if (!guard) {
+      if (w) {
+        p.left = [0.05 + 0.18 * swing, -1.18 + 0.08 * lift, 0.34, 0];
+        p.right = [0.24 - 0.64 * swing, -0.79 + 0.22 * lift, -0.26, 0.1];
+        p.staff = -0.25 - 0.087 * swing;
+        p.bank = -0.095;
+      } else if (quiet) {
+        p.left = [0.31 + 0.24 * swing, -0.41, 0.28, -0.16];
+        p.right = [0.29 - 0.26 * swing, -0.37, -0.28, 0.16];
+        p.pitch += 0.15 * weight * forward;
+      } else {
+        const run = ease(0.24, 0.94, forward);
+        p.pitch += 0.27 * run;
+        p.turn *= 0.39;
+        p.left = [0.12 + 0.94 * run + 0.43 * swing, -0.56 + 0.12 * lift, 0.43 + 0.08 * lift, -0.18];
+        p.right = [
+          0.12 + 0.96 * run - 0.43 * swing,
+          -0.56 - 0.12 * lift,
+          -0.44 + 0.08 * lift,
+          0.18,
+        ];
+        p.staff = f.id === 2 ? -1.91 : 4.1;
+        p.bank = 0.54;
+      }
+    } else if (quiet || !f.id) {
+      p[quiet ? 'right' : 'left'][0] += (quiet ? -0.19 : 0.26) * swing;
+    } else if (w) {
+      p.staff -= 0.078 * swing;
+      p.right[0] -= 0.33 * swing;
+    }
+    p.striding = true;
     for (const side of [-1, 1]) {
       const u = (phase + (side === 1 ? 0 : 0.5)) % 1;
       const flight = clamp((u - stance) / (1 - stance), 0, 1);
       const arc = sin(PI * flight);
-      const reachZ = cycle * (stance / 2 - u + flight * flight * (3 - 2 * flight));
-      const key = side === 1 ? 'stepL' : 'stepR';
+      const delta = cycle * (stance / 2 - u + flight * flight * (3 - 2 * flight));
+      const name = side === 1 ? 'L' : 'R',
+        key = 'step' + name;
+      const x = side * (0.052 + 0.057 * arc) + across * delta * 0.87;
       p[key] = [
-        lerp(p[key][0], reachZ - (w ? 0.012 : 0.049) + side * 0.012 * swing, weight),
-        (w ? 0.155 : 0.265) * arc * arc * (1 + 0.34 * sin(2 * PI * flight)) * weight,
-        lerp(p[key][2], side * (0.025 + 0.042 * arc), weight),
+        lerp(p[key][0], forward * delta + side * (0.011 + 0.113 * Math.abs(across)), weight),
+        (slow ? 0.119 : guard ? 0.18 : 0.233) *
+          arc *
+          arc *
+          (1 + 0.21 * sin(2 * PI * flight)) *
+          weight,
+        lerp(p[key][2], x, weight),
       ];
-      p[side === 1 ? 'toeL' : 'toeR'] = (w ? 0.33 : 0.71) * arc * arc * (1 - flight) * weight;
+      p['toe' + name] = (slow ? 0.25 : 0.57) * arc * arc * (1 - flight) * weight;
+      p['plant' + name] = flight === 0;
     }
-    if (w) {
-      p.left = [0.05 + 0.18 * swing, -1.18 + 0.08 * lift, 0.34, 0];
-      p.right = [0.24 - 0.64 * swing, -0.79 + 0.22 * lift, -0.26, 0.1];
-      p.staff = -0.25 - 0.087 * swing;
-      p.bank = -0.095;
-    } else {
-      p.left = [1.08 + 0.34 * swing, -0.49 + 0.11 * lift, 0.37 + 0.07 * lift, -0.18];
-      p.right = [1.08 - 0.34 * swing, -0.49 - 0.11 * lift, -0.4 + 0.07 * lift, 0.18];
-      p.staff = 4.1;
-    }
+  }
+
+  const footGoal = new T.Vector3();
+  function groundStep(r, p, side, reset) {
+    const sign = side === 'L' ? 1 : -1;
+    const [z, lift, x] = p['step' + side];
+    footGoal
+      .set(sign * 0.1 + x, 0.08 + lift, z)
+      .applyQuaternion(r.root.quaternion)
+      .multiplyScalar(r.root.scale.y)
+      .add(r.root.position);
+    const key = 'planted' + side;
+    // Preserve the contact anchor across a guard change, never across
+    // a rollback, teleport, direction reversal or a new swing.
+    if (p['plant' + side]) {
+      const anchor = r[key];
+      if (!reset && anchor && anchor.distanceToSquared(footGoal) < 0.032) footGoal.copy(anchor);
+      else r[key] = footGoal.clone();
+    } else r[key] = null;
+    inverse.copy(r.bones.hips.quaternion).invert();
+    footGoal
+      .sub(r.root.position)
+      .divideScalar(r.root.scale.y)
+      .applyQuaternion(q.copy(r.root.quaternion).invert())
+      .sub(r.bones.hips.position)
+      .applyQuaternion(inverse);
+    return reach(-footGoal.y, footGoal.z, footGoal.x - sign * 0.1);
   }
   // Sasuke carries the blade on the right. A cut starts at the hips,
   // releases through the shoulder and ends with a trailing wrist turn.
@@ -746,6 +817,341 @@
   }
   // Each arm controls shoulder pitch, elbow flex, spread and inward twist.
   // The elbow always folds on the local hinge rather than scaling the limb.
+  function itachiPose(p, f, b, clock, t) {
+    const m = f.mode,
+      breath = sin(clock.seconds * 2.15);
+    if (m === 'idle' || m === 'guard' || m === 'reform' || m === 'flock') {
+      const guard = m === 'guard',
+        crouch = m === 'reform' ? 1 - ease(1, 12, t) : 0;
+      p.height = 0.89 + 0.007 * breath - 0.23 * crouch;
+      p.waist = -0.11;
+      p.turn = -0.18 + 0.023 * breath;
+      p.head = 0.044 - 0.017 * breath + 0.27 * crouch;
+      p.pitch = 0.034 + 0.008 * breath + 0.42 * crouch;
+      p.left = [-0.025 + 0.036 * breath, -0.22, 0.24 + 0.61 * crouch, -0.16];
+      p.right = [0.07 - 0.043 * breath, -0.18, -0.23 - 0.56 * crouch, 0.19];
+      p.stepL = [0.12, 0, 0.039];
+      p.stepR = [-0.131, 0, -0.058];
+      if (guard || b.portrait) {
+        if (b.portrait) {
+          p.turn -= 0.21;
+          p.head += 0.041;
+          p.sealHeight = 0.109 + 0.004 * breath;
+        }
+        p.left = [-0.29, -1.87, 0.21, -0.55];
+        p.seal = 1;
+      }
+      return true;
+    }
+    if (!f.move) return false;
+    const casting = b.cut && b.action === f;
+    const hitTime = f.contactTick ?? f.move[0];
+    const prep = casting ? clock.charge : ease(0, hitTime * 0.58, t);
+    const strike = casting ? 0 : ease(hitTime - 5, hitTime, t);
+    const follow = ease(hitTime, hitTime + 5, t);
+    p.recover = casting ? 0 : ease(f.move[1] + 2, f.move[2] - 1, t);
+    if (m === 'super' || m === 'barrage') {
+      const eye = m === 'barrage';
+      p.height = 0.878 - 0.034 * prep + 0.02 * strike;
+      p.turn = -0.34 + 0.32 * strike;
+      p.pitch = 0.06 + 0.1 * prep - 0.15 * strike;
+      p.waist = -0.15;
+      p.head = 0.17 * prep - 0.22 * strike + 0.04 * follow;
+      p.headRoll = (eye ? -0.088 : 0.052) * prep;
+      p.left = [-0.42, -2.13, 0.32, -0.75];
+      p.seal = prep * (1 - 0.82 * follow);
+      p.sealHeight = eye ? 0.172 : 0.135;
+      p.right = eye ? [0.05, -0.24, -0.34, 0.23] : [0.32, -0.76, -0.36, 0.28];
+      p.stepL = [0.17, 0, 0.044];
+      p.stepR = [-0.19, 0, -0.063];
+      return true;
+    }
+    if (m === 'nova') {
+      // A sweeping draw, the overhead sword, then the shield settles.
+      const lift = casting ? 0.49 * prep : ease(1, 16, t);
+      const cut = ease(23, 32, t);
+      p.height = 0.841 + 0.063 * lift - 0.171 * cut;
+      p.pitch = 0.11 - 0.25 * lift + 0.51 * cut;
+      p.waist = -0.4 + 0.86 * cut;
+      p.turn = -0.83 + 0.55 * lift + 1.09 * cut;
+      p.roll = 0.16 * lift - 0.31 * cut;
+      p.head = -0.16 * lift + 0.23 * cut;
+      p.left = [-0.33 - 1.36 * lift + 2.25 * cut, -1.24 + 0.94 * lift, 0.4 + 0.48 * cut, 0.16];
+      p.right = [
+        0.46 - 3.26 * lift + 1.65 * cut,
+        -0.79 + 0.63 * lift,
+        -0.88 + 0.38 * lift,
+        -0.12 - 0.63 * cut,
+      ];
+      return true;
+    }
+    if (m === 'shot' || m === 'fan') {
+      const fan = m === 'fan';
+      p.height = 0.826 - 0.083 * strike;
+      p.waist = -0.39 + 0.76 * strike;
+      p.turn = -0.88 + 1.31 * strike + 0.32 * follow;
+      p.pitch = 0.13 + 0.23 * strike;
+      p.roll = 0.13 - 0.23 * strike;
+      p.left = fan
+        ? [-0.84 - 0.55 * strike, -1.67 + 1.45 * strike, 0.32 + 0.88 * strike, -0.46]
+        : [-0.69 + 1.23 * strike, -1.07, 0.48, 0.18];
+      p.right = [
+        -2.23 + 0.76 * strike + 0.29 * follow,
+        -1.24 + 1.08 * strike,
+        -0.71 + 0.55 * strike,
+        -0.59 * strike - 0.51 * follow,
+      ];
+      p.wrist = [-0.24 + 0.64 * strike, 0, 0.35 - 0.92 * strike];
+      return true;
+    }
+    if (m === 'kick') {
+      comboPose(p, f, t);
+      return true;
+    }
+    if (m === 'air') {
+      p.height = 0.82;
+      p.pitch = 0.22 + 0.11 * strike;
+      p.waist = -0.51 + 0.85 * strike;
+      p.turn = -0.97 + 1.51 * strike + 0.46 * follow;
+      p.roll = 0.28 - 0.49 * strike;
+      p.legL = [-1.27, 0.98, 0.34, 0.38];
+      p.legR = [0.28, 0.76, -0.29, 0.27];
+      p.right = [
+        -2.31 + 0.66 * strike + 0.43 * follow,
+        -1.04 + 0.92 * strike,
+        -0.57 + 0.33 * strike,
+        -0.68 * strike,
+      ];
+      p.left = [-0.64 + 1.48 * strike, -0.85, 0.84, 0.21];
+      p.staff = 0.93 + 1.17 * strike;
+      p.staffYaw = -1.25 + 1.56 * strike + 1.32 * follow;
+      return true;
+    }
+    if (['jab', 'cross', 'finish', 'rise', 'heavy', 'step'].includes(m)) {
+      comboPose(p, f, t);
+      p.height += 0.05 * (1 - Math.abs(p.height - 0.72) * 4);
+      p.pitch *= 0.77;
+      if (m === 'jab') {
+        p.turn *= -1;
+        p.waist *= -1;
+        const mirror = ([a, e, z, y]) => [a, e, -z, -y];
+        [p.left, p.right] = [mirror(p.right), mirror(p.left)];
+        p.leftHit = true;
+        p.stamp = p.strike;
+        p.stampGap = 0.145;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function chargePose(p, f, t) {
+    const w = f.id === 1,
+      eye = f.id === 3,
+      blade = f.id === 2;
+    const draw = ease(0, 12, t),
+      press = sin(PI * draw),
+      pulse = 0.035 * sin(t * 0.37) * draw;
+    p.height = (w ? 0.91 : eye ? 0.85 : 0.77) - 0.1 * press + 0.32 * pulse;
+    p.pitch = (w ? 0.03 : 0.14) + 0.19 * press - 0.11 * draw;
+    p.turn = (w ? 0.18 : blade ? 0.26 : -0.18) * (1 - 0.51 * draw);
+    p.waist = 0.53 * p.turn;
+    p.head = 0.21 * press - 0.12 * draw + pulse;
+    p.stepL = [0.125, 0, w ? 0.063 : 0.166];
+    p.stepR = [-0.16, 0, w ? -0.069 : -0.166];
+    p.left = [-0.12 - 0.62 * draw, -1.12 - 1.02 * draw, 0.7 - 0.32 * draw + pulse, -0.41];
+    p.right = [-0.06 - 0.46 * draw, -1.21 - 0.84 * draw, -0.82 + 0.39 * draw - pulse, 0.55];
+    if (eye) {
+      p.seal = draw;
+      p.sealHeight = 0.12;
+      p.right = [-0.36, -1.55, -0.46, 0.95];
+    } else if (w) {
+      p.left = [-0.05 - 0.48 * draw, -1.08, 0.37, 0.1];
+      p.right = [-0.65 - 0.85 * draw, -1.21 + 0.45 * draw, -0.67, 0.14];
+      p.staff = -0.26 + 0.35 * draw;
+      p.bank = -0.3;
+      p.wrist = [-0.12, 0.7, -0.49];
+    } else if (blade) {
+      p.left[0] += 0.16;
+      p.left[3] = 0.11;
+      p.right = [0.48, -0.81, -0.67, 0.25];
+      p.staff = -1.91;
+      p.bank = 0.73;
+    }
+  }
+
+  // Two distinct strikes share a link. The first wrist is already folding
+  // as the other reaches contact. Routes use the same combat clock, even
+  // when a freeze holds a link at the first beat.
+  function chainPose(p, f, t) {
+    const { id, route, stage, finisher } = f;
+    const w = id === 1,
+      blade = id === 2,
+      eye = id === 3;
+    const high = route === 'up',
+      low = route === 'down',
+      aerial = route === 'air' || f.airborne;
+    const first = f.move[0],
+      second = f.move[1];
+    const swing = ease(first - 4, first + 0.1, t);
+    const reverse = finisher ? 0 : ease(first + 0.12, second + 0.06, t);
+    const tail = ease(finisher ? first : second, (finisher ? first : second) + 5, t);
+    const dir = stage % 2 ? -1 : 1;
+    const pivot = dir * (-0.84 + 1.51 * swing - 1.44 * reverse + 0.31 * tail * (finisher ? 1 : -1));
+    const drive = sin(PI * ease(1, finisher ? 17 : 15, t));
+    const hitA =
+      ease(first - 2.7, first - 0.32, t) *
+      (1 - ease(first + 0.3, first + (finisher ? 5.5 : 3.3), t));
+    const hitB = finisher
+      ? 0
+      : ease(second - 2.8, second - 0.22, t) * (1 - ease(second + 0.58, second + 4.7, t));
+    const lead = dir > 0 ? hitA : hitB,
+      off = dir < 0 ? hitA : hitB;
+    p.recover = ease(second + 3, f.move[2] - 1, t);
+    p.height =
+      (w ? 0.888 : 0.78) -
+      (low ? 0.13 : 0.035) * drive +
+      (high ? 0.12 : 0.04) * swing -
+      0.062 * tail;
+    p.waist = 0.58 * pivot;
+    p.turn = pivot;
+    p.drive = 0.093 * drive;
+    p.head = high ? -0.17 * drive : low ? 0.19 * drive : 0;
+    p.pitch = (w ? 0.03 : 0.16) + (low ? 0.34 : high ? -0.14 : 0.16) * drive;
+    p.roll = dir * (0.16 - 0.32 * swing + 0.27 * reverse);
+    p.stepL = [0.23 + 0.08 * drive, 0.08 * (1 - swing), 0.117];
+    p.stepR = [-0.268 - 0.095 * drive, 0.065 * drive, -0.115];
+    p.left = [-0.49 - 1.12 * off + 0.64 * lead, -1.41 + 1.23 * off, 0.51 - 0.33 * off, 0.43 * off];
+    p.right = [
+      -0.47 - 1.16 * lead + 0.74 * off,
+      -1.33 + 1.18 * lead,
+      -0.53 + 0.32 * lead,
+      -0.41 * lead,
+    ];
+    if (aerial) {
+      p.legL = [-1.34 + 0.53 * swing, 1.78 - 0.84 * swing, 0.32, 0.27];
+      p.legR = [0.23 - 0.61 * reverse, 0.89, -0.27, 0.39];
+    }
+    if (eye && route === 'air' && finisher) {
+      // Tuck over the supporting hip, then drive the heel downward.
+      const descend = ease(first - 5, first + 1, t);
+      p.waist = 0.46 - 1.21 * descend;
+      p.turn = 0.91 - 1.37 * descend;
+      p.pitch = -0.89 + 0.98 * descend;
+      p.legL = [-0.46 - 0.86 * descend, 1.74 - 0.29 * descend, 0.23, 0.37];
+      p.legR = [-2.3 + 1.37 * descend, 1.61 - 1.46 * descend, -0.38, 0.19];
+      p.left = [0.21, -0.87, 1.26, 0.13];
+      p.right = [0.47, -0.62, -1.19, -0.22];
+      p.head = -0.14 + 0.59 * descend;
+      return;
+    }
+    if (
+      !finisher &&
+      ((high && stage === 1) || (low && !stage) || (route === 'air' && stage === 2))
+    ) {
+      // The planted knee takes the weight before a sweep or scissor kick.
+      p.height = low ? 0.61 : 0.85;
+      p.pitch = low ? 0.18 : -0.37 * drive;
+      p.roll = low ? -0.44 : 0.23 * drive;
+      p.turn = pivot * 0.64;
+      p.waist = pivot * 0.34;
+      p.legR = [
+        -0.86 - (low ? 0.52 : 1.12) * hitA,
+        1.24 - 1.12 * hitA,
+        -0.22 + 0.37 * reverse,
+        0.18,
+      ];
+      if (aerial || high) p.legL = [-0.69 - 1.25 * hitB, 1.26 - 1.17 * hitB, 0.18, 0.31];
+      else p.stepL = [0.11, 0, 0.18];
+      p.left = [0.19, -0.82, 0.86, 0.13];
+      p.right = [0.04, -0.64, -1.13, -0.22];
+      p.staff = w ? -0.38 : blade ? -1.71 : 2.2;
+      p.bank = w ? -0.46 : 0.46;
+      return;
+    }
+    if (blade) {
+      const angle = -1.4 + 1.75 * swing - 1.44 * reverse;
+      p.staffYaw = dir * angle;
+      p.staff = (low ? 2.3 : high ? 0.88 : 1.53) + dir * (0.34 - 0.74 * swing + 0.91 * reverse);
+      p.bank = -0.41 * pivot;
+      p.right = [
+        -1.72 + (low ? 0.54 : high ? -0.32 : 0.04) + 0.36 * tail,
+        -0.64 + 0.45 * (hitA + hitB),
+        -0.55,
+        -0.34 * pivot,
+      ];
+      if (finisher) {
+        p.left = [-1.02 - 0.41 * swing, -1.38 + 1.22 * swing, 0.41, 0.21];
+        p.right = [0.64, -0.39, -0.66, 0.31];
+        p.staff = -1.93;
+        p.turn = 0.52 - 1.16 * swing;
+        p.pitch += low ? 0.49 * swing : 0;
+        p.head = -0.19 + 0.29 * swing;
+      }
+    } else if (w) {
+      p.left = [-0.49 - 1.03 * drive, -1.22 + 1.02 * drive, 0.54 - 0.31 * drive, 0.16];
+      p.staff = (low ? 1.92 : high ? 1.13 : 1.57) + 0.53 * pivot;
+      p.staffYaw = dir * (1.7 - 1.8 * swing + 3.16 * reverse + 0.48 * tail);
+      p.bank = 0.44 * pivot;
+      if (finisher || !stage) {
+        p.staff = -0.49;
+        p.staffYaw = 0;
+        p.bank = -0.39;
+        p.left = [0.33, -1.19, 0.51, 0.19];
+        p.right = [0.21 - 1.72 * swing, -1.49 + 1.28 * swing, -0.3, -0.33 * swing];
+        p.wrist = [-0.07, 1.41 * swing, -0.86 * swing];
+        p.strike = hitA;
+        p.heightTarget = low ? 0.91 : high ? 1.41 : 1.19;
+        if (!finisher) {
+          p.left[0] -= 1.76 * reverse;
+          p.staff += 1.95 * reverse;
+        }
+      }
+    } else if (eye && finisher && ['neutral', 'flame'].includes(route)) {
+      // Hold the seal at the lips through the exhale.
+      p.turn = -0.32 + 0.46 * swing;
+      p.waist = -0.23;
+      p.height = 0.84 - 0.13 * swing;
+      p.pitch = -0.17 + 0.51 * swing;
+      p.head = -0.06 + 0.16 * swing;
+      p.seal = ease(0, 7, t);
+      p.sealHeight = 0.145;
+      if (route === 'flame') {
+        p.spin = -2 * PI * ease(0, 9, t);
+        p.legL = [-1.48 + 0.47 * swing, 1.75 - 0.51 * swing, 0.27, 0.33];
+        p.legR = [-1.24 + 1.75 * swing, 1.62 - 0.94 * swing, -0.16, 0.22];
+        p.pitch += 0.41 * swing;
+        p.head += 0.36 * swing;
+      }
+      p.left = [-0.74, -1.88, 0.44, -0.44];
+      p.right = [-0.54 + 1.31 * swing, -1.13 + 0.71 * swing, -0.48, 0.13];
+    } else {
+      p.staff = low && finisher ? 0.18 + 2.23 * swing : 1.49 + 0.79 * lead;
+      p.bank = 0.46 * pivot;
+      p.strike = Math.max(lead, off);
+      p.leftHit = off > lead;
+      p.heightTarget = high ? 1.08 + 0.38 * swing : low ? 0.93 : 1.21;
+      if (finisher) {
+        p.leftHit = false;
+        p.strike = hitA;
+        p.turn = -1.03 + 1.64 * swing + 0.29 * tail;
+        p.waist = p.turn * 0.58;
+        p.right = [
+          (low ? -2.83 : 0.78) + (low ? 1.48 : -2.43) * swing,
+          -1.24 + 1.13 * swing,
+          -0.77 + 0.54 * swing,
+          -0.62 * swing,
+        ];
+        p.left = [-1.22 + 2.08 * swing, -0.81, 0.57 + 0.29 * swing, -0.12];
+        p.pitch += (low ? 0.52 : high ? -0.23 : 0.18) * swing;
+        p.heightTarget = low ? 0.89 : high ? 1.56 : 1.24;
+      } else if (eye && stage === 1) {
+        p.strike = 0;
+        p.left = [-1.71, -1.17 + 1.02 * swing, 0.23 + 0.95 * swing, -0.41];
+        p.right = [-2.37 + 0.87 * reverse, -1.3 + 1.14 * reverse, -0.42, -0.64 * reverse];
+      }
+    }
+  }
   function evaluate(f, b, clock, t) {
     const w = f.id === 1,
       state = f.mode,
@@ -770,10 +1176,37 @@
     };
     p.left[0] += breath * 2;
     p.right[0] -= breath * 3;
+    if (f.tsuku) {
+      const recoil = ease(0, 5, f.flash || 0);
+      const strain = sin((180 - f.tsuku) * 0.14);
+      p.turn = -0.18 + 0.19 * recoil;
+      p.waist = 0.14;
+      p.pitch = 0.53 - 0.49 * recoil + 0.033 * strain;
+      p.roll = -0.14 + 0.07 * recoil;
+      p.head = 0.74 - 0.7 * recoil;
+      p.headRoll = 0.19;
+      p.height = 0.731 - 0.018 * strain;
+      p.left = [-0.36, -0.79, 0.73 + 0.22 * recoil, -0.31];
+      p.right = [0.32, -1.11, -0.44 - 0.21 * recoil, 0.66];
+      p.stepL = [0.29, 0, 0.11];
+      p.stepR = [-0.38, 0, -0.105];
+      p.staff = f.id === 2 ? -1.89 : -0.29;
+      p.bank = 0.44;
+      return p;
+    }
+    if (state === 'charge') {
+      chargePose(p, f, t);
+      return p;
+    }
+    if (state === 'chain' && f.move) {
+      chainPose(p, f, t);
+      return p;
+    }
+    if (f.id === 3 && itachiPose(p, f, b, clock, t)) return p;
     if (f.id === 2 && swordPose(p, f, b, clock, t)) return p;
     if (w && angelPose(p, f, b, clock, t)) return p;
     if (state === 'run') {
-      runCycle(p, f, clock.sub);
+      return evaluate({ id: f.id, mode: 'idle' }, b, clock, t);
     } else if (state === 'dash') {
       const drive = sin(PI * clamp(t / 11, 0, 1));
       p.pitch = w ? 0.47 + 0.09 * drive : 0.79 + 0.21 * drive;
@@ -785,6 +1218,12 @@
       p.left = w ? [0.3, -1.03, 0.35, 0] : [1.17, -0.44, 0.38, -0.18];
       p.right = w ? [0.95, -0.46, -0.27, 0.11] : [1.18, -0.41, -0.42, 0.18];
       p.staff = w ? -0.36 - 0.11 * wave : 4.1;
+      if (f.id === 3) {
+        p.pitch = 0.56 + 0.14 * drive;
+        p.height = 0.734;
+        p.left = [0.74, -0.47, 0.42, -0.18];
+        p.right = [0.86, -0.39, -0.41, 0.18];
+      }
     } else if (state === 'jump') {
       const lift = clamp(f.vy / 15, -1, 1);
       p.height = 0.84;
@@ -818,10 +1257,12 @@
       p.recover = ease(10, 20, t);
     } else if (state === 'guard') {
       p.height = 0.697;
-      p.pitch = 0.25;
-      p.turn = -0.36;
-      p.left = [-0.68, -1.98, 0.36, -0.53];
-      p.right = [-0.76, -1.98, -0.41, 0.51];
+      p.pitch = 0.21;
+      p.turn = 0.35;
+      p.left = [-0.35, -1.41, 0.42, -0.38];
+      p.right = [-1.02, -1.52, -0.32, 0.19];
+      p.staff = 0.29;
+      p.bank = -0.59;
     } else if (state === 'hit' || state === 'down') {
       const down = state === 'down';
       const roll = down ? ease(0, 16, t) * (1 - (f.hp ? ease(31, 42, t) : 0)) : 0;
@@ -1016,6 +1457,17 @@
     };
     const presenting = b.portrait && !f.id && f === b.p[0];
     const p = presenting ? minatoPortrait(seconds) : evaluate(f, b, clock, time);
+    if (!presenting && (f.mode === 'run' || f.mode === 'guard') && !f.dodge) {
+      footwork(p, f, b, clock);
+      if (f.mode === 'guard' && (f.id === 0 || f.id === 2)) {
+        const brace = ease(0, 8, f.stun || 0);
+        p.pitch += 0.09 * brace;
+        p.turn += 0.13 * brace;
+        p.height -= 0.069 * brace;
+        p.right[0] -= 0.16 * brace;
+        p.staff += 0.22 * brace;
+      }
+    }
     // Turn the display model into the sun. Combat always uses the battle axis.
     if (presenting) r.root.rotation.y = -0.73;
     else {
@@ -1060,10 +1512,11 @@
     const rig = r.bones,
       fast = f.move || f.flash || f.hidden || f.dodge;
     const blendIn = f.move && time < 3 && !b.cut && !f.hidden;
+    const guarding = f.mode === 'guard' && !f.dodge && !f.stun;
     const response =
       reset || f.hidden
         ? 1
-        : 1 - Math.exp(-dt * (blendIn ? 0.45 + time * 0.26 : fast ? 1.24 : 0.43));
+        : 1 - Math.exp(-dt * (blendIn ? 0.35 + time * 0.24 : fast ? 1.24 : guarding ? 0.56 : 0.43));
     // Interpolate the recovery back to the guard stance, preserving momentum
     // when a follow-up in the command buffer cancels it early.
     if (p.recover) {
@@ -1083,7 +1536,14 @@
     function rotate(name, x, y = 0, z = 0, order = 'YXZ') {
       const bone = rig[name];
       q.setFromEuler(euler.set(x, y, z, order));
-      bone.quaternion.slerp(q, response);
+      bone.quaternion.slerp(
+        q,
+        p.striding && /^(thigh|shin|foot)/.test(name)
+          ? reset
+            ? 1
+            : 1 - Math.exp(-dt * 1.73)
+          : response,
+      );
     }
     rig.hips.position.y = lerp(rig.hips.position.y, p.height, response);
     rig.hips.position.z = lerp(rig.hips.position.z, 0.255 * p.fall + p.drive, response);
@@ -1112,7 +1572,10 @@
         rotate('handR', lerp(-0.05, x, weight), y * weight, z * weight);
       } else rotate('hand' + side, -0.05);
       const [z, lift, x] = p['step' + side];
-      const standing = reach(p.height - 0.08 - lift, z, x);
+      if (!p.striding) r['planted' + side] = null;
+      const standing = p.striding
+        ? groundStep(r, p, side, reset)
+        : reach(p.height - 0.08 - lift, z, x);
       const angles = p['leg' + side];
       const [hip, knee, out, foot] = angles
         ? angles.map((v, i) => lerp(v, standing[i], p.recover || 0))
@@ -1123,14 +1586,23 @@
     }
     r.previousSpin = p.spin;
     if (p.spin) rig.hips.quaternion.premultiply(q.setFromAxisAngle(xAxis, p.spin));
-    if (!b.rewind && (p.strike > 0.001 || p.stamp > 0.001))
+    if (p.seal) p.seal *= (1 - (p.recover || 0)) * (guarding && !reset ? ease(-1, 5, time) : 1);
+    if (!b.rewind && (p.strike > 0.001 || p.stamp > 0.001 || p.seal > 0.001))
       contactArm(r, b.p[0] === f ? b.p[1] : b.p[0], p);
     const item = r.staff || r.kunai || r.sword;
     if (item) {
-      if (r.kunai)
+      if (f.id === 3 && r.kunai) {
+        const show =
+          ['cross', 'heavy', 'rise', 'air'].includes(f.mode) ||
+          (f.mode === 'chain' &&
+            ((f.route === 'down' && f.stage > 1) || (f.route === 'air' && f.stage === 1)));
+        item.visible = show && (p.recover || 0) < 0.72;
+      } else if (r.kunai)
         item.visible =
           (!specials.includes(f.mode) || (f.mode === 'barrage' && !b.cut && f.slice < 3)) &&
           f.mode !== 'finish' &&
+          f.mode !== 'charge' &&
+          !(f.mode === 'chain' && f.finisher && f.route !== 'down') &&
           !(ranged.includes(f.mode) && time >= f.move[0]);
       if (presenting) {
         // Keep the handle parallel to the knuckles throughout the inhale.
@@ -1164,7 +1636,7 @@
         item.quaternion.copy(inverse.multiply(q));
       }
     }
-    r.updateCloth(seconds, f);
+    r.updateCloth(seconds, f, p.seal);
     r.root.updateMatrixWorld(true);
   };
 })(THREE);

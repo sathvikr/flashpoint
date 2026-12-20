@@ -59,7 +59,7 @@
   const expressions = ['neutral', 'blink', 'hurt', 'shout', 'smile'];
   const swordExpressions = [...expressions, 'focus', 'exhale'];
   const faceFrames = new Map();
-  function features(whis, sasuke) {
+  function features(whis, sasuke, itachi) {
     const frames = sasuke ? swordExpressions : expressions;
     const columns = (frames.length - 1) / 2;
     return canvasTexture(1024 + columns * 512, 1280, (c) => {
@@ -73,12 +73,12 @@
         c.clip();
         c.translate(512, 640);
         c.scale(5.12, 5.12);
-        paintFace(c, whis, pose, sasuke);
+        paintFace(c, whis, pose, sasuke, itachi);
         c.restore();
       });
     });
   }
-  function paintFace(c, whis, pose, sasuke) {
+  function paintFace(c, whis, pose, sasuke, itachi) {
     // Canvas coordinates increase toward the chin.
     const pain = pose === 'hurt',
       yell = pose === 'shout',
@@ -124,7 +124,8 @@
     );
     c.fillRect(-101, -126, 202, 252);
     // Contact shadow under the head protector or swept-back hairline.
-    if (sasuke)
+    if (itachi) path('M-96 -59 H96 V71 L63 28 56 -2 Q0 -11 -55 -3 L-71 48 -96 71Z', '#663e5370');
+    else if (sasuke)
       path(
         'M-93 -74 H93 L86 64 68 27 59 -4 65 -3 39 -28 45 -2 17 -14 9 -16 21 10 -8 -5 -22 -26 -21 -8 -45 -22 -55 -3 -60 38 -75 68 -87 59Z',
         '#71405767',
@@ -152,7 +153,15 @@
         path('M16 3 Q31 -17 57 -5 Q38 -12 16 5Z', '#3d3656');
         path('M18 11 Q24 -2 44 0 L65 1 Q52 14 40 15Z', wash);
       }
-      if (pose === 'blink' || pain || (pose === 'focus' && side === 1)) {
+      if (itachi) {
+        // The long cheek lines start at the tear ducts, below the lid shadows.
+        path('M13 17 Q19 32 44 52 Q25 42 13 25Z', '#9f5c5a51');
+        path('M12 15 Q18 32 45 52 Q21 31 15 16Z', '#633d44');
+        path('M16 19 Q42 28 59 13 L55 20 Q38 30 16 19Z', '#93535c66');
+        if (pose === 'focus' && side < 0)
+          path('M25 18 Q32 26 29 35 L32 49 Q31 54 29 50 L28 39 Q25 26 21 18Z', '#9b1432');
+      }
+      if (pose === 'blink' || pain || (!itachi && pose === 'focus' && side === 1)) {
         path(
           pain
             ? 'M14 12 Q41 4 62 6 Q45 7 15 16 L21 13Z'
@@ -192,6 +201,33 @@
         c.transform(1, -0.055, 0, 1, 0, 0);
         path('M9 -6 L11 3 L16 8 L13 2Z', crease);
       } else if (smile && whis) c.translate(0, -1.5);
+      if (itachi) {
+        path('M10 -4 L16 -3 Q49 -18 65 -13 Q50 -13 18 1 L12 0Z', ink);
+        path('M14 8 Q32 -5 58 -5 Q34 -3 14 8Z', '#73434a');
+        const eye = path('M14 14 Q29 2 61 2 L55 14 Q38 22 14 14Z', '#fff8ec', ink, 1.3);
+        c.save();
+        c.clip(eye);
+        c.translate(35.4, 9);
+        ellipse(0, 0, 10.6, 10.6, ink);
+        ellipse(0, 0, 9.3, 9.3, grad(-1, 9, ['#950925', '#fe1e32', '#ff5b5a']));
+        for (let i = 0; i < 3; i++) {
+          c.rotate(tau / 3);
+          if (pose === 'focus') path('M0 -2 Q5 -4 3 -10 Q12 1 0 3Z', '#170f1b');
+          else {
+            ellipse(0, -5.9, 1.6, 1.6, ink);
+            path('M-1.5 -6 Q-1 -9 2.9 -8 Q1.3 -7 1.3 -6Z', ink);
+          }
+        }
+        ellipse(0, 0, 3, 3, '#0d0b14');
+        ellipse(side * 4, -2, 1.1, 1, '#fffaff');
+        c.restore();
+        path(
+          'M11 16 Q23 2 56 1 L65 -1 L56 13 58 4 Q31 3 11 16Z M16 16 Q36 21 54 15 Q39 23 16 16Z',
+          ink,
+        );
+        c.restore();
+        continue;
+      }
       if (sasuke) {
         // A low angular lid over the right Sharingan and left Rinnegan.
         const violet = side === 1;
@@ -438,7 +474,7 @@
 
   function cacheExpressions(id, base) {
     const { position, normal, uv } = base.attributes;
-    const entries = id === 2 ? swordExpressions : expressions;
+    const entries = id >= 2 ? swordExpressions : expressions;
     const columns = (entries.length - 1) / 2;
     const frames = entries.map((_, index) => {
       const g = new THREE.BufferGeometry();
@@ -466,6 +502,12 @@
     if (!id && b?.portrait) return time % 207 > 202 ? 1 : 4;
     if (b?.ending && b.win >= 0 && b.p?.[b.win] === f) return 4;
     if (f.mode === 'hit' || f.mode === 'down') return 2;
+    if (id === 3) {
+      if (f.mode === 'super' || f.mode === 'barrage') return f.t < 3 && !b?.cut ? 1 : 5;
+      if (f.mode === 'nova') return f.t < 18 ? 5 : 3;
+      if (f.mode === 'chain' && f.finisher && ['neutral', 'flame'].includes(f.route))
+        return f.t >= (f.contactTick ?? f.move?.[0] ?? 8) - 2 ? 6 : 0;
+    }
     if (id === 2) {
       if (f.mode === 'amaterasu' || f.mode === 'burial') return f.t < 5 ? 1 : f.t < 23 ? 5 : 0;
       if (f.mode === 'fireball') return f.t >= 5 && f.t < 22 ? 6 : 0;
@@ -481,7 +523,7 @@
     return 0;
   }
 
-  function leafPlate() {
+  function leafPlate(slashed) {
     return canvasTexture(1024, 320, (c) => {
       c.setTransform(8, 0, 0, 8, 512, 160);
       const box = (x, y, w, h, rad, fill) => {
@@ -518,6 +560,15 @@
       c.lineWidth = 0.55;
       c.strokeStyle = '#0d1323';
       c.stroke(logo);
+      if (slashed) {
+        const cut = new Path2D('M-54 1 L-18 0 L53 -1 L35 1 L-42 3Z');
+        c.fillStyle = '#f8faff';
+        c.fill(cut);
+        c.translate(0, -1.4);
+        c.fillStyle = '#192039';
+        c.fill(cut);
+        c.translate(0, 1.4);
+      }
       for (const x of [-58, 58])
         for (const y of [-12, 0, 12]) {
           const g = c.createRadialGradient(x - 0.9, y - 0.9, 0.2, x, y, 2.4);
@@ -535,9 +586,17 @@
   function make(id) {
     const T = THREE,
       whis = id === 1,
-      sasuke = id === 2;
+      itachi = id === 3,
+      sasuke = id === 2,
+      uchiha = sasuke || itachi;
     const group = new T.Group();
-    group.name = sasuke ? 'Sasuke head' : whis ? 'Whis head' : 'Minato head';
+    group.name = itachi
+      ? 'Itachi head'
+      : sasuke
+        ? 'Sasuke head'
+        : whis
+          ? 'Whis head'
+          : 'Minato head';
     const ramp = new T.DataTexture(
       new Uint8Array([35, 60, 86, 178, 191, 208, 236, 248]),
       8,
@@ -552,10 +611,10 @@
     hair.name = 'Hair';
     const flat = new T.MeshBasicMaterial({ vertexColors: true });
     const ink = new T.MeshBasicMaterial({
-      color: sasuke ? '#0a0d1d' : whis ? '#312c48' : '#321d25',
+      color: uchiha ? '#0a0d1d' : whis ? '#312c48' : '#321d25',
       side: T.BackSide,
     });
-    const textures = toon({ map: features(whis, sasuke) });
+    const textures = toon({ map: features(whis, uchiha, itachi) });
     // Merge the many sculpted pieces by material, including their ink shells.
     const buffers = new Map();
     function bucket(mat) {
@@ -666,7 +725,7 @@
       // Supratarsal crease, orbital depression, cheek, nasal ridge and lips.
       x = abs(x);
       const g = (u, v, w, h) => exp(-sq((x - u) / w) - sq((y - v) / h));
-      if (sasuke)
+      if (uchiha)
         return (
           2.7 * g(40, 11, 19, 15) -
           1.4 * g(35, -6, 30, 9) +
@@ -797,12 +856,12 @@
       const vdir = unit(add(tip, root, -1));
       const across = unit(cross(vdir, normal));
       const out = unit(cross(across, vdir));
-      const low = sasuke ? raven : silver;
+      const low = uchiha ? raven : silver;
       const lockAt = (u, t) => {
         const a = tau * u,
           sa = sin(a),
           ca = cos(a);
-        const f = pow(1 - t, sasuke ? 1.08 : 0.87) * (0.82 + 1.1 * t);
+        const f = pow(1 - t, uchiha ? 1.08 : 0.87) * (0.82 + 1.1 * t);
         const n = out.map((l) => l * ca);
         const point = add(
           add(bez(root, guide, tip, t), across, w * f * sa),
@@ -814,15 +873,15 @@
         const under = smooth((0.27 - ca) * 2.6);
         const occlusion = 0.18 * (1 - smooth(t * 3.5));
         let tint = mix(tone, low, under * 0.53 + occlusion);
-        if (ca > 0.94 && t > 0.18) tint = mix(tint, sasuke ? sheen : white, sasuke ? 0.05 : 0.12);
+        if (ca > 0.94 && t > 0.18) tint = mix(tint, uchiha ? sheen : white, uchiha ? 0.05 : 0.12);
         return [point, tint, nullUV, add(n, across, sa)];
       };
-      patch(hair, sasuke ? 16 : 12, sasuke ? 11 : 7, lockAt, sasuke ? 0.93 : 1.05, true);
+      patch(hair, uchiha ? 16 : 12, uchiha ? 11 : 7, lockAt, uchiha ? 0.93 : 1.05, true);
       if (accent) {
         patch(flat, 1, 6, (u, v) => {
           const a = 0.19 + 0.58 * v;
           const p = lockAt(0.929 + 0.032 * v + u * 0.009 * sin(pi * v), a)[0];
-          return [add(p, out, 0.18), sasuke ? sheen : graphite];
+          return [add(p, out, 0.18), uchiha ? sheen : graphite];
         });
       }
     }
@@ -929,7 +988,7 @@
             r = 96 + 1.6 * sin(v * pi) - 9 * pow(sa, 4);
           return [
             [r * sa, -12 + 57 * v + 17 * co, (r + 1) * co - 4],
-            mix(navy, blue, 0.57 + v * 0.36),
+            itachi ? mix(raven, jet, 0.84) : mix(navy, blue, 0.57 + v * 0.36),
             nullUV,
             [sa, (v - 0.5) * 2, co],
           ];
@@ -937,7 +996,7 @@
         1.37,
         true,
       );
-      const metal = toon({ map: leafPlate() });
+      const metal = toon({ map: leafPlate(itachi) });
       patch(
         metal,
         24,
@@ -955,248 +1014,309 @@
         },
         1,
       );
-      // The fringe, temple panels and nape form the bottom edge of a single
-      // cap. The underside rolls back into the scalp, so the same shape is
-      // visible from above, behind, or under the chin during a jumping kick.
-      const fringe = [
-        [-82, -1, 83],
-        [-63, 50, 96],
-        [-36, 1, 108],
-        [-45, 55, 110],
-        [2, -13, 112],
-        [-9, 55, 110],
-        [42, 2, 99],
-        [33, 47, 98],
-        [63, -8, 87],
-        [65, 16, 85],
-        [87, -61, 76],
-        [107, -119, 68],
-        [111, -104, 65],
-        [114, -109, 54],
-        [110, -71, 50],
-        [101, -5, 31],
-        [135, -36, 22],
-        [101, 9, 16],
-        [136, -5, 10],
-        [93, 52, 2],
-        [116, 34, -8],
-        [102, 37, -22],
-        [102, 20, -65],
-        [110, -36, -86],
-        [97, -9, -100],
-        [88, -68, -113],
-        [68, -31, -122],
-        [61, -91, -121],
-        [42, -42, -130],
-        [23, -79, -135],
-        [10, -42, -141],
-        [-13, -86, -133],
-        [-32, -43, -132],
-        [-49, -87, -121],
-        [-63, -25, -126],
-        [-84, -59, -103],
-        [-93, -14, -90],
-        [-77, -31, -54],
-        [-82, 17, -52],
-        [-84, 5, -40],
-        [-97, 19, -22],
-        [-91, 1, -4],
-        [-92, 26, 10],
-        [-109, 7, 35],
-        [-104, 19, 35],
-        [-105, -26, 42],
-        [-103, -18, 46],
-        [-99, -49, 55],
-        [-87, -76, 71],
-        [-66, -105, 83],
-        [-63, -100, 86],
-        [-56, -120, 94],
-      ];
-      // Subdivide around the headband as well as along the length so the
-      // edges sit on a rounded forehead even between widely spaced points.
-      // Assign the long sections a root at the temple rather than
-      // directly above their tips. This keeps a clean edge at the eyes.
-      const anchors = [
-        -0.79, -0.61, -0.37, -0.345, -0.065, 0.005, 0.28, 0.316, 0.54, 0.58, 0.68, 0.74, 0.82, 0.88,
-        1, 1.12, 1.21, 1.24, 1.31, 1.36, 1.43, 1.58,
-      ];
-      const leftRoots = [
-        -1.52, -1.4, -1.25, -1.18, -1.12, -1.07, -1.02, -0.95, -0.9, -0.862, -0.819,
-      ];
-      function rootAngle(i) {
-        const p = fringe[i];
-        return (
-          anchors[i] ??
-          leftRoots[i - fringe.length + leftRoots.length] ??
-          Math.atan2(p[0], p[2] + 13)
-        );
-      }
-      const brim = [];
-      for (let i = 0; i < fringe.length; i++) {
-        const a = fringe[i],
-          b = fringe[(i + 1) % fringe.length];
-        const count = Math.ceil(Math.hypot(b[0] - a[0], (b[1] - a[1]) * 0.32, b[2] - a[2]) / 4);
-        for (let j = 0; j < count; j++) {
-          const f = j / count,
-            p = mix(a, b, f);
-          if (i < 9) p[2] += 4 * f * (1 - f) * sq((a[0] - b[0]) / 30);
-          // A slight convex edge on the two long locks keeps the
-          // forehead clear as the neck tilts back in a launch.
-          if (i === fringe.length - 1 || i === 9 || i === 10) p[2] += 14 * f * (1 - f);
-          const a0 = rootAngle(i),
-            a1 = rootAngle((i + 1) % fringe.length);
-          const angle = a0 + f * Math.atan2(sin(a1 - a0), cos(a1 - a0));
-          brim.push({ p, angle });
-        }
-      }
-      function crown(u, v) {
-        const { p, angle: a } = brim[Math.round(u * brim.length) % brim.length];
-        const rim = [sin(a) * (110 - 16 * pow(sin(a), 4)), 81, cos(a) * 117 - 11];
-        let q;
-        if (v < 0.65) {
-          const t = v / 0.65;
-          const guide = mix(p, rim, 0.57);
-          guide[0] += sin(a) * (p[1] < -80 ? 2 : 4);
-          guide[2] += cos(a) * 8;
-          q = bez(p, guide, rim, t);
-        } else {
-          const el = (Math.min(1, (v - 0.65) / 0.35) * pi) / 2;
-          q = [rim[0] * cos(el), 81 + 85 * sin(el), (rim[2] + 14) * cos(el) - 14];
-        }
-        return q;
-      }
-      patch(hair, brim.length, 20, (u, v) => [crown(u, v), blonde], 0, true);
-      patch(
-        hair,
-        brim.length,
-        5,
-        (u, v) => {
-          const p = crown(u, 0.42 * v);
-          const inset = smooth(v) * (p[2] > 0 ? 0.115 : 0.32);
-          return [[p[0] * (1 - inset), p[1] + v * 10, p[2] * (1 - inset)], blonde];
-        },
-        0,
-        true,
-        true,
-      );
-
-      // The tufts share the cap's colour field. Each starts inside the dome
-      // and tapers along its own curved axis. No individual conical rims.
-      function tuft(root, tip, breadth, depth, front, bend = 0) {
-        const dir = unit(add(tip, root, -1)),
-          x = unit(cross(dir, front)),
-          z = unit(cross(x, dir));
-        const guide = mix(root, tip, 0.51);
-        guide[1] += bend;
+      if (itachi) {
+        // Long parted hair, swept back into a loose tie below the collar.
+        const silk = color('#252639'),
+          gloss = color('#3c4059');
         patch(
           hair,
-          18,
-          9,
-          (u, t) => {
-            const r = (1 - t) * (1 + 0.08 * t);
-            const p = add(
-              add(bez(root, guide, tip, t), x, breadth * r * sin(u * tau)),
-              z,
-              depth * r * cos(u * tau),
-            );
-            return [p, blonde];
+          64,
+          28,
+          (u, v) => {
+            const a = u * tau,
+              c = cos(a),
+              s = sin(a);
+            const phi = lerp(-1.34 + 1.59 * smooth((c - 0.25) / 0.75), pi / 2, v);
+            const h = sin(phi),
+              w = cos(phi);
+            const ridge = cos(a * 19 + 1.8 * s * v);
+            const r = w * (1 + 0.012 * ridge);
+            const y = 33 + 114 * h;
+            const tint = mix(raven, silk, 0.53 + 0.37 * h + 0.08 * ridge);
+            const glint =
+              smooth(1 - abs(y - 88 - 13 * c - 3 * ridge) / 10) * smooth((ridge + 0.5) * 1.2);
+            return [
+              [s * 105 * r, y, -12 + c * r * (c < 0 ? 118 : 112)],
+              mix(tint, gloss, 0.65 * glint),
+              nullUV,
+              [s * w, h, c * w],
+            ];
+          },
+          1.55,
+          true,
+        );
+        for (const d of [-1, 1]) {
+          const strand = (root, bend, end, w, h, side, tone = silk, line = false) => {
+            const flip = ([x, y, z]) => [x * d, y, z];
+            lock(flip(root), flip(bend), flip(end), flip(side), w, h, tone, line);
+          };
+          const off = d > 0 ? 7 : 0;
+          strand([16, 122, 35], [107, 100, 42], [101, -78, -38], 42, 23, [1, 0, 0.2]);
+          strand([47, 101, 13], [114, 28, 45], [93, -116, 9], 39, 19, [1, 0, 0.3]);
+          strand([48, 91, 27], [97, 32, 82], [74, -138 + off, 68], 31, 17, [0.83, 0, 0.55]);
+          strand([28, 107, 59], [81, 48, 96], [81, -111, 75], 24, 11, [0.53, 0, 1]);
+          strand(
+            [9, 112, 52],
+            [57, 74, 119],
+            [69, -135 + off, 94],
+            20,
+            11,
+            [0.25, 0, 1],
+            silk,
+            true,
+          );
+          strand([4, 113, 57], [28, 78, 118], [59, -52 - off, 96], 12, 8, [0.18, 0, 1]);
+          strand([4, 110, 61], [18, 89, 109], [46, 21 + off, 100], 9, 6, [0.22, 0, 1], raven);
+          strand([59, 72, -33], [115, -17, -90], [28, -116, -103], 34, 15, [0.8, 0, -0.5]);
+          strand([42, 55, -68], [65, -44, -124], [4, -113, -104], 30, 16, [0.2, 0, -1], silk, true);
+          strand([9, 4, -94], [34, -72, -113], [8, -143, -105], 25, 13, [0, 0, -1]);
+        }
+        oval([0, -101, -93], [29, 18, 24], raven, 1.1);
+        lock([0, -95, -93], [-10, -143, -81], [18, -231, -62], [0, 0, -1], 32, 18, silk);
+      } else {
+        // The fringe, temple panels and nape form the bottom edge of a single
+        // cap. The underside rolls back into the scalp, so the same shape is
+        // visible from above, behind, or under the chin during a jumping kick.
+        const fringe = [
+          [-82, -1, 83],
+          [-63, 50, 96],
+          [-36, 1, 108],
+          [-45, 55, 110],
+          [2, -13, 112],
+          [-9, 55, 110],
+          [42, 2, 99],
+          [33, 47, 98],
+          [63, -8, 87],
+          [65, 16, 85],
+          [87, -61, 76],
+          [107, -119, 68],
+          [111, -104, 65],
+          [114, -109, 54],
+          [110, -71, 50],
+          [101, -5, 31],
+          [135, -36, 22],
+          [101, 9, 16],
+          [136, -5, 10],
+          [93, 52, 2],
+          [116, 34, -8],
+          [102, 37, -22],
+          [102, 20, -65],
+          [110, -36, -86],
+          [97, -9, -100],
+          [88, -68, -113],
+          [68, -31, -122],
+          [61, -91, -121],
+          [42, -42, -130],
+          [23, -79, -135],
+          [10, -42, -141],
+          [-13, -86, -133],
+          [-32, -43, -132],
+          [-49, -87, -121],
+          [-63, -25, -126],
+          [-84, -59, -103],
+          [-93, -14, -90],
+          [-77, -31, -54],
+          [-82, 17, -52],
+          [-84, 5, -40],
+          [-97, 19, -22],
+          [-91, 1, -4],
+          [-92, 26, 10],
+          [-109, 7, 35],
+          [-104, 19, 35],
+          [-105, -26, 42],
+          [-103, -18, 46],
+          [-99, -49, 55],
+          [-87, -76, 71],
+          [-66, -105, 83],
+          [-63, -100, 86],
+          [-56, -120, 94],
+        ];
+        // Subdivide around the headband as well as along the length so the
+        // edges sit on a rounded forehead even between widely spaced points.
+        // Assign the long sections a root at the temple rather than
+        // directly above their tips. This keeps a clean edge at the eyes.
+        const anchors = [
+          -0.79, -0.61, -0.37, -0.345, -0.065, 0.005, 0.28, 0.316, 0.54, 0.58, 0.68, 0.74, 0.82,
+          0.88, 1, 1.12, 1.21, 1.24, 1.31, 1.36, 1.43, 1.58,
+        ];
+        const leftRoots = [
+          -1.52, -1.4, -1.25, -1.18, -1.12, -1.07, -1.02, -0.95, -0.9, -0.862, -0.819,
+        ];
+        function rootAngle(i) {
+          const p = fringe[i];
+          return (
+            anchors[i] ??
+            leftRoots[i - fringe.length + leftRoots.length] ??
+            Math.atan2(p[0], p[2] + 13)
+          );
+        }
+        const brim = [];
+        for (let i = 0; i < fringe.length; i++) {
+          const a = fringe[i],
+            b = fringe[(i + 1) % fringe.length];
+          const count = Math.ceil(Math.hypot(b[0] - a[0], (b[1] - a[1]) * 0.32, b[2] - a[2]) / 4);
+          for (let j = 0; j < count; j++) {
+            const f = j / count,
+              p = mix(a, b, f);
+            if (i < 9) p[2] += 4 * f * (1 - f) * sq((a[0] - b[0]) / 30);
+            // A slight convex edge on the two long locks keeps the
+            // forehead clear as the neck tilts back in a launch.
+            if (i === fringe.length - 1 || i === 9 || i === 10) p[2] += 14 * f * (1 - f);
+            const a0 = rootAngle(i),
+              a1 = rootAngle((i + 1) % fringe.length);
+            const angle = a0 + f * Math.atan2(sin(a1 - a0), cos(a1 - a0));
+            brim.push({ p, angle });
+          }
+        }
+        function crown(u, v) {
+          const { p, angle: a } = brim[Math.round(u * brim.length) % brim.length];
+          const rim = [sin(a) * (110 - 16 * pow(sin(a), 4)), 81, cos(a) * 117 - 11];
+          let q;
+          if (v < 0.65) {
+            const t = v / 0.65;
+            const guide = mix(p, rim, 0.57);
+            guide[0] += sin(a) * (p[1] < -80 ? 2 : 4);
+            guide[2] += cos(a) * 8;
+            q = bez(p, guide, rim, t);
+          } else {
+            const el = (Math.min(1, (v - 0.65) / 0.35) * pi) / 2;
+            q = [rim[0] * cos(el), 81 + 85 * sin(el), (rim[2] + 14) * cos(el) - 14];
+          }
+          return q;
+        }
+        patch(hair, brim.length, 20, (u, v) => [crown(u, v), blonde], 0, true);
+        patch(
+          hair,
+          brim.length,
+          5,
+          (u, v) => {
+            const p = crown(u, 0.42 * v);
+            const inset = smooth(v) * (p[2] > 0 ? 0.115 : 0.32);
+            return [[p[0] * (1 - inset), p[1] + v * 10, p[2] * (1 - inset)], blonde];
           },
           0,
           true,
-        );
-      }
-      for (const [root, tip, w, d] of [
-        [[-51, 120, 16], [-85, 198, 14], 44, 36],
-        [[-19, 119, 6], [-36, 185, -9], 36, 38],
-        [[-4, 119, 13], [-12, 212, 23], 43, 46],
-        [[20, 112, 17], [55, 195, 11], 39, 32],
-        [[42, 99, -9], [117, 179, -45], 38, 39],
-        [[-46, 100, 9], [-95, 177, -10], 25, 27],
-        [[-45, 95, 23], [-110, 152, -4], 24, 25],
-        [[37, 102, 48], [118, 126, 28], 26, 25],
-        [[-57, 91, 21], [-144, 98, 24], 28, 32],
-        [[55, 64, 12], [147, 70, -3], 24, 24],
-        [[-68, 100, 41], [-132, 38, 38], 32, 26],
-        [[45, 89, 53], [98, 78, 45], 22, 22],
-        [[-63, 61, 27], [-116, 4, 39], 21, 26],
-      ])
-        tuft(root, tip, w, d, [0, 0, 1]);
-      tuft([0, 95, 30], [-21, 156, 78], 38, 39, [1, 0, 0], 4);
-      tuft([-6, 89, 48], [-14, 156, 132], 36, 34, [1, 0, 0], 3);
-      tuft([49, 75, 44], [56, 125, 97], 33, 30, [1, 0, 0], 4);
-      tuft([-60, 71, 41], [-77, 110, 121], 34, 27, [1, 0, 0], 3);
-      for (const s of [-1, 1]) {
-        const q = (p) => [s * p[0], p[1], p[2]];
-        for (const [root, tip, w, d, bend] of [
-          [[43, 93, -51], [52, 158 + s * 5, -91], 43, 40, 3],
-          [[11, 103, -69], [23, 158 - s * 9, -150], 38, 30, 2],
-          [[52, 72, -62], [63, 102, -136], 43, 36, 2],
-          [[43, 44, -80], [64, 60 + s * 6, -188], 39, 44, 5],
-          [[68, 75, -31], [83, 88 + s * 6, -65], 38, 37, 1],
-          [[75, 50, -42], [80, 46, -71], 35, 35, 4],
-          [[65, 22, -54], [88, 0, -90], 40, 37, 5],
-          [[67, -6, -36], [82, -39, -71], 31, 32, 6],
-          [[55, -8, -72], [72, -60, -91], 30, 31, 4],
-          [[37, 2, -84], [60, -38, -160], 46, 31, 0],
-          [[12, 31, -87], [7, 23 + s * 15, -181], 37, 38, 7],
-        ])
-          tuft(q(root), q(tip), w, d, [s, 0.14, -0.18], bend);
-      }
-      // Narrow locks where the ear meets the hairline, and the
-      // short return point of the far temple.
-      tuft([45, 96, 49], [97, 76, 47], 25, 24, [0, 0, 1]);
-      tuft([70, 94, -8], [142, 105, -13], 24, 23, [0, 0, 1]);
-      tuft([85, 48, 16], [109, -13, 20], 17, 15, [0, 0, 1]);
-      tuft([-84, 29, 23], [-101, -54, 50], 23, 24, [0, 0, 1]);
-      tuft([-82, 36, 17], [-102, -26, 42], 20, 25, [0, 0, 1]);
-      tuft([-79, 23, 38], [-92, -63, 55], 25, 22, [0, 0, 1]);
-      // Round the interior of each temple so the headband and
-      // ears meet a solid scalp when the camera crosses the profile.
-      for (const side of [-1, 1]) {
-        oval([side * 86, 23, 5], [18, 46, 39], blonde, 0, hair);
-        oval([side * 87, 8, 26], [17, 35, 28], blonde, 0, hair);
-      }
-      // Close the cap behind the ears and under the knot.
-      oval([-90, -3, 17], [16, 39, 28], blonde, 0, hair);
-      oval([0, 9, -64], [97, 76, 66], blonde, 0, hair);
-      for (const side of [-1, 1]) {
-        oval([side * 83, 16, -9], [16, 31, 32], blonde, 0, hair);
-        oval([side * 71, -4, -51], [27, 30, 45], blonde, 0, hair);
-      }
-      // Two fabric tails turn over as they leave the knot at the back.
-      oval([0, 4, -131], [18, 14, 16], navy, 1.1);
-      for (const d of [-1, 1]) {
-        patch(
-          paint,
-          8,
-          16,
-          (u, v) => {
-            const angle = 0.18 + sin(v * 7 + d) * 0.62;
-            const w = 12 - 4 * v;
-            const normal = [cos(angle), sin(angle), 0],
-              across = [-sin(angle), cos(angle), 0];
-            const p = [
-              d * (14 + 24 * v) + 14 * sin(6 * v),
-              6 - 95 * v + 10 * sin(11 * v + d),
-              -127 - v * (d > 0 ? 204 : 232),
-            ];
-            const a = tau * u;
-            const co = cos(a),
-              sa = sin(a);
-            return [
-              add(add(p, normal, co * 1.5), across, -sa * w),
-              co < 0 ? navy : blue,
-              nullUV,
-              add(
-                normal.map((x) => x * co),
-                across,
-                -sa,
-              ),
-            ];
-          },
-          0.85,
           true,
         );
+
+        // The tufts share the cap's colour field. Each starts inside the dome
+        // and tapers along its own curved axis. No individual conical rims.
+        function tuft(root, tip, breadth, depth, front, bend = 0) {
+          const dir = unit(add(tip, root, -1)),
+            x = unit(cross(dir, front)),
+            z = unit(cross(x, dir));
+          const guide = mix(root, tip, 0.51);
+          guide[1] += bend;
+          patch(
+            hair,
+            18,
+            9,
+            (u, t) => {
+              const r = (1 - t) * (1 + 0.08 * t);
+              const p = add(
+                add(bez(root, guide, tip, t), x, breadth * r * sin(u * tau)),
+                z,
+                depth * r * cos(u * tau),
+              );
+              return [p, blonde];
+            },
+            0,
+            true,
+          );
+        }
+        for (const [root, tip, w, d] of [
+          [[-51, 120, 16], [-85, 198, 14], 44, 36],
+          [[-19, 119, 6], [-36, 185, -9], 36, 38],
+          [[-4, 119, 13], [-12, 212, 23], 43, 46],
+          [[20, 112, 17], [55, 195, 11], 39, 32],
+          [[42, 99, -9], [117, 179, -45], 38, 39],
+          [[-46, 100, 9], [-95, 177, -10], 25, 27],
+          [[-45, 95, 23], [-110, 152, -4], 24, 25],
+          [[37, 102, 48], [118, 126, 28], 26, 25],
+          [[-57, 91, 21], [-144, 98, 24], 28, 32],
+          [[55, 64, 12], [147, 70, -3], 24, 24],
+          [[-68, 100, 41], [-132, 38, 38], 32, 26],
+          [[45, 89, 53], [98, 78, 45], 22, 22],
+          [[-63, 61, 27], [-116, 4, 39], 21, 26],
+        ])
+          tuft(root, tip, w, d, [0, 0, 1]);
+        tuft([0, 95, 30], [-21, 156, 78], 38, 39, [1, 0, 0], 4);
+        tuft([-6, 89, 48], [-14, 156, 132], 36, 34, [1, 0, 0], 3);
+        tuft([49, 75, 44], [56, 125, 97], 33, 30, [1, 0, 0], 4);
+        tuft([-60, 71, 41], [-77, 110, 121], 34, 27, [1, 0, 0], 3);
+        for (const s of [-1, 1]) {
+          const q = (p) => [s * p[0], p[1], p[2]];
+          for (const [root, tip, w, d, bend] of [
+            [[43, 93, -51], [52, 158 + s * 5, -91], 43, 40, 3],
+            [[11, 103, -69], [23, 158 - s * 9, -150], 38, 30, 2],
+            [[52, 72, -62], [63, 102, -136], 43, 36, 2],
+            [[43, 44, -80], [64, 60 + s * 6, -188], 39, 44, 5],
+            [[68, 75, -31], [83, 88 + s * 6, -65], 38, 37, 1],
+            [[75, 50, -42], [80, 46, -71], 35, 35, 4],
+            [[65, 22, -54], [88, 0, -90], 40, 37, 5],
+            [[67, -6, -36], [82, -39, -71], 31, 32, 6],
+            [[55, -8, -72], [72, -60, -91], 30, 31, 4],
+            [[37, 2, -84], [60, -38, -160], 46, 31, 0],
+            [[12, 31, -87], [7, 23 + s * 15, -181], 37, 38, 7],
+          ])
+            tuft(q(root), q(tip), w, d, [s, 0.14, -0.18], bend);
+        }
+        // Narrow locks where the ear meets the hairline, and the
+        // short return point of the far temple.
+        tuft([45, 96, 49], [97, 76, 47], 25, 24, [0, 0, 1]);
+        tuft([70, 94, -8], [142, 105, -13], 24, 23, [0, 0, 1]);
+        tuft([85, 48, 16], [109, -13, 20], 17, 15, [0, 0, 1]);
+        tuft([-84, 29, 23], [-101, -54, 50], 23, 24, [0, 0, 1]);
+        tuft([-82, 36, 17], [-102, -26, 42], 20, 25, [0, 0, 1]);
+        tuft([-79, 23, 38], [-92, -63, 55], 25, 22, [0, 0, 1]);
+        // Round the interior of each temple so the headband and
+        // ears meet a solid scalp when the camera crosses the profile.
+        for (const side of [-1, 1]) {
+          oval([side * 86, 23, 5], [18, 46, 39], blonde, 0, hair);
+          oval([side * 87, 8, 26], [17, 35, 28], blonde, 0, hair);
+        }
+        // Close the cap behind the ears and under the knot.
+        oval([-90, -3, 17], [16, 39, 28], blonde, 0, hair);
+        oval([0, 9, -64], [97, 76, 66], blonde, 0, hair);
+        for (const side of [-1, 1]) {
+          oval([side * 83, 16, -9], [16, 31, 32], blonde, 0, hair);
+          oval([side * 71, -4, -51], [27, 30, 45], blonde, 0, hair);
+        }
+        // Two fabric tails turn over as they leave the knot at the back.
+        oval([0, 4, -131], [18, 14, 16], navy, 1.1);
+        for (const d of [-1, 1]) {
+          patch(
+            paint,
+            8,
+            16,
+            (u, v) => {
+              const angle = 0.18 + sin(v * 7 + d) * 0.62;
+              const w = 12 - 4 * v;
+              const normal = [cos(angle), sin(angle), 0],
+                across = [-sin(angle), cos(angle), 0];
+              const p = [
+                d * (14 + 24 * v) + 14 * sin(6 * v),
+                6 - 95 * v + 10 * sin(11 * v + d),
+                -127 - v * (d > 0 ? 204 : 232),
+              ];
+              const a = tau * u;
+              const co = cos(a),
+                sa = sin(a);
+              return [
+                add(add(p, normal, co * 1.5), across, -sa * w),
+                co < 0 ? navy : blue,
+                nullUV,
+                add(
+                  normal.map((x) => x * co),
+                  across,
+                  -sa,
+                ),
+              ];
+            },
+            0.85,
+            true,
+          );
+        }
       }
     } else {
       // A brushed-up chignon with a ridged whorl, curved all the way to the tip.
@@ -1296,7 +1416,7 @@
       g.setIndex(b.idx);
       if (!material.isMeshBasicMaterial) g.computeVertexNormals();
       g.scale(0.001, 0.001, 0.001);
-      if (sasuke && (material === hair || material === ink || material === flat)) {
+      if (uchiha && (material === hair || material === ink || material === flat)) {
         // Bake matching displacements for the colour, glints and ink.
         // Only the loose temple locks, bangs and rear tips catch the wind.
         const p = g.attributes.position;
@@ -1342,7 +1462,7 @@
       lastTime;
     head.emote = (f, time, b) => {
       face.geometry = variants[expressionFor(id, f, time, b)];
-      if (id !== 2) return;
+      if (id < 2) return;
       const dt = previous === f ? time - lastTime : -1;
       previous = f;
       lastTime = time;

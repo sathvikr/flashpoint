@@ -1,4 +1,4 @@
-FLASHPOINT    /    MINATO  ·  WHIS  ·  SASUKE
+FLASHPOINT 3.0    /    MINATO  ·  WHIS  ·  SASUKE  ·  ITACHI
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -17,29 +17,31 @@ for a CPU opponent, then choose Start Battle.
 Single Battle    First to two rounds against the CPU
 Local Versus     Two players on one keyboard
 Online Versus    Private matches on two computers
-Training         Unlimited Ki against a recovering dummy
+Training         Practice against a recovering dummy
 Cinema           A live 3D exhibition. Space pauses. Esc exits.
 Controls         Use Left and Right to browse the guide. Esc goes back.
 
 Press P or Esc to pause offline. Choose Controls to check combos during a fight.
-Press F for fullscreen or M to toggle sound.
+Press F for fullscreen. N or Command-N toggles sound.
 
-In Training, press T to make the dummy fire a shot. Try swapping places
-with Amenotejikara, dodging with Ultra Instinct or reflecting the shot
-with Angel Barrier. Your HP resets after three seconds without taking
-damage.
+In Training, press T for a dummy shot. Try a moving block, Angel
+Barrier or Itachi's double. Your HP resets after three seconds
+without damage. Energy is unlimited by default. Press R for a normal
+meter starting at 50, or press R again to refill and restore unlimited
+energy. The gold hint at the bottom shows the current setting.
 
 ONLINE VERSUS
 
-Both players need version 2.1. In Online Versus, press
+Both players need version 3.0. In Online Versus, press
 Left or Right to choose a fighter and select Create Room. Send your
 friend the six-character code. They choose Join Room, enter the code
-and press Enter. They can choose either remaining fighter with Left
+and press Enter. They can choose any remaining fighter with Left
 and Right. Press Ready on both computers to start. Room codes are
 single use and expire after ten minutes if nobody joins.
 
 Both players use the Player 1 keys, even on the right side. Look for
-YOU next to your fighter. Genjutsu distorts only the target's screen.
+YOU next to your fighter. Only Itachi sees his hidden position.
+Only the captured player sees the sword world during Tsukuyomi.
 During play, Esc opens the leave prompt. The fight continues. Press
 Enter to leave or Esc to resume fighting. Both players must agree to
 a rematch.
@@ -61,32 +63,46 @@ Hold the direction before tapping the button after +. Spaces separate
 taps. Player 2 can use the number row or the number pad.
 
                          Player 1          Player 2
-Move left / right        A / D             Left / Right
-Circle opponent          Q / E             Comma / Period
-Guard or dodge           Hold S            Hold Down
+Approach / back away     W / S             Up / Down
+Circle left / right      A / D             Left / Right
+Defend while moving      Hold E            Hold 0
+Charge while standing    Hold M            Hold 7
 Attack                   J                 1
 Launcher                 W+J               Up+1
 Heavy strike             S+J               Down+1
 Jump                     K                 2
 Dash                     L                 3
 Retreat                  S+L               Down+3
-Seal, slash or shot      U                 4
+Technique                U                 4
 Special                  I                 5
 Echo assist              O                 6
 
-The camera tracks both fighters. They turn as they move. Circle to
-sidestep a shot, or tap Jump again in the air for a double jump.
+Hold W to close in or S to walk backward while facing your rival.
+Hold A or D to circle. You can combine directions and hold E before
+or after you start walking. Release E to attack. Hold W or S as you
+tap an action to choose its alternate move, then release the direction
+for a neutral follow-up. Tap Jump again in the air for a double jump.
 Dash toward your opponent or hold left or right to pick a direction.
 Retreat takes you away from them. Minato vanishes in a golden flash
 and reappears at the end of either move.
 
 Echo assist calls in a supporting projectile and recharges in six seconds.
 
-The green bar shows HP. Land hits to fill the blue bar up to 100 Ki.
-Most specials cost 50 Ki. Whis spends 90 Ki on Temporal Do-Over.
-Sasuke uses 20 Ki to swap, 25 for Amaterasu and 75 for Susanoo.
-The five slashes below the blue bar show when Dash and Retreat are
-ready again. Minato's warps work even while these moves recharge.
+The green bar shows health. Each fighter starts at 100 HP. The
+number rounds up so a fraction of health still shows 1 HP. A round
+lasts 99 seconds. If time runs out, real HP determines the winner.
+
+The blue bar shows energy, called chakra for Itachi and Ki for the
+other fighters. Start with 50 and build up to 100. Land hits for up
+to 15 energy per combo. To charge safely, create space first. Hold M
+or 7 while standing still on the ground. After a quarter second you
+gain 20 energy per second. Moving, defending, attacking or taking a hit
+stops the charge. Release the key when you have enough.
+
+Most specials cost 50 energy. The diamond on the blue bar marks
+the cost of a swap, rewind or crow escape. The five slashes below
+the bar show when Dash and Retreat are ready again. Minato's warps
+work even while these moves recharge.
 
 MINATO    /    FLYING RAIJIN
 
@@ -132,7 +148,7 @@ Neither the blade warp nor the warp behind a rival has a cooldown.
 WHIS    /    ULTRA INSTINCT
 
                          Player 1          Player 2
-Ultra Instinct           Hold S            Hold Down
+Ultra Instinct           Hold E            Hold 0
 Light orb                U                 4
 Three-orb spread         W+U               Up+4
 Angel Barrier            S+U               Down+4
@@ -141,8 +157,10 @@ Pillar of Light          W+I               Up+5
 Temporal Do-Over (90 Ki) S+I               Down+5
 
 Hold Ultra Instinct to dodge incoming attacks without taking damage
-or risking a guard break. Release to attack. An attack already in
-progress or a hit stun must end before the stance can start.
+or risking a guard break. Keep walking in any direction. The stance
+costs 1.2 Ki per second. Release to attack. An attack already in
+progress or a hit stun must end before the stance can start. At zero
+Ki, charge up and press the defense key again.
 Whis runs and circles 20% faster than Minato and Sasuke. His dash
 and retreat cover more ground in the same time. W+L or Up+3 also
 gives him a normal dash.
@@ -160,6 +178,9 @@ starting position. Whis stays in place. Both attacks stop and both
 HP bars stay the same. Rewind clears Genjutsu, Minato's palm seal,
 his planted kunai and all opposing shots, including Echo shots.
 It also clears Sasuke's delayed cut, black flames and Kirin charge.
+Rewind dispels Itachi's double or flock and uses his real path.
+If caught by Tsukuyomi, wait for the ring around your portrait to
+empty, then press S+I or Down+5.
 
 Each cast costs 90 Ki. Look for the violet diamond on the blue bar
 and the key prompt beside Whis's hourglass. As long as Whis has HP
@@ -169,7 +190,7 @@ knockdown. Cast again as soon as you have enough Ki.
 SASUKE UCHIHA    /    RINNEGAN
 
                          Player 1          Player 2
-Guard                    Hold S            Hold Down
+Guard                    Hold E            Hold 0
 Lightning Bolt           U                 4
 Three-Bolt Spread        W+U               Up+4
 Amenotejikara (20 Ki)    S+U               Down+4
@@ -202,9 +223,9 @@ SASUKE    /    COMBO ROUTES
 
                          Player 1          Player 2
 Swap pursuit             S+U J J           Down+4 1 1
-Gaol Flame Burial        J J J J J J       1 1 1 1 1 1
-Great Fire Assault       J J J J W+J J     1 1 1 1 Up+1 1
-Planetary Devastation    J J J J S+J J     1 1 1 1 Down+1 1
+Gaol Flame Burial        J J J J J J J J   1 1 1 1 1 1 1 1
+Great Fire Assault       J J J J W+J J J J 1 1 1 1 Up+1 1 1 1
+Planetary Devastation    J J J J S+J J J J 1 1 1 1 Down+1 1 1 1
 Flame Control Drop       W+J J J J J       Up+1 1 1 1 1
 
 Start within sword range. Tap in rhythm as strikes connect.
@@ -219,11 +240,72 @@ dragon onto the opponent's position. They can escape the marked circle
 before the strike lands. After use or expiry the spread returns.
 
 Chidori drives straight at your rival. Rinnegan Barrage swaps positions
-as you slash four times. Genjutsu hits at medium range for 10 damage
-and distorts your rival's vision for three seconds. The controls stay
+as you slash four times. Genjutsu hits at medium range and distorts
+your rival's vision for three seconds. The controls stay
 the same. Watch the timer under the affected fighter's bars. Guard or
 Ultra Instinct can prevent the illusion. Whis can also clear it with
 Temporal Do-Over.
+
+ITACHI UCHIHA    /    GENJUTSU
+
+                         Player 1          Player 2
+Genjutsu                 Hold E            Hold 0
+Shuriken                 U                 4
+Ricocheting spread       W+U               Up+4
+Crow flight (20)         S+U               Down+4
+Amaterasu (25)           I                 5
+Tsukuyomi (50)           W+I               Up+5
+Susanoo (75)             S+I               Down+5
+
+Hold E before a strike lands. Your rival sees a convincing double
+and can hit, launch or mark it. Walk around them or hold W to pass
+through them. S+U shatters the double and reveals you as a flock.
+To attack, release E first, then tap your move. A fresh press of E
+creates another double. You cannot hide while being hit.
+
+Genjutsu costs 1.5 chakra per second. Release E or run out of chakra
+to reveal your position. Your real HP is unchanged. A seal placed on
+the double disappears. A seal you had before hiding stays. Watch for
+shots and flames near your landing spot. Your rival still pays for
+every technique they spent on the double.
+
+In Single Battle and online, you see both bodies when playing Itachi.
+Stripes on your health bar show the damage your rival thinks you took.
+DOUBLE shows the apparent HP. Training also shows both bodies and bars.
+In Local Versus both players see only the double. Steer by feel.
+
+Crow flight spends 20 chakra for the first half second, then 10 per
+second. Use it to escape a combo or leave an illusion. Release S or
+Down after takeoff, then steer with your movement keys. Fly through a
+rival or over a hazard. You cannot attack or charge in flight. Repeat
+S+U or Down+4 to land for free. You land automatically at zero chakra.
+Take care during the final moments of landing, when you can be hit.
+
+Amaterasu follows its target briefly and leaves black fire where it
+lands. A late sidestep can evade it. Susanoo swings the Totsuka Blade
+low, then thrusts forward. Line up the attack before committing.
+
+Tsukuyomi works at close to medium range. A quick sidestep, guard or
+dodge can beat the eye glint. A successful cast freezes your rival for
+three seconds. It deals zero damage by itself. Move close and attack.
+The ring around their portrait loses one segment per second. When it
+empties, they can act immediately. The red bar tracks the six-second
+recovery after capture. On a shared screen the arena stays visible.
+
+ITACHI    /    COMBO ROUTES
+
+                         Player 1          Player 2
+Fireball                 J J J J J J J     1 1 1 1 1 1 1
+Crow launcher            J J J W+J J J J   1 1 1 Up+1 1 1 1
+Rear strike              J J J S+J J J J   1 1 1 Down+1 1 1 1
+Air knockdown            J J J J in air    1 1 1 1 in air
+Air Fireball             J J J U in air    1 1 1 4 in air
+
+Choose the fourth tap as your kunai cut lands. Keep tapping for a
+clone attack into Fireball. Choose up to rise through a flock or down
+to slip behind your rival. Fireball costs no chakra and leaves no fire
+on the ground. The crow launcher also costs nothing. For Air Fireball,
+start with W+J or Up+1 and jump after the launch.
 
 COMBO ESCAPES
 
@@ -232,10 +314,12 @@ Minato warp              W+L or S+U        Up+3 or Down+4
 Whis barrier             S+U               Down+4
 Whis rewind (90 Ki)      S+I               Down+5
 Sasuke swap (20 Ki)      S+U               Down+4
+Itachi crow flight (20)  S+U               Down+4
 
 You can escape from the first hit of either fighter's combo. Use
-the warp, barrier or swap prompt below SPECIAL before a full knockdown.
+warp, barrier, swap or crow flight before a full knockdown.
 After a knockdown, Whis can still use Temporal Do-Over until KO.
+Tsukuyomi locks every escape for the duration of the capture.
 
 Minato can escape hit stun or cancel his own attack by warping to a
 planted kunai. Throw a spread before closing in to set up an escape.
@@ -252,31 +336,42 @@ Whis can break hit stun with Angel Barrier or raise it during his
 own combo without interrupting his attack. The usual six-second
 cooldown applies.
 
-COMBOS
+COMBOS    /    CHOOSE YOUR ENDING
 
-Press the next button as each hit lands.
+Start in striking range. Tap your next button as the previous strike
+connects. Minato, Whis and Sasuke begin with four taps. Itachi begins
+with three. Then choose ONE ending. Each standard ending is free.
+Some taps produce multiple hits. Watch your fighter's motion for the
+next input. A continuous combo can take up to 22 HP.
 
                          Player 1          Player 2
-Four-hit chain           J J J J           1 1 1 1
-Air juggle               J J W+J K J       1 1 Up+1 2 1
+Standard opener          J J J J           1 1 1 1
+Itachi opener            J J J             1 1 1
+
+Straight ending          J J J J           1 1 1 1
+High ending              W+J J J J         Up+1 1 1 1
+Low ending               S+J J J J         Down+1 1 1 1
+High into jump chase     W+J K J J J J     Up+1 2 1 1 1 1
+
+Minato's straight route crosses behind the rival and ends with a
+compact Rasengan. Choose high for an aerial finish or low for a sweep
+and plunge. His scripted warps preserve existing seals and blades.
+
+Whis mixes palms and staff strikes. Finish with a fingertip burst,
+send your rival upward, or catch a low bounce with a barrier.
+This combo barrier leaves Angel Barrier available.
+
+SHORTER ROUTES
+
+                         Player 1          Player 2
+Early air juggle         J J W+J K J       1 1 Up+1 2 1
 Special finish           J J I             1 1 5
 Whis barrier follow-up   J J S+U           1 1 Down+4
 Minato five hits         U U J J J J       4 4 1 1 1 1
 Minato seven hits        U J J J W+I       4 1 1 1 Up+5
 
-Minato's four-hit chain opens with a jab and a kick. Clean hits warp
-him behind his rival automatically. The chain works without a mark
-and preserves any mark already on the rival.
-
-Whis opens with a palm strike, then kicks, sweeps and finishes with his
-staff. Whis can also cast Angel Barrier after landing the palm strike,
-kick or sweep.
-
-Sasuke follows a jab and a kick with two sword strikes. Swap after
-the kick to cross sides, or finish with Chidori if you have 50 Ki.
-
-For an air juggle, launch on hit three, jump after your opponent and
-strike. For a special finish, spend 50 Ki as the kick connects.
+For an early juggle, launch on hit three, jump and strike.
+For a special finish, spend energy as the second hit connects.
 
 MINATO    /    PALM SEAL COMBOS
 

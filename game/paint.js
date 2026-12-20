@@ -7,6 +7,7 @@ const image = {},
   black = '#080d1a',
   paper = '#fff6da',
   gold = '#ffc03a';
+const fighterNames = ['Minato Namikaze', 'Whis', 'Sasuke Uchiha', 'Itachi Uchiha'];
 const display = 'Impact, "Arial Black", sans-serif',
   brushName = '"Trade Winds", Georgia, serif',
   brushTitle = 'Knewave, Impact, sans-serif',
@@ -97,7 +98,19 @@ function brush(x, y, w, h, color, seed = 7) {
       b = noise(i * 6 + seed),
       z = noise(i + 13);
     const dx = a * 0.085 - 0.035;
-    poly(color, dx, b, 0.4, b * 0.7 + 0.13, 1.02 - 0.107 * z, b - 0.05, 0.84, b + 0.045, 0.2, b + 0.053);
+    poly(
+      color,
+      dx,
+      b,
+      0.4,
+      b * 0.7 + 0.13,
+      1.02 - 0.107 * z,
+      b - 0.05,
+      0.84,
+      b + 0.045,
+      0.2,
+      b + 0.053,
+    );
   }
   for (let i = 0; i < 30; i++) {
     let a = noise(i + 3),

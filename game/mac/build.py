@@ -80,7 +80,7 @@ def build(work):
                 CFBundleExecutable='Flashpoint', CFBundleIdentifier=BUNDLE,
                 CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0',
                 CFBundleIconFile='Flashpoint.icns', CFBundleDevelopmentRegion='en',
-                CFBundleShortVersionString='2.1', CFBundleVersion='12',
+                CFBundleShortVersionString='3.0', CFBundleVersion='13',
                 LSApplicationCategoryType='public.app-category.action-games',
                 LSMinimumSystemVersion=TARGET, NSHighResolutionCapable=True,
                 NSSupportsAutomaticGraphicsSwitching=True)

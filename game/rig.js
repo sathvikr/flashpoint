@@ -554,7 +554,7 @@
   const ash = 0xa5adc6,
     midnight = 0x283150,
     ivory = 0xffded4;
-  function limbs(id, bones, tailor, sasuke = false) {
+  function limbs(id, bones, tailor, sasuke = false, itachi = false) {
     const { cut, egg, rod, cord } = tailor;
     for (const side of ['L', 'R']) {
       const s = side === 'L' ? 1 : -1;
@@ -577,59 +577,61 @@
           v.z *= crease;
         }
       };
-      cut(
-        sleeve,
-        sasuke ? ivory : id ? berry : navy,
-        !id
-          ? profile(
-              [
-                [-0.563, 0.042, 0.042],
-                [-0.512, 0.043, 0.043],
-                [-0.461, 0.049, 0.047],
-                [-0.4, 0.05, 0.05],
-                [-0.355, 0.047, 0.048],
-                [-0.31, 0.049, 0.05],
-                [-0.272, 0.052, 0.053],
-                [-0.21, 0.0575, 0.055],
-                [-0.154, 0.06, 0.059],
-                [-0.095, 0.068, 0.065],
-                [-0.048, 0.062, 0.06],
-                [-0.016, 0.043, 0.044],
-                [0.012, 0.024, 0.025],
-                [0.026, 0.004, 0.004],
+      if (itachi) cloakSleeve(s, sleeve, fore, tailor);
+      else
+        cut(
+          sleeve,
+          sasuke ? ivory : id ? berry : navy,
+          !id
+            ? profile(
+                [
+                  [-0.563, 0.042, 0.042],
+                  [-0.512, 0.043, 0.043],
+                  [-0.461, 0.049, 0.047],
+                  [-0.4, 0.05, 0.05],
+                  [-0.355, 0.047, 0.048],
+                  [-0.31, 0.049, 0.05],
+                  [-0.272, 0.052, 0.053],
+                  [-0.21, 0.0575, 0.055],
+                  [-0.154, 0.06, 0.059],
+                  [-0.095, 0.068, 0.065],
+                  [-0.048, 0.062, 0.06],
+                  [-0.016, 0.043, 0.044],
+                  [0.012, 0.024, 0.025],
+                  [0.026, 0.004, 0.004],
+                ],
+                2,
+              )
+            : [
+                [-0.563, 0.04],
+                [-0.535, 0.045],
+                [-0.481, 0.05],
+                [-0.439, 0.06],
+                [-0.416, 0.065],
+                [-0.375, 0.059],
+                [-0.36, 0.052],
+                [-0.345, 0.063],
+                [-0.326, 0.064],
+                [-0.31, 0.051],
+                [-0.29, 0.061],
+                [-0.278, 0.054],
+                [-0.249, 0.062],
+                [-0.212, 0.069],
+                [-0.187, 0.064],
+                [-0.169, 0.069],
+                [-0.145, 0.07],
+                [-0.09, 0.067],
+                [-0.052, 0.078],
+                [0, 0.074],
+                [0.042, 0.055],
+                [0.065, 0.017],
               ],
-              2,
-            )
-          : [
-              [-0.563, 0.04],
-              [-0.535, 0.045],
-              [-0.481, 0.05],
-              [-0.439, 0.06],
-              [-0.416, 0.065],
-              [-0.375, 0.059],
-              [-0.36, 0.052],
-              [-0.345, 0.063],
-              [-0.326, 0.064],
-              [-0.31, 0.051],
-              [-0.29, 0.061],
-              [-0.278, 0.054],
-              [-0.249, 0.062],
-              [-0.212, 0.069],
-              [-0.187, 0.064],
-              [-0.169, 0.069],
-              [-0.145, 0.07],
-              [-0.09, 0.067],
-              [-0.052, 0.078],
-              [0, 0.074],
-              [0.042, 0.055],
-              [0.065, 0.017],
-            ],
-        id ? 0.003 : 0.00128,
-        id ? 1 : 0.872,
-        id ? 16 : 28,
-        id ? fold : null,
-        sasuke ? null : id ? 'sleeve' : 'silk',
-      );
+          id ? 0.003 : 0.00128,
+          id ? 1 : 0.872,
+          id ? 16 : 28,
+          id ? fold : null,
+          sasuke ? null : id ? 'sleeve' : 'silk',
+        );
       if (sasuke) {
         cut(
           fore,
@@ -661,7 +663,7 @@
             ],
             0.0007,
           );
-      } else if (id || s === 1)
+      } else if (!itachi && (id || s === 1))
         cut(
           fore,
           id ? wine : 0x363b60,
@@ -689,7 +691,7 @@
       // Trouser volume pinches into bandages at the calves.
       cut(
         legs,
-        sasuke ? 0x333a57 : id ? wine : navy,
+        itachi ? midnight : sasuke ? 0x333a57 : id ? wine : navy,
         !id
           ? profile(
               [
@@ -808,7 +810,7 @@
               'wrap',
             );
           }
-        if (!sasuke && s < 0) {
+        if (!sasuke && !itachi && s < 0) {
           for (let i = 0; i < 2; i++) {
             const y = -0.24 + 0.049 * i;
             cut(
@@ -851,82 +853,84 @@
           );
           egg(thigh, 0xd5c7a2, -0.14, -0.214, 0, 0.005, 0.01, 0.01);
         }
-        // Flared open sleeves, with a thin ink edge rather than a solid cap.
-        const shoulder = [upper, bones.chest, (y) => 0.61 * smooth((y + 0.051) / 0.133)];
-        const sleeveRows = profile([
-          [-0.157, 0.087, 0.085, 0],
-          [-0.113, 0.088, 0.085, 0],
-          [-0.028, 0.094, 0.091, 0],
-          [0.009, 0.096, 0.093, -0.006],
-          [0.043, 0.087, 0.083, -0.017],
-          [0.064, 0.069, 0.069, -0.027],
-          [0.076, 0.049, 0.051, -0.037],
-          [0.082, 0.021, 0.022, -0.045],
-          [0.084, 0.002, 0.002, -0.049],
-        ]);
-        const surface = ([y, w, d, offset], u) => {
-          const t = u * 2 * pi;
-          if (sasuke) {
-            const flare = smooth((0.045 - y) / 0.177);
-            const turn = t + (s < 0 ? pi : 0);
-            const outside = Math.sin(t);
-            const under = smooth((-outside - 0.12) / 0.88);
-            const crease =
-              1 + flare * (0.034 * Math.cos(t * 5 + y * 16) + 0.019 * Math.cos(t * 3 - y * 9));
-            const cuff = smooth((-y - 0.175) / 0.02) * 0.006;
-            const tug = under * 0.017 * Math.sin(17 * y + 4 * t);
-            const x = (w * crease + cuff + tug) * Math.sin(turn) + s * offset;
+        if (!itachi) {
+          // Flared open sleeves, with a thin ink edge rather than a solid cap.
+          const shoulder = [upper, bones.chest, (y) => 0.61 * smooth((y + 0.051) / 0.133)];
+          const sleeveRows = profile([
+            [-0.157, 0.087, 0.085, 0],
+            [-0.113, 0.088, 0.085, 0],
+            [-0.028, 0.094, 0.091, 0],
+            [0.009, 0.096, 0.093, -0.006],
+            [0.043, 0.087, 0.083, -0.017],
+            [0.064, 0.069, 0.069, -0.027],
+            [0.076, 0.049, 0.051, -0.037],
+            [0.082, 0.021, 0.022, -0.045],
+            [0.084, 0.002, 0.002, -0.049],
+          ]);
+          const surface = ([y, w, d, offset], u) => {
+            const t = u * 2 * pi;
+            if (sasuke) {
+              const flare = smooth((0.045 - y) / 0.177);
+              const turn = t + (s < 0 ? pi : 0);
+              const outside = Math.sin(t);
+              const under = smooth((-outside - 0.12) / 0.88);
+              const crease =
+                1 + flare * (0.034 * Math.cos(t * 5 + y * 16) + 0.019 * Math.cos(t * 3 - y * 9));
+              const cuff = smooth((-y - 0.175) / 0.02) * 0.006;
+              const tug = under * 0.017 * Math.sin(17 * y + 4 * t);
+              const x = (w * crease + cuff + tug) * Math.sin(turn) + s * offset;
+              return [
+                x,
+                y -
+                  0.013 * outside * flare +
+                  0.008 * flare * Math.sin(2 * t + y * 11) +
+                  under * flare * 0.017,
+                (d * crease + cuff + tug) * Math.cos(turn),
+              ];
+            }
+            // Taper the underside into the shoulder seam so the sleeve cap
+            // stays under the green lining as the arm rises.
+            const x = s * w * Math.sin(t) + offset;
+            const tuck = Math.max(0, -x - 0.023) * smooth((y + 0.054) / 0.096);
             return [
-              x,
-              y -
-                0.013 * outside * flare +
-                0.008 * flare * Math.sin(2 * t + y * 11) +
-                under * flare * 0.017,
-              (d * crease + cuff + tug) * Math.cos(turn),
+              s * (x + 0.82 * tuck),
+              y - s * 0.018 * Math.sin(t) * (1 - smooth((y + 0.13) / 0.12)),
+              d * Math.cos(t),
             ];
+          };
+          if (sasuke)
+            for (const row of sleeveRows) {
+              if (row[0] < 0) row[0] *= 1.3;
+              row[1] *= 0.965 + 0.048 * smooth((-row[0] - 0.11) / 0.097);
+              row[2] *= 0.983 + 0.019 * smooth((-row[0] - 0.11) / 0.097);
+            }
+          tailor.sheet(
+            shoulder,
+            sasuke ? ash : white,
+            sasuke ? 0x555973 : 0x807995,
+            sleeveRows,
+            sasuke ? 40 : 32,
+            surface,
+            sasuke,
+            sasuke ? ([y]) => 364 + (145 * (0.084 - y)) / 0.289 : null,
+          );
+          cord(
+            shoulder,
+            0x363344,
+            Array.from({ length: 17 }, (_, k) => surface(sleeveRows[0], k / 16)),
+            sasuke ? 0.0019 : 0.00112,
+            0,
+          );
+          if (!sasuke) {
+            egg(upper, scarlet, 0.048 * s, -0.181, -0.031, 0.004, 0.025, 0.026);
+            const spiral = [];
+            for (let k = 0; k < 22; k++) {
+              const t = k * 0.45,
+                r = 0.002 + k * 0.00104;
+              spiral.push([s * 0.052, -0.181 + r * Math.cos(t), -0.031 + r * Math.sin(t)]);
+            }
+            cord(upper, wine, spiral, 0.0024, 0);
           }
-          // Taper the underside into the shoulder seam so the sleeve cap
-          // stays under the green lining as the arm rises.
-          const x = s * w * Math.sin(t) + offset;
-          const tuck = Math.max(0, -x - 0.023) * smooth((y + 0.054) / 0.096);
-          return [
-            s * (x + 0.82 * tuck),
-            y - s * 0.018 * Math.sin(t) * (1 - smooth((y + 0.13) / 0.12)),
-            d * Math.cos(t),
-          ];
-        };
-        if (sasuke)
-          for (const row of sleeveRows) {
-            if (row[0] < 0) row[0] *= 1.3;
-            row[1] *= 0.965 + 0.048 * smooth((-row[0] - 0.11) / 0.097);
-            row[2] *= 0.983 + 0.019 * smooth((-row[0] - 0.11) / 0.097);
-          }
-        tailor.sheet(
-          shoulder,
-          sasuke ? ash : white,
-          sasuke ? 0x555973 : 0x807995,
-          sleeveRows,
-          sasuke ? 40 : 32,
-          surface,
-          sasuke,
-          sasuke ? ([y]) => 364 + (145 * (0.084 - y)) / 0.289 : null,
-        );
-        cord(
-          shoulder,
-          0x363344,
-          Array.from({ length: 17 }, (_, k) => surface(sleeveRows[0], k / 16)),
-          sasuke ? 0.0019 : 0.00112,
-          0,
-        );
-        if (!sasuke) {
-          egg(upper, scarlet, 0.048 * s, -0.181, -0.031, 0.004, 0.025, 0.026);
-          const spiral = [];
-          for (let k = 0; k < 22; k++) {
-            const t = k * 0.45,
-              r = 0.002 + k * 0.00104;
-            spiral.push([s * 0.052, -0.181 + r * Math.cos(t), -0.031 + r * Math.sin(t)]);
-          }
-          cord(upper, wine, spiral, 0.0024, 0);
         }
       }
       // Feet, sole, instep and an open-toed shinobi sandal or Whis's spats.
@@ -1403,7 +1407,7 @@
     hoop(chest, 0xdcfeff, [0, 0.322, 0.005], 0.268, 0.006, pi * 0.723, 0, 0);
   }
 
-  function freeHand(bones, { cut, egg }, angel, sword = false) {
+  function freeHand(bones, { cut, egg }, angel, sword = false, itachi = false) {
     const color = sword ? ivory : angel ? skin[1] : 0xffc8a2;
     const sign = angel ? -1 : 1;
     const palm = angel ? bones.handR : bones.handL;
@@ -1456,7 +1460,7 @@
       link(bones[key + 'Tip'], fingerLengths[i] * 0.49, radius * 0.87);
       egg(
         bones[key + 'Tip'],
-        angel ? 0xe3ebff : 0xffc8a9,
+        itachi ? 0x352337 : angel ? 0xe3ebff : 0xffc8a9,
         sign * radius * 0.79,
         -0.011,
         0,
@@ -1471,7 +1475,7 @@
     link(bones.thumbTip, 0.029, 0.013);
   }
 
-  function animateGrip(bones, actor, time, dt, angel) {
+  function animateGrip(bones, actor, time, dt, angel, seal = 0) {
     // Open at the windup. Sweep the fingertips together as force is released.
     const m = actor.mode;
     let open = 0.18 + 0.06 * Math.sin(time * 2.85);
@@ -1485,6 +1489,8 @@
     } else if (m === 'run' || m === 'dash') open = 0.92;
     else if (m === 'hit' || m === 'jump' || m === 'down') open = 0.76;
     else if (m === 'guard') open = 0.04;
+    if (m === 'charge' || seal) open = 0.91;
+    if (actor.id === 3 && m === 'jab') open = 0.96;
     const sign = angel ? -1 : 1;
     if (angel) {
       const palm = m === 'jab' || m === 'step';
@@ -1502,7 +1508,7 @@
       const base = bones[key],
         mid = bones[key + 'Mid'],
         tip = bones[key + 'Tip'];
-      const curl = Math.min(1, 1 - open + i * 0.034);
+      const curl = seal ? (i < 2 ? 0.015 : 0.94) : Math.min(1, 1 - open + i * 0.034);
       base.rotation.x = relax(base.rotation.x, (i - 1.4) * open * 0.125, 21 - 1.6 * i);
       base.rotation.z = relax(base.rotation.z, sign * (-1.16 * curl), 25 - 1.5 * i);
       mid.rotation.z = relax(mid.rotation.z, sign * (-1.63 * curl), 20 - i);
@@ -2918,7 +2924,51 @@
     prop.finish(mount);
     return mount;
   }
+  // Fit the inside of each coat to the moving thighs and calves. Each ring
+  // is pushed out to a tangent plane of the leg at the same height. When a
+  // foot kicks through the front split, let the panel slide beside it.
+  function legEnvelope(bones, side) {
+    const hip = bones['thigh' + side];
+    const knee = new V(),
+      ankle = new V();
+    const calf = bones['shin' + side];
+    let kick = 0;
+    const samples = Array.from({ length: 17 }, () => new V());
+    return {
+      update() {
+        knee.set(0, -0.43, 0).applyQuaternion(hip.quaternion).add(hip.position);
+        ankle
+          .set(0, -0.42, 0)
+          .applyQuaternion(calf.quaternion)
+          .applyQuaternion(hip.quaternion)
+          .add(knee);
+        for (let i = 0; i < samples.length; i++) {
+          if (i < 8) samples[i].lerpVectors(hip.position, knee, i / 8);
+          else samples[i].lerpVectors(knee, ankle, (i - 8) / 8);
+        }
+        kick = smooth((knee.y + 0.201) / 0.143) * smooth((knee.z - 0.17) / 0.14);
+        return kick;
+      },
+      hemLift() {
+        return Math.min(0.34, Math.max(0, ankle.y + 0.68)) * smooth(-ankle.z / 0.25);
+      },
+      support(y, sa, ca) {
+        let reach = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const point = samples[i];
+          const dy = point.y - y;
+          const radius = i <= 8 ? 0.128 - 0.001 * i : Math.max(0.094, 0.124 - 0.0052 * (i - 8));
+          if (Math.abs(dy) > radius) continue;
+          const circle = Math.sqrt(radius * radius - dy * dy);
+          reach = Math.max(reach, point.x * sa + point.z * ca + circle);
+        }
+        return reach * (1 - kick);
+      },
+    };
+  }
   function sasukeCloth(bones) {
+    const front = legEnvelope(bones, 'L'),
+      back = legEnvelope(bones, 'R');
     const cols = 52,
       rows = 17;
     const geometry = new T.BufferGeometry();
@@ -2976,6 +3026,8 @@
       flow = dt < 0 ? speed : T.MathUtils.damp(flow, speed, 11, dt);
       animateGrip(bones, f, time, dt, false);
       bendLiners(bones);
+      front.update();
+      back.update();
       for (let j = 0; j < rows + 1; j++) {
         const u = j < rows - 1 ? j / (rows - 1) : j === rows - 1 ? 0.983 : 1;
         const depth = 0.335 * u;
@@ -3004,7 +3056,11 @@
             0.014 * u * Math.sin(a * 3 + time * 2.5) +
             0.02 * u * u * Math.sin(a + 1.3);
           const z = ca * (r + inflate) - flow * u * u * 0.079 + 0.026 * ca * u;
-          pos.setXYZ(j * (cols + 1) + i, x, y, z);
+          const push = Math.max(
+            0,
+            Math.max(front.support(y, sa, ca), back.support(y, sa, ca)) - x * sa - z * ca,
+          );
+          pos.setXYZ(j * (cols + 1) + i, x + sa * push, y, z + ca * push);
         }
       }
       for (const [i, s] of [
@@ -3035,8 +3091,359 @@
     };
   }
 
+  function shortKunai(bones) {
+    const grip = new T.Group();
+    grip.name = 'Short kunai';
+    grip.position.set(-0.007, -0.07, 0.005);
+    bones.handR.add(grip);
+    const model = atelier();
+    model.rod(null, 0x2a2c43, [0, -0.096, 0], [0, 0.092, 0], 0.015);
+    model.hoop(null, 0x393f58, [0, -0.128, 0], 0.035, 0.008);
+    for (let i = 0; i < 8; i++) {
+      const y = i * 0.018 - 0.08;
+      model.rod(null, 0x8e8192, [0, y, 0], [0, y + 0.012, 0], 0.016, 0.016, 0);
+    }
+    // Diamond-section steel, with a pale bevel along the cutting edges.
+    model.cut(
+      null,
+      0x48506a,
+      [
+        [0.075, 0.011, 0.009],
+        [0.127, 0.044, 0.013],
+        [0.283, 0.001, 0.001],
+      ],
+      0.002,
+      1,
+      4,
+    );
+    for (const sign of [-1, 1])
+      model.rod(null, 0xc6cede, [0.043 * sign, 0.127, 0], [0, 0.281, 0], 0.0025, 0.0005, 0);
+    model.finish(grip);
+    grip.visible = false;
+    return grip;
+  }
+
+  const obsidian = 0x232537,
+    crimson = 0x9f102b;
+  function cloakSleeve(s, sleeve, fore, { cut, sheet, cord }) {
+    // Broad continuous bell sleeves. The red turnback follows the wrist.
+    cut(
+      sleeve,
+      obsidian,
+      profile([
+        [-0.564, 0.094, 0.098],
+        [-0.521, 0.092, 0.096],
+        [-0.405, 0.085, 0.089],
+        [-0.331, 0.088, 0.092],
+        [-0.288, 0.083, 0.086],
+        [-0.24, 0.087, 0.092],
+        [-0.125, 0.089, 0.093],
+        [-0.019, 0.098, 0.102],
+        [0.043, 0.083, 0.087],
+        [0.065, 0.061, 0.065],
+        [0.074, 0.011, 0.012],
+      ]),
+      0.002,
+      0.91,
+      28,
+      (v, t) => {
+        const crease = 1 + 0.023 * Math.cos(t * 5 + v.y * 5) + 0.017 * Math.sin(6 * t - v.y * 9);
+        v.x = v.x * crease - s * 0.033 * smooth(v.y / 0.074);
+        v.z *= crease;
+      },
+    );
+    const cuff = ([y, r], u) => [r * Math.sin(2 * pi * u), y, r * 1.04 * Math.cos(2 * pi * u)];
+    sheet(
+      fore,
+      obsidian,
+      crimson,
+      [
+        [-0.287, 0.098],
+        [-0.256, 0.098],
+        [-0.235, 0.097],
+      ],
+      32,
+      cuff,
+    );
+    cord(
+      fore,
+      0x141526,
+      Array.from({ length: 33 }, (_, i) => cuff([-0.287, 0.098], i / 32)),
+      0.003,
+    );
+    cut(
+      fore,
+      crimson,
+      [
+        [-0.269, 0.085],
+        [-0.257, 0.096],
+      ],
+      0,
+    );
+  }
+
+  function highCollar(bones, { sheet, cord, cut, egg }) {
+    const chest = bones.chest;
+    cut(chest, ivory, [
+      [0.14, 0.08],
+      [0.25, 0.053],
+      [0.351, 0.05],
+    ]);
+    cut(chest, obsidian, [
+      [0.1, 0.19, 0.112],
+      [0.19, 0.21, 0.116],
+      [0.238, 0.129, 0.096],
+      [0.251, 0.069, 0.073],
+    ]);
+    cut(bones.hips, obsidian, [
+      [-0.105, 0.154, 0.101],
+      [0.04, 0.162, 0.102],
+      [0.113, 0.131, 0.081],
+    ]);
+    const rows = profile([
+      [0.18, 0.132, 0.121, 0.005],
+      [0.234, 0.136, 0.133, 0.025],
+      [0.293, 0.152, 0.151, 0.34],
+      [0.338, 0.166, 0.162, 0.61],
+      [0.371, 0.168, 0.167, 0.72],
+    ]);
+    const surface = ([y, w, r, open], u) => {
+      const a = open + (pi - open) * 2 * u,
+        c = Math.cos(a),
+        v = smooth((y - 0.206) / 0.16);
+      return [w * Math.sin(a), y - v * (0.028 + 0.054 * c), r * c + 0.015 * v];
+    };
+    sheet(chest, obsidian, 0xc01d35, rows, 48, surface, true);
+    cord(
+      chest,
+      0x131225,
+      Array.from({ length: 49 }, (_, i) => surface(rows[rows.length - 1], i / 48)),
+      0.004,
+    );
+    for (const edge of [0, 1])
+      cord(
+        chest,
+        scarlet,
+        rows.map((row) => surface(row, edge)),
+        0.003,
+      );
+    // Ruby ring on the articulated hand.
+    cut(
+      bones.ring,
+      0xbcbac3,
+      [
+        [-0.021, 0.013],
+        [-0.011, 0.013],
+      ],
+      0.0005,
+    );
+    egg(bones.ring, scarlet, 0.012, -0.016, 0, 0.004, 0.008, 0.008, 0.0005);
+  }
+
+  let cloudMap;
+  function cloudFabric() {
+    if (cloudMap) return cloudMap;
+    const fabric = document.createElement('canvas');
+    fabric.width = 1536;
+    fabric.height = 1280;
+    const c = fabric.getContext('2d');
+    const g = c.createLinearGradient(0, 0, 0, 1280);
+    ['#191a27', '#292b3c', '#242635', '#202131', '#161725'].forEach((x, i) =>
+      g?.addColorStop(i / 4, x),
+    );
+    c.fillStyle = g;
+    c.fillRect(0, 0, 1536, 1280);
+    // Rolled edges of the embroidered clouds include two inward curls.
+    const cloud = new Path2D(
+      'M-108 23 C-136 -1 -114 -37 -86 -38 C-84 -74 -54 -91 -27 -79 C5 -125 60 -103 61 -67 C88 -76 97 -47 119 -60 Q116 -40 104 -33 C112 -28 127 -28 136 -36 Q135 -5 109 2 C120 37 90 55 64 46 C43 98 -5 102 -33 74 C-71 95 -113 65 -108 23 Z',
+    );
+    const curl = new Path2D(
+      'M-108 23 C-87 8 -61 20 -65 42 M-27 -79 C-48 -42 -13 -21 3 -35 M64 46 C71 6 26 -4 17 24 M61 -67 Q61 -51 53 -45',
+    );
+    function emblem(x, y, sx, sy, tilt) {
+      c.save();
+      c.translate(x, y);
+      c.scale(sx, sy);
+      c.rotate(tilt);
+      c.lineJoin = c.lineCap = 'round';
+      c.fillStyle = '#d21a34';
+      c.strokeStyle = '#100c1c';
+      c.lineWidth = 11;
+      c.stroke(cloud);
+      c.fill(cloud);
+      c.strokeStyle = '#fff2de';
+      c.lineWidth = 6.5;
+      c.stroke(cloud);
+      c.lineWidth = 5;
+      c.stroke(curl);
+      c.restore();
+    }
+    emblem(763, 348, -1.29, 1.2, -0.13);
+    // The front embroidery wraps across the opening without a UV seam.
+    for (const x of [0, 1536]) emblem(x - 21, 477, 1.26, 1.12, 0.1);
+    for (const d of [-1, 1]) {
+      emblem(768 + 537 * d, 909 + 37 * d, -d * 0.93, 1.24, 0.25 * d);
+      emblem(768 + 234 * d, 866 - 26 * d, -d * 0.79, 1.06, -0.34 * d);
+    }
+    c.fillStyle = '#0f1020';
+    c.fillRect(0, 1268, 1536, 12);
+    for (const x of [0, 1530]) {
+      c.fillRect(x, 0, 6, 1280);
+      c.fillStyle = '#ce1e34';
+      c.fillRect(x + 1, 0, 4, 1270);
+      c.fillStyle = '#0f1020';
+    }
+    cloudMap = new T.CanvasTexture(fabric);
+    cloudMap.colorSpace = T.SRGBColorSpace;
+    cloudMap.anisotropy = 4;
+    return cloudMap;
+  }
+
+  // One continuous mesh follows the ribcage, hips and both legs. The slit
+  // widens for a raised knee and the heavier hem trails pivots and dashes.
+  function itachiCloth(bones) {
+    const rows = profile(
+      [
+        [-0.613, 0.331, 0.252],
+        [-0.46, 0.313, 0.224],
+        [-0.297, 0.288, 0.201],
+        [-0.175, 0.261, 0.181],
+        [0, 0.233, 0.17],
+        [0.128, 0.214, 0.148],
+        [0.24, 0.205, 0.135],
+        [0.378, 0.226, 0.157],
+        [0.453, 0.239, 0.154],
+        [0.513, 0.24, 0.131],
+        [0.549, 0.204, 0.112],
+        [0.576, 0.111, 0.081],
+      ],
+      4,
+    );
+    const cols = 64,
+      stride = cols + 1;
+    const geometry = new T.BufferGeometry();
+    const pos = new T.BufferAttribute(new Float32Array(stride * rows.length * 3), 3).setUsage(
+      T.DynamicDrawUsage,
+    );
+    const uv = [],
+      index = [];
+    for (const [j, [y]] of rows.entries())
+      for (let i = 0; i <= cols; i++) {
+        uv.push(i / cols, (y + 0.613) / 1.189);
+        if (i < cols && j > 0) {
+          const a = (j - 1) * stride + i;
+          index.push(a, a + 1, a + stride, a + 1, a + 1 + stride, a + stride);
+        }
+      }
+    geometry.setIndex(index);
+    geometry.setAttribute('position', pos);
+    geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    const outer = new T.MeshToonMaterial({ map: cloudFabric(), gradientMap: ramp });
+    const lining = new T.MeshToonMaterial({ color: crimson, gradientMap: ramp, side: T.BackSide });
+    for (const mat of [outer, lining]) {
+      const panel = new T.Mesh(geometry, mat);
+      panel.name = mat === outer ? 'Cloud cloak' : 'Carmine lining';
+      panel.castShadow = mat === outer;
+      panel.frustumCulled = false;
+      bones.hips.add(panel);
+    }
+    let prev,
+      last,
+      flow = 0,
+      lag = 0,
+      yaw = 0;
+    const v = new V(),
+      turned = new V();
+    const left = legEnvelope(bones, 'L'),
+      right = legEnvelope(bones, 'R');
+    return function update(time, f, seal) {
+      const dt = prev === f && time >= last && time - last < 0.25 ? time - last : -1;
+      prev = f;
+      last = time;
+      bendLiners(bones);
+      animateGrip(bones, f, time, dt, false, seal);
+      const speed =
+        f.mode === 'dash'
+          ? 1
+          : Math.min(0.82, (f.strideStep || 0) * 12 + Math.hypot(f.vx || 0, f.vz || 0) * 0.019);
+      const angle = bones.hips.rotation.y;
+      const twist = dt > 0 ? T.MathUtils.clamp((yaw - angle) / dt, -11, 11) : 0;
+      yaw = angle;
+      lag = dt < 0 ? 0 : T.MathUtils.damp(lag, 0.041 * twist, 9, dt);
+      flow = dt < 0 ? speed : T.MathUtils.damp(flow, speed, 11, dt);
+      const kickL = left.update(),
+        kickR = right.update();
+      const rearL = left.hemLift(),
+        rearR = right.hemLift();
+      for (const [j, [y, w, r]] of rows.entries()) {
+        const d = Math.max(0, -y),
+          u = smooth((d + 0.07) / 0.69),
+          spine = smooth((y - 0.055) / 0.299);
+        const split = smooth((0.17 - y) / 0.29);
+        const opening = 0.013 * smooth(-y / 0.42) + u * (0.14 + 0.43 * flow);
+        const openL = opening + kickL * split * 1.13;
+        const openR = opening + kickR * split * 1.13;
+        const flare = 0.067 * flow + 0.11 * Math.abs(lag) + 0.14 * (kickL + kickR);
+        for (let i = 0; i <= cols; i++) {
+          const a = openL + ((2 * pi - openL - openR) * i) / cols + lag * u,
+            sa = Math.sin(a),
+            ca = Math.cos(a);
+          const ripple =
+            Math.sin(6 * a + y * 2.4 + u * Math.sin(time * 5 + a)) * 0.007 +
+            0.003 * Math.cos(11 * a + y * 5);
+          const inflate = ripple + u * flare;
+          v.set((w + inflate) * sa, y, (r + inflate) * ca);
+          v.x += lag * 0.11 * u;
+          v.y += u * (0.041 * flow + 0.022 * Math.sin(3 * a - time * 4) + Math.abs(lag) * 0.096);
+          v.y += u * Math.max(0, ca + 0.38) * (sa > 0 ? kickL : kickR) * 0.245;
+          v.z -= flow * 0.176 * u * (1 - 0.51 * ca);
+          const heel = rearR + (rearL - rearR) * smooth(0.5 + sa);
+          v.y += u * heel * smooth(-ca / 0.63);
+          v.z -= u * heel * 0.37 * smooth(-ca / 0.62);
+          // Lift the back of the coat in a crouch, above the floor.
+          v.y +=
+            u *
+            Math.max(0, 0.67 - bones.hips.position.y) *
+            Math.max(0, Math.cos(bones.hips.rotation.x));
+          if (spine) {
+            turned
+              .copy(v)
+              .sub(bones.chest.position)
+              .applyQuaternion(bones.chest.quaternion)
+              .add(bones.chest.position);
+            v.lerp(turned, spine);
+          }
+          if (y < 0.132) {
+            const push = Math.max(
+              0,
+              Math.max(left.support(v.y, sa, ca), right.support(v.y, sa, ca)) - v.x * sa - v.z * ca,
+            );
+            v.x += sa * push;
+            v.z += ca * push;
+          }
+          pos.setXYZ(j * stride + i, v.x, v.y, v.z);
+        }
+      }
+      pos.needsUpdate = true;
+      geometry.computeVertexNormals();
+    };
+  }
+
   window.makeFighter3D = function makeFighter3D(id) {
     const root = new T.Group();
+    if (id === 3) {
+      root.name = 'Itachi';
+      const bones = makeBones(root, 0),
+        body = atelier(bones);
+      limbs(0, bones, body, false, true);
+      freeHand(bones, body, false, true, true);
+      kunaiGrip(bones, body, true);
+      highCollar(bones, body);
+      body.finish(root);
+      const updateCloth = itachiCloth(bones);
+      updateCloth(0, {});
+      return { root, bones, updateCloth, staff: null, sword: null, kunai: shortKunai(bones) };
+    }
     if (id === 2) {
       root.name = 'Sasuke';
       const bones = makeBones(root, 0);

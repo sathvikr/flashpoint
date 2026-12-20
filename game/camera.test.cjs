@@ -166,6 +166,7 @@ test('Rewinding across Whis preserves camera direction and frames the landing', 
   );
   const { b, camera, advance } = setup();
   b.film = true;
+  b.p.forEach((f) => (f.energy = 100));
   let previous,
     frames = 0;
   const poses = new Set();
@@ -254,7 +255,7 @@ for (const id of [0, 1]) {
     }
     return { game, f, other, tick, rig };
   };
-  test(name + ' turns into the path on reversal and reacquires the opponent for attacks', () => {
+  test(name + ' keeps the rival in sight while reversing footwork and attacking', () => {
     for (const [dx, dz] of [
       [820, 0],
       [-820, 0],
@@ -267,7 +268,8 @@ for (const id of [0, 1]) {
         for (let i = 0; i < 42; i++) {
           const pose = tick(dir);
           if (i < 9) continue;
-          assert.ok(pose.travel > 0.993, 'root faces away from travel');
+          assert.ok(pose.aim > 0.993, 'lost lock on during reversal');
+          assert.ok(Math.abs(pose.travel) > 0.99 && f.strideStep > 0, 'footwork lost the axis');
           for (const [j, key] of ['footL', 'footR'].entries()) {
             const y = rig.bones[key].getWorldPosition(new THREE.Vector3()).y;
             assert.ok(y > 0.025, 'ankle through floor');
@@ -288,12 +290,16 @@ for (const id of [0, 1]) {
     }
   });
   test(
-    name + ' faces the real 3D diagonal, stops stepping at a wall and turns back at rest',
+    name +
+      ' tracks the opponent during diagonal steps, stops stepping at a wall and turns back at rest',
     () => {
       const { tick, f } = travel();
       for (let i = 0; i < 38; i++) {
         const pose = tick(-1, 1);
-        if (i > 10) assert.ok(pose.travel > 0.99);
+        if (i > 10) {
+          assert.ok(pose.aim > 0.99);
+          assert.ok(pose.travel < -0.5 && pose.travel > -0.9);
+        }
       }
       f.x = -1480;
       f.z = -960;

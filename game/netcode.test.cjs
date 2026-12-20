@@ -154,6 +154,7 @@ for (const choice of [0, 1]) {
       const prepare = (b) => {
         b.intro = 0;
         b.clock = 900;
+        b.p[choice].hp = 99.5;
         b.score = [1, 1];
         b.p[1 - choice].energy = 100;
       };
@@ -195,7 +196,7 @@ test('Sasuke swaps and genjutsu replay against Whis in either seat', () => {
       sasuke ? 2 : 1,
     );
     assert.equal(result.rewinds, 1);
-    assert.ok(result.battle.p[1 - sasuke].hp <= 90);
+    assert.ok(result.battle.p[1 - sasuke].hp <= 97.2);
   }
 });
 
@@ -220,7 +221,7 @@ test('malformed commands, sequence gaps and invalid checkpoints terminate once',
     { t: 'input', n: n + 1, v: 0 },
     { t: 'input', n, v: -1 },
     { t: 'input', n, v: 0.5 },
-    { t: 'input', n, v: 18 * NetMatch.buttons.length },
+    { t: 'input', n, v: 72 * NetMatch.buttons.length },
     { t: 'input', n, v: 'jab' },
     { t: 'input', check: 999, hash: 1, end: false },
   ]) {
@@ -281,6 +282,46 @@ test('separate peers replay live Amaterasu zones, swap slashes and full Susanoo'
       }),
       seat ? 2 : 1,
     );
-    assert.ok(result.battle.p[1 - seat].hp <= 56);
+    assert.ok(result.battle.p[1 - seat].hp <= 88.28);
+  }
+});
+
+test('rollback reproduces Itachi walking unseen, a false hit, crow escape, charge and Tsukuyomi from both seats', () => {
+  for (const seat of [0, 1]) {
+    const result = play(
+      seat ? 0 : 3,
+      (b) => {
+        b.intro = 0;
+        b.clock = 550;
+        b.score = [1, 1];
+        b.p[0].x = -72;
+        b.p[1].x = 72;
+        b.p[seat].energy = 100;
+      },
+      (i, t) =>
+        i === seat
+          ? {
+              press:
+                {
+                  59: 'step',
+                  103: 'step',
+                  200: 'barrage',
+                  238: 'jab',
+                  251: 'jab',
+                  264: 'jab',
+                  277: 'jab',
+                }[t] || '',
+              guard: t < 56,
+              depth: t < 24 ? -1 : 0,
+              dir: t >= 65 && t < 73 ? 1 : 0,
+              walk: true,
+              charge: t > 120 && t < 193,
+            }
+          : { press: { 10: 'jab', 23: 'jab', 250: 'dash' }[t] || '', walk: true },
+      seat ? 3 : 0,
+    );
+    assert.equal(result.battle.p[seat].hp, 100);
+    assert.ok(result.battle.p[1 - seat].hp < 100);
+    assert.ok(result.battle.p[seat].eyeCD > 0);
   }
 });

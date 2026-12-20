@@ -67,13 +67,13 @@ function duelInk(x, y, width, height, color, seed) {
 
 // Ink this close-up once at twice the largest HUD resolution. Keep the
 // Sharingan on Sasuke's right even when he occupies the right-hand seat.
-let sasukeMedallion;
-function duelSasukePortrait() {
-  if (!sasukeMedallion) sasukeMedallion = drawSasukeMedallion();
-  c.drawImage(sasukeMedallion, -35, -35, 70, 70);
+const portraits = new Map();
+function duelPortrait(id) {
+  if (!portraits.has(id)) portraits.set(id, drawUchihaMedallion(id));
+  c.drawImage(portraits.get(id), -35, -35, 70, 70);
 }
 
-function drawSasukeMedallion() {
+function drawUchihaMedallion(id) {
   const frame = document.createElement('canvas');
   frame.width = frame.height = 560;
   const p = frame.getContext('2d');
@@ -96,6 +96,10 @@ function drawSasukeMedallion() {
     gradient.addColorStop(1, dark);
     return gradient;
   };
+  if (id === 3) {
+    drawItachiFace(p, ink, fill, wash);
+    return frame;
+  }
   p.fillStyle = wash(0, 46, 264, 220, '#5e49ab', '#d5ebff');
   p.fillRect(0, 0, 280, 280);
   p.translate(140, 140);
@@ -216,6 +220,91 @@ function drawSasukeMedallion() {
   return frame;
 }
 
+function drawItachiFace(p, ink, fill, wash) {
+  // Face the camera, with the scarlet lining framing the jaw and the
+  // long bangs breaking the highlights on the scratched forehead plate.
+  p.fillStyle = wash(0, 16, 204, 259, '#680829', '#ff754e');
+  p.fillRect(0, 0, 280, 280);
+  p.translate(140, 140);
+  p.rotate(0.046);
+  p.translate(-140, -140);
+  fill(ink, 'M16 -22H257L278 233L219 298H37L-6 244Z');
+  fill('#8c3845', 'M-5 173Q35 153 125 195L142 297H-5ZM288 171Q240 152 166 195L137 300H288Z');
+  fill('#93574d', 'M78 165H201V277H78Z');
+  fill(
+    wash(89, 87, 193, 239, '#edb699', '#fff1d9'),
+    'M41 40H237L219 163Q213 197 151 238Q139 245 127 238Q70 202 60 162Z',
+    4,
+  );
+  fill(
+    '#c48678',
+    'M57 46L216 48 218 165 192 201 201 113 170 139 151 138 154 123 140 114 131 136 114 138 91 127 74 193 56 153Z',
+  );
+  fill('#e6a184', 'M143 132L161 164 147 164 140 177Z');
+  fill(
+    '#754143',
+    'M140 136L142 162 139 173 137 164ZM128 165L135 166 132 168ZM149 168L154 165 148 166Z',
+  );
+  fill('#fffce9', 'M135 141L136 161 129 161ZM111 156L126 143 121 151Z');
+  fill('#462c33', 'M115 197Q136 191 165 197L139 196Z');
+  fill('#cc826c', 'M130 201L149 201 138 206Z');
+  // Struck leaf, plate bevel and cloth shadow.
+  fill(ink, 'M32 -32H245L232 92Q155 80 47 90Z');
+  fill(wash(134, 6, 155, 75, '#7e819a', '#dce2ef'), 'M48 15Q135 5 233 14L222 73Q125 64 51 74Z', 3);
+  fill('#5e6279', 'M60 15L122 10 79 71 57 73ZM165 9L176 10 145 68 132 68Z');
+  fill('#f7f6ff', 'M115 10L143 10 105 68 97 70ZM174 11L182 12 161 69 157 69Z');
+  p.strokeStyle = ink;
+  p.lineWidth = 4.5;
+  p.stroke(
+    new Path2D(
+      'M162 20L151 30C121 15 125 48 113 56L145 56C169 54 156 20 138 34C129 43 142 50 146 42',
+    ),
+  );
+  fill(ink, 'M73 39L193 37 214 40 155 42 98 45Z');
+  fill('#fff8d5', 'M99 45L188 42 121 47Z');
+  for (const side of [-1, 1]) {
+    p.save();
+    p.translate(140, 0);
+    p.scale(side, 1);
+    fill(ink, 'M9 107Q17 112 49 94L74 93 50 98Q17 117 11 113Z');
+    fill('#88494d', 'M15 123Q29 105 65 108Q29 109 15 123');
+    const eye = fill('#fff9e6', 'M12 132Q30 115 69 115L60 131Q38 142 12 132Z', 2);
+    p.save();
+    p.clip(eye);
+    p.translate(38, 125);
+    p.beginPath();
+    p.arc(0, 0, 13, 0, tau);
+    p.fillStyle = '#ff1737';
+    p.fill();
+    p.stroke();
+    for (let j = 0; j < 3; j++) {
+      fill(ink, 'M0 -3Q6 -5 4 -13Q14 2 0 4L-4 0Z');
+      p.rotate(tau / 3);
+    }
+    p.translate(5 * side, -4);
+    p.beginPath();
+    p.arc(0, 0, 2.3, 0, tau);
+    p.fillStyle = 'white';
+    p.fill();
+    p.restore();
+    fill(ink, 'M10 133Q25 113 71 111L78 109 61 130 65 117Q34 115 10 133Z');
+    fill('#ae665e', 'M13 137L51 177Q25 161 13 137ZM20 136Q40 142 61 132Q45 146 20 136Z');
+    fill('#5d383c', 'M13 133Q19 149 52 177Q24 158 13 139Z');
+    // Taper bangs past the cheekbones. Keep the irises uncovered.
+    fill(
+      wash(22, -13, 63, 195, '#293450', '#080f22'),
+      'M9 -40Q63 -15 90 50L76 22Q111 77 103 181L113 162 104 223 81 238 91 184Q83 214 67 234L77 188 65 211Q74 155 59 90L53 146Q50 94 43 65L47 135Q33 75 30 47Q26 13 9 -40Z',
+      3,
+    );
+    fill('#384766', 'M24 -12Q56 13 63 58L48 28 53 58ZM70 20Q101 83 91 135L86 87 83 101Z');
+    fill('#ad7993', 'M38 16L47 38 40 31 35 13ZM104 75Q114 132 97 198Q110 123 104 75Z');
+    fill('#202438', 'M138 161Q66 188 36 229L26 286H150Z', 4);
+    fill('#ed3341', 'M150 153Q78 173 33 233L31 259Q44 205 150 163Z');
+    fill('#3e445b', 'M127 185L61 221 108 198 59 236Z');
+    p.restore();
+  }
+}
+
 function duelMedallion(f, side, pulse) {
   const hue = colors[f.id];
   const foil = shade(-30, -29, 31, 34, ['#ac5719', '#fffbe2', '#ecad4f', '#683a24', '#ffdf87']);
@@ -243,7 +332,7 @@ function duelMedallion(f, side, pulse) {
   c.arc(0, 0, 34.6, 0, tau);
   c.clip();
   c.scale(side, 1);
-  if (f.id === 2) duelSasukePortrait();
+  if (f.id >= 2) duelPortrait(f.id);
   else cutFrame(f.id, -35, -35, 70, 70, f.id ? 1.16 : 1.06);
   if (f.flash) rect(-35, -35, 70, 70, '#fff3cf44');
   rect(
@@ -287,9 +376,10 @@ function duelRibbon(x, y, width, height, taper, color) {
   poly(color, x, y, end, y, end - Math.min(width, taper), y + height, x, y + height);
 }
 
-function duelMeters(f, pulse) {
-  const life = clamp(f.hp / 100, 0, 1);
-  const power = clamp(f.energy / 100, 0, 1);
+function duelMeters(f, pulse, veil) {
+  const { hp, energy } = veil || f;
+  const life = clamp(hp / 100, 0, 1);
+  const power = clamp(energy / 100, 0, 1);
   const foil = shade(0, 35, 0, 59, ['#fff4bc', '#a05a21', '#522e19', '#f3bd62']);
   // Life and delayed damage trace share a tapered point towards the clock.
   duelRibbon(84, 35, 513, 24, 17, '#080913');
@@ -310,11 +400,20 @@ function duelMeters(f, pulse) {
       : ['#eeffb0', '#bbf544', '#63d536', '#249948'];
   duelRibbon(94, 40, 491 * life, 14, 11, shade(0, 40, 0, 54, green));
   duelRibbon(94, 41, 491 * life - 1, 1.3, 1, '#ffffe797');
+  if (veil && f.hp < hp) {
+    // Only Itachi gets the striped segment between apparent and real HP.
+    const left = 94 + 4.91 * f.hp,
+      width = 4.91 * (hp - f.hp);
+    duelRibbon(left, 40, width, 14, 11, '#942f5e');
+    for (let x = left + 9; x < left + width - 10; x += 8)
+      poly('#ffc2c9', x, 40, x + 4, 40, x - 5, 54, x - 9, 54);
+    rect(left - 1, 40, 2, 14, paper);
+  }
   for (let i = 1; i < 10; i++) {
     const x = 94 + 49.1 * i;
     poly('#2d22199c', x, 54, x + 3.7, 50, x + 2, 54);
   }
-  // Base specials use half the bar. The diamond marks swap or rewind.
+  // The diamond marks the energy needed for the fighter’s escape.
   duelRibbon(94, 57, 367, 13, 13, '#080913');
   duelRibbon(94, 59, 360, 9, 9, '#4d739d');
   duelRibbon(94, 60, 357, 7, 7, '#0f274f');
@@ -325,18 +424,18 @@ function duelMeters(f, pulse) {
     poly('#f3ffff', 274, 56, 274, 63, 270, 70, 271, 63);
   }
   const whis = f.id === 1;
-  if (f.id === 2) {
+  if (f.id >= 2) {
     for (const cost of [KI_COST.amaterasu, KI_COST.susanoo]) {
       const x = 94 + 3.57 * cost;
       poly(black, x + 3, 57, x + 6, 57, x - 1, 69, x - 4, 69);
-      if (f.energy >= cost)
+      if (energy >= cost)
         poly(cost === 25 ? '#ff739b' : '#f4d7ff', x + 4, 55, x + 1, 67, x - 3, 71, x - 1, 60);
     }
   }
-  if (whis || f.id === 2) {
-    const cost = whis ? REWIND_COST : SWAP_COST;
+  if (f.id !== 0) {
+    const cost = whis ? REWIND_COST : f.id === 3 ? FLIGHT_COST : SWAP_COST;
     const x = 94 + 3.57 * cost;
-    const lit = f.energy >= cost;
+    const lit = energy >= cost;
     poly(black, x, 54, x + 7, 63, x, 72, x - 7, 63);
     poly(lit ? '#fff7ff' : '#bc94fa', x, 56, x + 5, 63, x, 70, x - 5, 63);
     poly(lit ? '#d16bff' : '#322948', x, 59, x + 3, 63, x, 67, x - 3, 63);
@@ -345,15 +444,24 @@ function duelMeters(f, pulse) {
   // Whis has no guard fatigue. His shield occupies that same position,
   // draining while cast and filling again as the cooldown expires.
   const guard = clamp(
-    whis ? (f.barrier > 0 ? f.barrier / 120 : 1 - (f.barrierCD || 0) / 360) : 1 - f.guard / 60,
+    f.id === 3
+      ? 1 - f.eyeCD / 360
+      : whis
+        ? f.barrier > 0
+          ? f.barrier / 120
+          : 1 - (f.barrierCD || 0) / 360
+        : 1 - f.guard / 60,
     0,
     1,
   );
-  const defensive = !whis
-    ? ['#ffea83', '#ff9d27', '#ec5614']
-    : f.barrier > 0
-      ? ['#fffefb', '#89fbff', '#17cfeb']
-      : ['#e5dcff', '#bb8bff', '#7c4ff2'];
+  const defensive =
+    f.id === 3
+      ? ['#ffd1a8', '#ff6b4c', '#bd002d']
+      : !whis
+        ? ['#ffea83', '#ff9d27', '#ec5614']
+        : f.barrier > 0
+          ? ['#fffefb', '#89fbff', '#17cfeb']
+          : ['#e5dcff', '#bb8bff', '#7c4ff2'];
   const dash = clamp(1 - f.cd / 28, 0, 1);
   duelRibbon(86, 71, 134, 10, 8, black);
   duelRibbon(86, 73, 128, 6, 5, whis ? '#302848' : '#60351e');
@@ -432,7 +540,7 @@ function duelFlourish() {
 // at 50 Ki. Key hints only appear on the human player's own side.
 function duelRinnegan(f, side, pulse, controls, combo, swapReady, cast) {
   const human = controls !== null;
-  // During combos the swap input moves under SPECIAL as an escape hint.
+  // During combos the swap input moves below the energy meter.
   const prompt = human && swapReady && !combo;
   const charge = 1 - f.swapCD / SWAP_COOLDOWN;
   const violet = swapReady ? '#e7dcff' : '#b8a8d1';
@@ -504,6 +612,77 @@ function duelRinnegan(f, side, pulse, controls, combo, swapReady, cast) {
   );
   c.restore();
   if (storm) duelRibbon(391, 33, (107 * f.storm) / KIRIN_TICKS, 2, 2, '#64ecff');
+}
+
+function duelEye(f, side, pulse, controls) {
+  const ready = f.energy >= 50 && !f.eyeCD;
+  const key = controls === null ? '' : controls ? '↑+5  ' : 'W+I  ';
+  const cooldown = f.eyeCD ? '  ' + (Math.ceil(f.eyeCD / 6) / 10).toFixed(1) + 's' : '';
+  const color = ready ? '#ffb4b1' : '#afa4b5';
+  c.save();
+  c.translate(303, 22);
+  if (ready) glow(0, 0, 26, '#f32141', 0.31 + pulse * 0.21, 15);
+  duelDisk(10.5, black);
+  duelDisk(8.8, ready ? '#ff4f58' : '#9b6976');
+  for (let i = 0; i < 3; i++) {
+    c.beginPath();
+    c.moveTo(0, -2);
+    c.quadraticCurveTo(5, -4, 2, -9);
+    c.quadraticCurveTo(10, 2, 0, 3);
+    c.fillStyle = black;
+    c.fill();
+    c.rotate(tau / 3);
+  }
+  duelDisk(2.5, black);
+  c.restore();
+  c.save();
+  c.scale(side, 1);
+  txt(
+    cooldown ? 'EYE RECOVERY' + cooldown : (ready ? key : '') + 'TSUKUYOMI',
+    392 * side,
+    22,
+    16,
+    color,
+    'center',
+    display,
+    2,
+    0.09,
+  );
+  c.restore();
+}
+
+function duelCaptive(f, side) {
+  c.save();
+  c.translate(62, 52);
+  c.scale(0.91, 0.91);
+  c.lineCap = 'round';
+  const step = tau / 3;
+  for (let i = 0; i < 3; i++) {
+    const start = -pi / 2 + step * i + 0.067;
+    const end = start + step - 0.134;
+    const left = clamp((3 * f.tsuku) / EYE_DURATION - i, 0, 1);
+    duelArc(47, start, end, '#350c21', 7);
+    if (left > 0) {
+      duelArc(47, start, lerp(start, end, left), '#ff3c55', 4.5);
+      duelArc(47, start, lerp(start, end, left), '#ffe6cc', 1.6);
+    }
+  }
+  c.restore();
+  duelInk(118, 86, 161, 22, '#390c20ef', 83);
+  c.save();
+  c.scale(side, 1);
+  txt(
+    'TSUKUYOMI  ' + (Math.ceil(f.tsuku / 6) / 10).toFixed(1) + 's',
+    192 * side,
+    97,
+    16,
+    '#ffe1cc',
+    'center',
+    display,
+    2,
+    0.08,
+  );
+  c.restore();
 }
 
 function duelIllusion(f, side) {
@@ -607,10 +786,10 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
   c.restore();
 }
 
-// Use the strip below SPECIAL only while a player can act on the prompt.
+// Use the strip below the meter only while a player can act on the prompt.
 function duelComboPrompt(f, controls, side) {
   const key = f.id ? (controls === 1 ? '↓+4' : 'S+U') : controls === 1 ? '↑+3 / ↓+4' : 'W+L / S+U';
-  const action = f.stun ? 'ESCAPE' : ['WARP', 'SHIELD', 'SWAP'][f.id];
+  const action = f.stun ? 'ESCAPE' : ['WARP', 'SHIELD', 'SWAP', 'CROWS'][f.id];
   const left = f.id ? 413 : 377;
   c.save();
   duelInk(left - 5, 74, 560 - left, 23, '#080d1af5', 81);
@@ -640,7 +819,11 @@ function duelSide(b, f, index, pulse) {
   // Online seats share the WASD layout. Only local versus uses the number row.
   const online = b.kind === 3;
   const local = online ? index === b.localSeat : index === 0 || b.kind === 1;
-  const controls = local ? (online ? 0 : index) : null;
+  const controls = local && !f.tsuku ? (online ? 0 : index) : null;
+  // On a shared screen even the controlling player sees the decoy's meter.
+  // Derive every warning, price marker and prompt from the same view.
+  const veil = f.veil && b.showTruth(f) ? f.veil : null;
+  const shown = veil || f;
   c.save();
   c.translate(index * 1280 + side * 16, 25);
   c.scale(side * 0.91, 0.94);
@@ -649,10 +832,13 @@ function duelSide(b, f, index, pulse) {
   poly(colors[f.id], 97, 36, 102, 34, 298, 34, 279, 36);
   duelInk(446, 56, 117, 17, '#0a0b13e8', 11);
   duelInk(278, 69, 95, 17, '#10101af0', 41);
-  duelMeters(f, pulse);
-  const combo = !b.ending && inCombo(f, b.p[1 - index]);
+  duelMeters(f, pulse, veil);
+  const combo = !b.ending && !f.tsuku && inCombo(f, b.p[1 - index]);
   let escape;
-  if (f.id === 2) {
+  if (f.id === 3) {
+    escape = shown.energy >= FLIGHT_COST && !f.flight;
+    duelEye(shown, side, pulse, controls);
+  } else if (f.id === 2) {
     const available = !b.ending && f.hp > 0 && f.mode !== 'down';
     escape = available && !f.swapCD && f.energy >= SWAP_COST;
     const cast = available && f.energy >= 50 && !f.stun;
@@ -661,8 +847,40 @@ function duelSide(b, f, index, pulse) {
     duelTechnique(b, f, index, side, pulse, combo, controls);
     escape = f.id === 1 ? !f.barrierCD : b.anchors.length;
   }
-  if (f.illusion && !b.ending) duelIllusion(f, side);
-  if (local && f.id === 2 && f.mode === 'step' && !b.ending) {
+  if (shown.illusion && !b.ending && !f.tsuku) duelIllusion(shown, side);
+  if (veil) {
+    duelInk(386, 74, 177, 22, '#310e24ef', 49);
+    c.save();
+    c.scale(side, 1);
+    txt(
+      'DOUBLE   ' + Math.ceil(f.hp) + ' HP',
+      469 * side,
+      85,
+      16,
+      '#ffc3d0',
+      'center',
+      display,
+      2,
+      0.08,
+    );
+    c.restore();
+  } else if (local && f.flight) {
+    duelInk(412, 74, 132, 22, '#150c28ef', 81);
+    c.save();
+    c.scale(side, 1);
+    txt(
+      controls === 1 ? '↓+4   LAND' : 'S+U   LAND',
+      477 * side,
+      85,
+      16,
+      paper,
+      'center',
+      display,
+      2,
+      0.08,
+    );
+    c.restore();
+  } else if (local && f.id === 2 && f.mode === 'step' && !b.ending) {
     duelInk(402, 74, 146, 22, '#150c28ef', 81);
     c.save();
     c.scale(side, 1);
@@ -680,6 +898,7 @@ function duelSide(b, f, index, pulse) {
     c.restore();
   } else if (combo && local && escape) duelComboPrompt(f, controls, side);
   duelMedallion(f, side, pulse);
+  if (f.tsuku && !b.ending) duelCaptive(f, side);
   for (let i = 0; i < 2; i++) duelGem(551 + i * 22, b.score[index] > i);
   const ready = f.assistCD <= 0;
   const hue = ready ? colors[f.id] : '#a3a2b5';
@@ -687,17 +906,7 @@ function duelSide(b, f, index, pulse) {
   poly(hue, 274, 78, 283, 68, 287, 68, 283, 76, 288, 76, 278, 84, 281, 78);
   c.scale(side, 1);
   const align = index ? 'right' : 'left';
-  txt(
-    ['Minato Namikaze', 'Whis', 'Sasuke Uchiha'][f.id],
-    side * 110,
-    22,
-    22,
-    '#fffdfa',
-    align,
-    brushName,
-    4.4,
-    0.035,
-  );
+  txt(fighterNames[f.id], side * 110, 22, 22, '#fffdfa', align, brushName, 4.4, 0.035);
   if (online && local) {
     const x = side * 521;
     poly(black, x - 17, 12, x + 22, 12, x + 16, 36, x - 22, 36);
@@ -719,19 +928,21 @@ function duelSide(b, f, index, pulse) {
     0.13,
   );
   txt(
-    'SPECIAL',
-    side * 464,
+    (f.mode === 'charge' ? 'CHARGE ' : f.id === 3 ? 'CHAKRA ' : 'KI ') + Math.floor(shown.energy),
+    side * 460,
     64,
     15,
-    f.energy >= 50 ? '#c2fcff' : '#837b91',
+    shown.energy >= costOf(f.id, 'super') ? '#c2fcff' : '#aeaabd',
     align,
     display,
     3,
     0.12,
   );
+  txt(Math.ceil(shown.hp) + ' HP', side * 111, 48, 14, paper, align, plain, 3.5);
   c.restore();
   if (f.combo > 1 && f.link > 0) duelCombo(f, index);
   if (
+    !(f.veil && !veil) &&
     f.noticeTime > 0 &&
     f.notice &&
     (local || f.notice.endsWith('CLEARED') || f.notice === 'TIME REWOUND') &&

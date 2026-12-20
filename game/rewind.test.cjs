@@ -125,7 +125,7 @@ for (const seat of [0, 1]) {
     cast();
     assert.equal(w.energy, 0);
     until(() => w.mode === 'idle');
-    for (let i = 0; i < 10 && w.energy < 90; i++) {
+    for (let i = 0; i < 28 && w.energy < 90; i++) {
       until(() => Math.abs(w.x - m.x) <= 126, '', '', forward);
       tick('', 'jab');
       until(() => w.mode === 'idle' && !m.stun);

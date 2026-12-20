@@ -4,13 +4,14 @@ const clamp = (v, a, b) => Math.max(a, Math.min(v, b)),
   lerp = (a, b, k) => a + (b - a) * k;
 const sign = (x) => (x < 0 ? -1 : 1),
   random = (n) => Math.random() * n;
-const names = ['Minato', 'Whis', 'Sasuke'],
-  colors = ['#ffbf38', '#70efff', '#ae92ff'];
+const names = ['Minato', 'Whis', 'Sasuke', 'Itachi'],
+  colors = ['#ffbf38', '#70efff', '#ae92ff', '#f05356'];
 // Stage units per tick, in roster order. Dash timing and recovery stay shared.
 const movement = [
   { run: 9.25, dash: 48, retreat: 34 },
   { run: 11.1, dash: 56, retreat: 40 },
   { run: 9.25, dash: 44, retreat: 34 },
+  { run: 9.25, dash: 46, retreat: 34 },
 ];
 const STAGE_HALF = 1480,
   START_X = 417,
@@ -75,6 +76,12 @@ const extensions = {
   barrage: [7, 40, 62, 208, 6, 0],
   nova: [20, 25, 49, 209, 29, 0],
 };
+const FLIGHT_COST = 20;
+const EYE_DURATION = 180;
+const costOf = (id, key) =>
+  id === 3 && key === 'nova' ? 75 : id === 3 && key === 'super' ? 25 : KI_COST[key];
+const chainTiming = [6, 10, 26, 260, 4, 0];
+const endTiming = [11, 13, 35, 290, 12, 0];
 const kits = [
   // startup, last active, recovery end, reach, damage, horizontal momentum
   {
@@ -129,6 +136,17 @@ const kits = [
     barrage: [7, 47, 67, 216, 6, 0],
     nova: [14, 16, 45, 660, 10, 0],
   },
+  {
+    ...extensions,
+    jab: [5, 8, 18, 162, 6, 5],
+    kick: [8, 12, 28, 200, 8, 5],
+    heavy: [13, 18, 36, 218, 15, 8],
+    air: [5, 9, 22, 212, 8, 5],
+    super: [12, 14, 32, 0, 0, 0],
+    barrage: [14, 15, 37, 698, 0, 0],
+    nova: [18, 33, 58, 545, 42, 0],
+    blackfire: [0, 0, 0, 0, 18, 0],
+  },
 ];
 class Actor {
   constructor(id, x, side) {
@@ -168,6 +186,20 @@ class Actor {
       swapCD: 0,
       storm: 0,
       illusion: 0,
+      veil: null,
+      flight: 0,
+      eyeCD: 0,
+      tsuku: 0,
+      captiveDamage: 0,
+      backpedal: false,
+      guardLatch: false,
+      pendingReveal: false,
+      spent: 0,
+      gained: 0,
+      exposure: 0,
+      route: '',
+      stage: 0,
+      finisher: false,
       dodge: 0,
       dodgeSide: 1,
       trainingRecovery: 0,
@@ -192,6 +224,12 @@ class Actor {
   }
   set(m) {
     this.mode = m;
+    this.broken = false;
+    if (m !== 'chain') {
+      this.stage = 0;
+      this.route = '';
+      this.finisher = false;
+    }
     this.t = 0;
     this.used = false;
     this.connected = false;
@@ -206,10 +244,11 @@ class Actor {
     return this.id === 0 && this.mode === 'dash' && !this.tagged && this.t >= 1 && this.t < 8;
   }
   get move() {
+    if (this.mode === 'chain') return this.finisher ? endTiming : chainTiming;
     return kits[this.id][this.mode];
   }
   get contactTick() {
-    if (this.mode === 'barrage')
+    if (this.mode === 'barrage' && this.id !== 3)
       return this.id === 1 ? pillarHits[this.slice] : flashPasses[this.slice].hit;
     return this.move?.[0] ?? 0;
   }
@@ -299,6 +338,10 @@ function rewindSample(f, axis) {
     tagged,
     reaction,
     strideStep: f.strideStep,
+    route: f.route,
+    stage: f.stage,
+    finisher: f.finisher,
+    backpedal: f.backpedal,
     axis,
   };
 }
@@ -344,6 +387,9 @@ class Battle {
     this.action = null;
     if (this.kind === 2) this.p[0].energy = 100;
     if (!this.silent) Sound.play('round');
+  }
+  showTruth(f) {
+    return this.kind === 2 || (this.kind !== 1 && this.p[this.localSeat ?? 0] === f);
   }
   roll(n) {
     if (this.kind !== 3) return random(n);
@@ -415,6 +461,31 @@ class Battle {
       attack = b.move,
       lv = this.level;
     let press = '';
+    const neutral = { dir: 0, depth: 0, press: '' };
+    if (a.tsuku) return neutral;
+    if (a.flight) return { ...neutral, walk: true, depth: -1, press: a.flight >= 24 ? 'step' : '' };
+    if (a.veil) return { ...neutral, walk: true, depth: -1, guard: --a.defend > 0 };
+    if (
+      a.id === 3 &&
+      a.mode === 'hit' &&
+      b.combo >= 3 &&
+      a.energy >= FLIGHT_COST &&
+      a.stun === 6 &&
+      Math.random() < 0.18 + 0.18 * lv
+    )
+      return { ...neutral, press: 'step' };
+    // Only risk charging at a distance, and release before an incoming shot.
+    if (
+      !b.tsuku &&
+      d > 520 &&
+      a.energy < (a.mode === 'charge' ? 50 : 21) &&
+      ['run', 'idle', 'charge'].includes(a.mode) &&
+      !b.move &&
+      !this.shots.some((s) => s.owner === b && !s.evaded)
+    )
+      return { ...neutral, charge: true };
+    if (b.tsuku && !a.move)
+      return d > 145 ? { ...neutral, dir: face } : { ...neutral, press: 'jab' };
     if (--a.wait <= 0) {
       // Genjutsu delays only a CPU opponent's next decision. Both human
       // controllers retain their normal input timing, including online.
@@ -437,12 +508,14 @@ class Battle {
       else if (pressure && a.id === 1 && !a.barrierCD && r < 0.18 + 0.09 * lv) press = 'step';
       else if (pressure && a.id === 2 && !a.swapCD && a.energy >= SWAP_COST && r < 0.17 + 0.09 * lv)
         press = 'step';
-      else if (pressure && r < 0.19 + 0.23 * lv) a.defend = 14 + random(10);
+      else if (pressure && r < 0.19 + 0.23 * lv) a.defend = (a.id === 3 ? 28 : 14) + random(10);
       else if (a.id === 2 && a.storm && a.energy >= 50 && b.mode !== 'down' && r < 0.56)
         press = 'fan';
       else if (a.id === 2 && a.energy >= 75 && d < 520 && r < 0.23) press = 'susanoo';
       else if (a.id === 2 && a.energy >= 25 && d > 250 && d < 940 && r > 0.68 && !this.zones.length)
         press = 'amaterasu';
+      else if (a.id === 3 && a.energy >= 25 && d > 300 && r > 0.76 && !this.zones.length)
+        press = 'super';
       else if (canTag(a, b) && !b.mark && r < 0.34 + 0.07 * lv) press = 'shot';
       else if (a.energy >= 50 && r < 0.21 + 0.096 * lv && (a.id || b.mark || d < 260)) {
         if (a.id === 1) press = Math.random() < 0.45 ? 'super' : 'barrage';
@@ -455,6 +528,8 @@ class Battle {
                 : Math.random() < 0.5
                   ? 'super'
                   : 'barrage';
+        else if (a.id === 3)
+          press = a.energy >= 75 && d < 460 ? 'nova' : !a.eyeCD && d < 540 ? 'barrage' : 'super';
         else press = b.mark ? ['super', 'barrage', 'nova'][Math.floor(random(3))] : 'super';
       } else if (b.mark && canTag(a, b) && (a.mode === 'tag' || r < 0.43)) press = 'shot';
       else if (d < 192) press = r < 0.49 ? 'jab' : r < 0.85 ? 'heavy' : 'jump';
@@ -473,14 +548,15 @@ class Battle {
     )
       press = 'jab';
     if (a.airborne && d < 185 && a.y < 125 && a.vy < 0) press = 'jab';
-    if (a.id === 2 && !a.ttl && !a.followUps.length && a.move) {
-      if (a.mode === 'step' && a.t === 4) press = 'jab';
+    if (!a.ttl && !a.followUps.length && a.move) {
+      if (a.id === 2 && a.mode === 'step' && a.t === 4) press = 'jab';
       else if (a.connected && a.t === a.move[0] + 1 && Math.random() < 0.61 + 0.17 * lv) {
-        if (a.mode === 'finish') press = ['rise', 'heavy', 'jab'][Math.floor(random(3))];
+        if (a.mode === 'finish' || (a.id === 3 && a.mode === 'cross'))
+          press = ['rise', 'heavy', 'jab'][Math.floor(random(3))];
         else if (
-          ['jab', 'kick', 'cross', 'rise'].includes(a.mode) ||
-          enders[a.mode] ||
-          airRoute[a.mode]
+          ['jab', 'kick', 'cross', 'air'].includes(a.mode) ||
+          (a.mode === 'chain' && !a.finisher) ||
+          (a.id === 2 && (a.mode === 'rise' || enders[a.mode] || airRoute[a.mode]))
         )
           press = 'jab';
       }
@@ -505,6 +581,12 @@ class Battle {
     return { dir: a.intent, depth, press: guard ? '' : press, guard };
   }
   buffer(a, input, combo) {
+    if (a.veil) {
+      if (!input.guard) a.pendingReveal = true;
+      if (input.press === 'step') a.cancelDir = 0;
+      return;
+    }
+    if (a.tsuku || a.mode === 'reform') return;
     if (a.id === 1 && input.press === 'nova') {
       // A nonlethal launch freezes the impact with Whis already down.
       // Preserve a single tap through that pause, even before he lands.
@@ -513,9 +595,13 @@ class Battle {
     }
     // A cancel has its own slot so a quick press during hit-stop can't be
     // buried behind buffered jabs. Keep queued strikes for an offensive shield.
+    if (a.id === 3 && input.press === 'step') {
+      a.cancelDir = 0;
+      return;
+    }
     if (input.press === 'step' || (!a.id && input.press === 'chase')) {
       if (a.mode === 'down') return;
-      if (combo || a.id === 2) {
+      if (combo || a.id >= 2) {
         if (a.id === 2) a.ttl = a.followUps.length = 0;
         a.cancelDir = input.dir || 0;
         return;
@@ -523,13 +609,12 @@ class Battle {
     }
     // Keep quick taps ordered across hit-stop. Movement and defense can replace a pending route.
     const linking =
-      (a.id === 2 && (a.mode === 'finish' || enders[a.mode] || airRoute[a.mode])) ||
+      ['chain', 'finish', 'air'].includes(a.mode) ||
+      (a.id === 2 && (enders[a.mode] || airRoute[a.mode])) ||
       ['jab', 'kick', 'cross', 'step', 'rise', 'tag', 'shot', 'fan', 'dash'].includes(a.mode);
-    const waiting =
-      a.ttl && (['jab', 'rise', 'jump'].includes(a.queue) || (a.id === 2 && a.queue === 'heavy'));
+    const waiting = a.ttl && (['jab', 'rise', 'jump'].includes(a.queue) || a.queue === 'heavy');
     if (input.press && linking && waiting && !dashCommands.includes(input.press) && !a.stun) {
-      if (a.followUps.length < (a.id === 2 ? 4 : 2))
-        a.followUps.push({ press: input.press, dir: input.dir });
+      if (a.followUps.length < 6) a.followUps.push({ press: input.press, dir: input.dir });
       return;
     }
     if (!a.ttl && a.followUps.length) {
@@ -627,7 +712,7 @@ class Battle {
     }
     // The middle shot still tracks the full initial line. The outer
     // blades diverge across the floor and stick at staggered distances.
-    const speed = [40, 26, 34][a.id];
+    const speed = mode === 'blackfire' ? 26 : [40, 26, 34, 37][a.id];
     const slope = clamp((b.y + 137 - y) / Math.max(90, range), -0.55, 0.55);
     const angles = mode !== 'fan' ? [0] : a.id ? [-0.235, 0, 0.235] : [-0.76, -0.34, 0, 0.34, 0.76];
     for (const theta of angles) {
@@ -677,12 +762,30 @@ class Battle {
     this.shots = this.shots.filter((s) => {
       const a = s.owner,
         b = this.p[a === this.p[0] ? 1 : 0];
+      const flame = s.mode === 'blackfire' && s.id === 3;
+      if (flame && s.age < 19 && !s.evaded && !b.flight) {
+        const d = Math.max(1, separation(b, s));
+        s.vx = lerp(s.vx, (26 * (b.x - s.x)) / d, 0.19);
+        s.vz = lerp(s.vz, (26 * (b.z - s.z)) / d, 0.19);
+        s.vy = clamp((b.y + 125 - s.y) * 0.22, -9, 9);
+      }
+      if (s.id === 3 && s.mode === 'fan' && !s.bounced) {
+        if (Math.abs(s.x + s.vx) > STAGE_HALF) {
+          s.vx *= -1;
+          s.bounced = true;
+        }
+        if (Math.abs(s.z + s.vz) > STAGE_DEPTH) {
+          s.vz *= -1;
+          s.bounced = true;
+        }
+      }
       s.x += s.vx;
       s.z += s.vz;
       s.y += s.vy;
       s.age++;
       if (
         !s.evaded &&
+        !b.flight &&
         !b.inv &&
         b.mode !== 'down' &&
         b.hp > 0 &&
@@ -693,7 +796,10 @@ class Battle {
         const result = this.strike(a, b, [0, 0, 0, 0, s.damage], s.mode, s);
         if (result === 'reflected') return true;
         // A dodge lets the object pass. It cannot hit twice on the way out.
-        if (result !== 'dodge') return false;
+        if (result !== 'dodge') {
+          if (flame && result !== 'blocked') this.blackFire(s, 3);
+          return false;
+        }
         s.evaded = true;
       }
       if (
@@ -702,8 +808,9 @@ class Battle {
         s.y <= 0 ||
         s.y > 550 ||
         s.age >= s.plantAt ||
-        s.age > 142
+        s.age > (flame ? 39 : 142)
       ) {
+        if (flame) this.blackFire(s, 3);
         this.plant(s);
         return false;
       }
@@ -744,7 +851,7 @@ class Battle {
     a.set('dash');
     a.ttl = a.noticeTime = 0;
     // A marked warp neither starts nor resets the ground dash cooldown.
-    if (key === 'chase' && !a.id && b.mark) {
+    if (key === 'chase' && !a.id && b.mark && !b.flight) {
       a.tagged = true;
       this.beside(a, b, true, 124);
       return;
@@ -793,7 +900,23 @@ class Battle {
     const m = a.mode,
       move = a.move,
       t = a.t;
-    if (t < move[0]) a.vx = a.face * move[5];
+    if (a.broken) {
+      a.vx = a.vz = 0;
+      return;
+    }
+    if (m === 'chain') this.strikeLink(a, b);
+    if (a.id === 3) {
+      if (m === 'super' && t === 12) {
+        this.shoot(a, b, 'blackfire');
+        Sound.play('blackfire', this.pan(a.x));
+      }
+      if (m === 'nova' && t === 31) {
+        a.used = false;
+        a.slice = 1;
+      }
+      if (m === 'nova' && t === 10) Sound.play('susanoo', this.pan(a.x));
+    }
+    if (m !== 'chain' && t < move[0]) a.vx = a.face * move[5];
     if (t === move[0] - 2)
       Sound.play(
         specials.includes(m) ? 'blast' : m === 'heavy' && !a.id ? 'kunai' : 'swing',
@@ -824,7 +947,7 @@ class Battle {
       if (['arc', 'wheel', 'air', 'dive'].includes(m) && t <= move[1] && b.mode === 'hit')
         a.vy = clamp((b.y - a.y + (m === 'dive' ? 64 : 12)) * 0.45, -19, 19);
     }
-    if (m === 'super' && !a.id && t === 8 && a.tagged) this.beside(a, b, false, 161);
+    if (m === 'super' && !a.id && t === 8 && a.tagged && !b.flight) this.beside(a, b, false, 161);
     if (m === 'super' && a.id === 1 && t === move[0]) {
       const aim = a.aim || this.axis;
       this.effect(
@@ -838,7 +961,7 @@ class Battle {
         a.z + aim.z * 120 * a.face,
       ).axis = aim;
     }
-    if (!a.id && a.tagged && ['step', 'cross', 'finish'].includes(m) && t === 2) {
+    if (!a.id && a.tagged && !b.flight && ['step', 'cross', 'finish'].includes(m) && t === 2) {
       // Reappear outside arm's reach and carry the exit velocity through
       // the swing. The basic route preserves the player's original axis.
       const elevation = m === 'finish' ? 76 : m === 'cross' ? 41 : 13;
@@ -847,7 +970,7 @@ class Battle {
       a.approach = { speed: (gap - 116) / (a.contactTick - 1), hit: a.contactTick };
       a.vy = -elevation / (a.contactTick - 1) + 0.48 * (a.contactTick - 2);
     }
-    if (m === 'barrage' && !a.id) {
+    if (m === 'barrage' && !a.id && !b.flight) {
       const i = flashPasses.findIndex((pass) => pass.blink === t);
       if (i >= 0) {
         a.slice = i;
@@ -879,7 +1002,7 @@ class Battle {
       }
       a.vx = t >= 5 && t <= 20 ? a.face * clamp(separation(a, b) - 108, 0, 49) : 0;
     }
-    if (a.id === 2 && m === 'barrage') {
+    if (a.id === 2 && m === 'barrage' && !b.flight) {
       const pass = flashPasses.findIndex((p) => p.blink === t);
       if (pass >= 0) {
         a.slice = pass;
@@ -890,7 +1013,7 @@ class Battle {
       if (t === a.contactTick - 2 && a.slice)
         Sound.play(a.slice === 3 ? 'blast' : 'swing', this.pan(a.x));
     }
-    if (m === 'nova' && !a.id) {
+    if (m === 'nova' && !a.id && !b.flight) {
       if (t === 8) this.beside(a, b, true, 98, 199);
       if (t >= 9 && t <= 13) a.vy = 0;
       if (t === 14) a.vy = -25;
@@ -902,6 +1025,8 @@ class Battle {
     }
   }
   temporalDoOver(a, opponent) {
+    if (opponent.veil) this.reveal(opponent, a);
+    opponent.flight = 0;
     const path = [rewindSample(opponent, this.axis), ...this.history.slice().reverse()];
     // Allocate screen time to distance as well as time. Instant kunai
     // transfers then travel visibly, while a stationary pose still reads.
@@ -1011,19 +1136,37 @@ class Battle {
   }
   // Fixed targets stay in world space when combatants exchange positions.
   // Recasting Amaterasu replaces the earlier fire, limiting area denial.
-  blackFire(point) {
-    this.zones = this.zones.filter((z) => z.type !== 'fire');
-    this.zones.push({ type: 'fire', x: point.x, z: point.z, y: 0, age: 0, life: 300, wait: 0 });
+  blackFire(point, id = 2) {
+    this.zones = this.zones.filter((z) => z.type !== 'fire' || (z.id ?? 2) !== id);
+    this.zones.push({
+      type: 'fire',
+      id,
+      x: onStage(point.x),
+      z: depthLimit(point.z),
+      y: 0,
+      age: 0,
+      life: id === 3 ? 54 : 300,
+      wait: id === 3 ? 22 : 0,
+    });
   }
   hazards() {
     if (!this.zones.length) return;
-    const a = this.p.find((f) => f.id === 2),
-      b = this.p.find((f) => f !== a);
     this.zones = this.zones.filter((zone) => {
+      const a = this.p.find((f) => f.id === (zone.id ?? 2)),
+        b = this.p.find((f) => f !== a);
+      if (!a || !b) return false;
       const rift = zone.type === 'rift';
       if (++zone.age > zone.life) return false;
       if (zone.wait > 0) zone.wait--;
-      if (zone.wait || (rift && zone.age < 11) || b.inv || b.mode === 'down' || !b.hp || !a.hp)
+      if (
+        b.flight ||
+        zone.wait ||
+        (rift && zone.age < 11) ||
+        b.inv ||
+        b.mode === 'down' ||
+        !b.hp ||
+        !a.hp
+      )
         return true;
       if (
         separation(zone, b) > (rift ? 92 : fieldRadius) ||
@@ -1042,6 +1185,10 @@ class Battle {
     a.cancelDir = null;
     if (a.mode === 'down' || !a.hp) return false;
     const hit = a.mode === 'hit';
+    if (a.id === 2 && b.flight) {
+      this.refuse(a, 'NO TARGET');
+      return false;
+    }
     if (a.id === 2) {
       if (a.swapCD || a.energy < SWAP_COST) {
         a.notice = a.swapCD ? 'SWAP RECHARGING' : 'NEED 20 KI';
@@ -1103,10 +1250,270 @@ class Battle {
     }
     return true;
   }
+  // One tick uses 600 subunits per point. Rates stay exact through releases,
+  // rollback and repeated toggles at a special's resource threshold.
+  spend(f, rate) {
+    const left = Math.round(f.energy * 600) - rate * 10;
+    f.energy = clamp(left, 0, 60000) / 600;
+    return left >= 0;
+  }
+  locomotion(a, input, scale = 1) {
+    const along = input.walk ? -(input.depth || 0) * a.face : input.dir || 0;
+    const across = input.walk ? input.dir || 0 : input.depth || 0;
+    const speed = (movement[a.id].run * scale) / (along && across ? Math.SQRT2 : 1);
+    const rate = a.airborne ? 0.14 : 0.41;
+    a.vx = lerp(a.vx, along * speed, rate);
+    a.vz = lerp(a.vz, across * speed, rate);
+    a.backpedal = !!input.walk && along * a.face < 0;
+  }
+  conceal(a) {
+    const real = Object.assign(new Actor(3, a.x, a.side), a, {
+      trail: [],
+      followUps: [],
+      cancelDir: null,
+      ttl: 0,
+      veil: null,
+    });
+    real.forward = 0;
+    real.set('guard');
+    a.veil = real;
+    a.set('idle');
+    a.vx = a.vy = a.vz = a.ttl = 0;
+    a.followUps.length = 0;
+    a.backpedal = false;
+  }
+  walkHidden(a, b, input) {
+    const real = a.veil;
+    real.t++;
+    real.lastX = real.x;
+    real.lastZ = real.z;
+    const forward = -(input.depth || 0),
+      side = input.dir || 0;
+    const angle = Math.atan2(b.z - real.z, b.x - real.x);
+    const heading =
+      forward && real.forward === forward && real.steering === side ? real.heading : angle;
+    real.heading = heading;
+    real.forward = forward;
+    real.steering = side;
+    const dx = Math.cos(heading),
+      dz = Math.sin(heading);
+    const speed = (movement[3].run * 0.79) / Math.max(1, Math.hypot(forward, side));
+    real.x = onStage(real.x + speed * (forward * dx - side * dz));
+    real.z = depthLimit(real.z + speed * (forward * dz + side * dx));
+    real.face = this.direction(real, b);
+    real.axis = { x: Math.cos(angle) * real.face, z: Math.sin(angle) * real.face };
+    real.backpedal = forward < 0;
+    real.strideStep = Math.hypot(real.x - real.lastX, real.z - real.lastZ) / 184;
+    real.stride = (real.stride + real.strideStep) % 1;
+    if (real.strideStep) real.travelYaw = Math.atan2(real.x - real.lastX, real.z - real.lastZ);
+    for (const k of ['illusion', 'assistCD', 'cd', 'eyeCD', 'inv', 'lastHit'])
+      if (real[k]) real[k]--;
+    real.red = lerp(real.red, real.hp, 0.08);
+  }
+  reveal(a, b) {
+    const real = a.veil;
+    if (!real) return;
+    if (separation(real, a) > 2 || a.hp !== real.hp || a.mark !== real.mark || a.stun) {
+      this.effect('reveal', a.x, a.y + 105, a.face, colors[3], 1, 28, a.z);
+      Sound.play('reveal', this.pan(a.x));
+    }
+    Object.assign(a, real, {
+      veil: null,
+      guardLatch: true,
+      pendingReveal: false,
+      ttl: 0,
+      stun: 0,
+      trail: [],
+      followUps: [],
+      cancelDir: null,
+    });
+    a.set('idle');
+    a.lastX = a.x;
+    a.lastY = a.y;
+    a.lastZ = a.z;
+    this.orient();
+    a.face = this.direction(a, b);
+    if (b.link || b.mode === 'barrage' || b.mode === 'chain' || b.approach) {
+      b.ttl = b.link = b.combo = b.followUps.length = 0;
+      b.approach = null;
+      b.connected = false;
+      b.used = true;
+      if (b.move) b.broken = true;
+      b.vx = b.vz = 0;
+    }
+  }
+  startFlight(a, b, input) {
+    if (
+      (a.mode === 'down' && !a.veil) ||
+      a.mode === 'reform' ||
+      (a.veil || a).energy < FLIGHT_COST
+    ) {
+      if (!a.veil) this.refuse(a, 'NEED 20 KI');
+      return false;
+    }
+    if (a.veil) this.reveal(a, b);
+    if (a.stun || b.approach || (b.link && b.move)) {
+      b.link = b.combo = 0;
+      b.connected = false;
+      b.followUps.length = b.ttl = 0;
+      b.approach = null;
+      if (b.move) {
+        b.broken = true;
+        b.used = true;
+        b.vx = b.vz = 0;
+      }
+    }
+    a.energy -= FLIGHT_COST;
+    a.ttl = a.stun = a.inv = a.vx = a.vz = a.vy = a.flash = a.followUps.length = 0;
+    a.flight = 1;
+    a.flyInput = 0;
+    a.flyFace = this.direction(a, b);
+    a.releaseDown = input.depth > 0;
+    a.guardLatch = true;
+    a.set('flock');
+    this.effect('flock', a.x, a.y + 110, a.face, colors[3], 1, 20, a.z);
+    Sound.play('flock', this.pan(a.x));
+    return true;
+  }
+  fly(a, b, input, toggle) {
+    if (!input.depth || input.depth < 0) a.releaseDown = false;
+    if (toggle || (a.flight >= 30 && (!a.energy || !this.spend(a, 10)))) {
+      a.flight = 0;
+      a.set('reform');
+      a.inv = 6;
+      a.vx = a.vz = a.vy = 0;
+      this.effect('flock', a.x, a.y + 110, a.face, colors[3], 1, 15, a.z);
+      Sound.play('flock', this.pan(a.x));
+      return;
+    }
+    a.flight++;
+    const toward = a.releaseDown ? 0 : -(input.depth || 0);
+    if (toward !== a.flyInput) a.flyFace = this.direction(a, b);
+    a.flyInput = toward;
+    const speed = 16 / Math.max(1, Math.hypot(toward, input.dir || 0));
+    a.vx = speed * toward * (a.flyFace || a.face);
+    a.vz = speed * (input.dir || 0);
+    a.vy = -Math.min(a.y, 8);
+    a.ttl = a.followUps.length = 0;
+  }
+  // Programmed handoffs are legal only after contact. Repeated presses move
+  // from one distinct animation to the next, never auto-finish on a whiff.
+  beginLink(a, b, route, stage) {
+    a.set('chain');
+    a.stage = stage;
+    a.route = route;
+    a.finisher = stage === 3 || route === 'flame';
+    a.face = this.direction(a, b);
+    a.ttl = 0;
+    a.vz = 0;
+    a.vx = a.face * clamp(separation(a, b) - 124, 0, 14);
+    if (!a.id) a.tagged = true;
+    if ((route === 'up' && stage === 1) || route === 'air') a.vy = clamp((b.y - a.y) * 0.22, 4, 14);
+    if (a.finisher) {
+      if (
+        (!a.id && route === 'neutral') ||
+        (a.id === 3 && ['neutral', 'flame'].includes(route)) ||
+        a.id === 1
+      ) {
+        const fx = this.effect('firecast', a.x, a.y + 159, a.face, colors[a.id], 1, 11, a.z);
+        Object.assign(fx, { attackerId: a.id, toX: b.x, toY: b.y + 92, toZ: b.z });
+        Sound.play(a.id === 3 ? 'fireball' : 'charge', this.pan(a.x));
+      }
+    }
+  }
+  strikeLink(a, b) {
+    const { t, stage, route } = a;
+    const range = separation(a, b);
+    if (!a.finisher && t === 9 && a.connected) {
+      a.slice = 1;
+      a.used = false;
+      Sound.play('swing', this.pan(a.x));
+    }
+    if (b.mode !== 'hit' && !b.tsuku) return;
+    if (t === 1 && !a.id && (stage !== 1 || route === 'down')) {
+      this.beside(a, b, true, 156, b.y + (route === 'down' && a.finisher ? 113 : 16));
+    }
+    if (t === 2 && a.id === 3 && route === 'down' && stage === 2) {
+      this.effect('flock', a.x, a.y + 116, a.face, colors[3], 1, 18, a.z);
+      const x = onStage(b.x + this.axis.x * a.face * 112),
+        z = depthLimit(b.z + this.axis.z * a.face * 112);
+      if (Math.hypot(x - b.x, z - b.z) > 86) {
+        a.x = x;
+        a.z = z;
+        a.face = -a.face;
+        this.orient();
+        this.effect('flock', x, a.y + 116, a.face, colors[3], 1, 14, z);
+      }
+    }
+    if (a.id === 3 && route === 'up' && stage === 1 && t === 2)
+      this.effect('flock', a.x, a.y + 90, a.face, colors[3], 1, 22, a.z);
+    if (a.id === 3 && route !== 'up' && stage === 1 && t === 1) {
+      const clone = this.effect('echo', a.x, a.y, a.face, colors[3], 1, 23, a.z + 58);
+      clone.id = 3;
+    }
+    if (a.id === 1 && route === 'down' && stage === 1 && t === 2)
+      this.effect('shield', b.x, b.y + 12, a.face, colors[1], 0.8, 20, b.z);
+    if (t <= a.move[0]) {
+      const keep =
+        route === 'flame' || (a.id === 3 && a.finisher && route === 'neutral') ? 240 : 114;
+      a.vx = a.face * clamp((range - keep) / (a.move[0] - t + 1), -12, 26);
+      a.vy = clamp((b.y - a.y + (route === 'flame' ? 110 : 0)) / (a.move[0] - t + 1), -22, 19);
+    }
+  }
   control(a, b, input, combo) {
+    if (a.tsuku) return;
+    if (!input.guard) a.guardLatch = false;
+    if (a.id === 3) {
+      const toggle = input.press === 'step' || a.cancelDir !== null;
+      a.cancelDir = null;
+      if (a.flight) {
+        a.t++;
+        if (a.eyeCD) a.eyeCD--;
+        this.fly(a, b, input, toggle);
+        return;
+      }
+      if (a.mode === 'reform') {
+        if (a.inv) a.inv--;
+        if (++a.t >= 12) a.set('idle');
+        return;
+      }
+      if (toggle && this.startFlight(a, b, input)) return;
+      if (toggle) input = { ...input, press: '' };
+      if (a.veil && (!input.guard || a.pendingReveal || a.veil.energy < 0.025)) {
+        this.reveal(a, b);
+        a.guardLatch = !!input.guard;
+      }
+    }
+    if (a.id === 1 && a.energy < 0.02 && input.guard) a.guardLatch = true;
+    if (a.guardLatch) input = { ...input, guard: false };
+    if (
+      input.guard &&
+      input.walk &&
+      input.press !== 'step' &&
+      !(a.id === 1 && input.press === 'nova') &&
+      !(!a.id && input.press === 'chase' && combo)
+    )
+      input = { ...input, press: '' };
+    if (
+      a.id === 3 &&
+      input.guard &&
+      !a.veil &&
+      !a.airborne &&
+      !a.stun &&
+      ['run', 'idle', 'charge'].includes(a.mode)
+    ) {
+      if (a.energy >= 0.025) this.conceal(a);
+      else a.guardLatch = true;
+    }
+    if (a.veil) {
+      this.spend(a.veil, 1.5);
+      this.walkHidden(a, b, input);
+      input = { dir: 0, depth: 0, press: '', guard: true };
+    }
     const m = a.mode,
       move = a.move;
     for (const k of [
+      'eyeCD',
       'flash',
       'inv',
       'cd',
@@ -1156,8 +1563,20 @@ class Battle {
     if (quickSlash) key = 'step';
     if (a.id && key === 'chase') key = 'dash';
     const dashCooling = key !== 'chase' && a.cd > 0;
-    if (KI_COST[key] && a.energy < KI_COST[key]) {
-      if (a.id === 2) this.refuse(a, 'NEED ' + KI_COST[key] + ' KI');
+    if (a.id === 3 && key === 'barrage' && a.eyeCD) {
+      this.refuse(a, 'EYE RECOVERING');
+      key = '';
+    }
+    if (
+      !a.id &&
+      b.flight &&
+      (key === 'chase' || key === 'nova' || key === 'barrage' || quickSlash)
+    ) {
+      this.refuse(a, 'NO TARGET');
+      key = '';
+    }
+    if (costOf(a.id, key) && a.energy < costOf(a.id, key)) {
+      this.refuse(a, 'NEED ' + costOf(a.id, key) + ' KI');
       key = '';
     }
     if (m === 'dash') {
@@ -1172,19 +1591,47 @@ class Battle {
     let comboWarp = false;
     if (move && a.t < move[2]) {
       this.advanceAttack(a, b);
-      const linked = a.connected && a.t > move[1];
+      const linked = a.connected && !a.broken && a.t > move[1];
+      const pick = { jab: 'neutral', rise: 'up', heavy: 'down' }[key];
+      if (linked && pick && (m === 'finish' || (m === 'cross' && a.id === 3))) {
+        return this.beginLink(a, b, pick, 0);
+      }
+      if (linked && m === 'chain' && !a.finisher) {
+        if (key === 'jump' && a.route === 'up' && a.stage === 0) {
+          a.set('jump');
+          a.vy = 15;
+          a.jumps = 1;
+          a.y = Math.max(a.y, 1);
+          a.ttl = 0;
+          Sound.play('jump');
+          return;
+        }
+        if (a.id === 3 && key === 'shot' && a.route === 'air' && a.stage === 2)
+          return this.beginLink(a, b, 'flame', 3);
+        if (pick) {
+          if (a.id === 2 && a.stage === 1 && a.route !== 'air') {
+            const next = { neutral: 'brand', up: 'lift', down: 'snare' }[a.route];
+            a.set(next);
+            a.ttl = 0;
+            a.vx = a.face * a.move[5];
+            return;
+          }
+          return this.beginLink(a, b, a.route, a.stage + 1);
+        }
+      }
+      if (linked && m === 'air' && a.id !== 2 && key === 'jab')
+        return this.beginLink(a, b, 'air', 1);
       const basic = ['jab', 'kick', 'cross'].includes(m);
       const pursuit = a.id === 2 && m === 'step' && a.t >= 7 && (key === 'jab' || key === 'heavy');
       const route =
         a.id === 2 &&
         linked &&
-        (m === 'finish'
-          ? { jab: 'brand', rise: 'lift', heavy: 'snare' }[key]
-          : ['jab', 'heavy', 'rise'].includes(key)
-            ? enders[m] || airRoute[m] || (m === 'rise' ? 'air' : null)
-            : null);
+        (['jab', 'heavy', 'rise'].includes(key)
+          ? enders[m] || airRoute[m] || (m === 'rise' ? 'air' : null)
+          : null);
       const cancel =
         pursuit ||
+        (m === 'chain' && linked && !a.finisher && specials.includes(key)) ||
         route ||
         (a.id === 2 && linked && basic && key === 'amaterasu') ||
         (basic &&
@@ -1232,7 +1679,7 @@ class Battle {
     if (!a.id && follow === 'step') {
       const blade = quickSlash ? null : this.bladeTarget(a);
       if (blade) return this.flyToBlade(a, b, blade);
-      if (!b.mark) {
+      if (!b.mark || b.flight) {
         this.refuse(a, 'NO KUNAI OR MARK');
         key = follow = '';
       }
@@ -1247,14 +1694,16 @@ class Battle {
     }
     if (
       input.guard &&
+      a.id !== 3 &&
       (a.id === 1 || !a.airborne) &&
       (!key || (dashCommands.includes(key) && dashCooling) || key === 'assist')
     ) {
       if (a.mode !== 'guard') a.set('guard');
-      a.vx *= 0.4;
+      this.locomotion(a, input, a.id === 1 ? 1 : 0.75);
       if (a.id === 1) {
+        this.spend(a, 1.2);
         a.guard = 0;
-        a.vz = a.dodge >= 8 ? a.dodgeSide * 10 : 0;
+        if (a.dodge >= 8) a.vz = a.dodgeSide * 10;
       } else a.guard = Math.min(60, a.guard + 0.19);
       return;
     }
@@ -1287,7 +1736,9 @@ class Battle {
       if (!a.id) {
         // A confirmed melee cross-up is local to its animation. A palm
         // seal grants targeted warps until a rewind or round reset.
-        a.tagged = comboWarp || (b.mark && ['step', 'super', 'barrage', 'nova'].includes(follow));
+        a.tagged =
+          comboWarp ||
+          (!b.flight && b.mark && ['step', 'super', 'barrage', 'nova'].includes(follow));
         if (follow === 'step') a.inv = 9;
       } else if (a.id === 1 && follow === 'step') {
         this.raiseBarrier(a);
@@ -1309,26 +1760,40 @@ class Battle {
         }
       }
       if (specials.includes(follow)) {
-        a.energy -= KI_COST[follow];
-        a.inv = 14;
+        a.energy -= costOf(a.id, follow);
+        a.inv = a.id === 3 ? 0 : 14;
         // A confirmed cancel keeps both combatants in view. The standalone
         // version retains the full charge close-up.
-        this.cut = !a.id && follow === 'barrage' && a.link && a.combo ? 0 : 38;
+        this.cut = a.id === 3 || b.tsuku || (a.link && a.combo) ? 0 : 38;
         this.action = a;
         Sound.play('charge');
       }
       a.vx = a.move[5] * a.face;
       return;
     }
-    const lateral = input.depth || 0;
-    const speed = movement[a.id].run / (input.dir && lateral ? Math.SQRT2 : 1);
-    a.vx = lerp(a.vx, input.dir * speed, a.airborne ? 0.14 : 0.41);
-    a.vz = lerp(a.vz, lateral * speed, a.airborne ? 0.14 : 0.41);
-    const state = a.airborne ? 'jump' : input.dir || lateral ? 'run' : 'idle';
+    if (
+      input.charge &&
+      !a.veil &&
+      !input.guard &&
+      !key &&
+      !a.airborne &&
+      !input.dir &&
+      !input.depth &&
+      a.energy < 100 &&
+      !combo
+    ) {
+      if (a.mode !== 'charge') a.set('charge');
+      a.vx = a.vz = 0;
+      if (a.t >= 15) this.spend(a, -20);
+      if (a.energy >= 100) a.set('idle');
+      return;
+    }
+    this.locomotion(a, input);
+    const state = a.airborne ? 'jump' : input.dir || input.depth ? 'run' : 'idle';
     if (a.mode !== state) a.set(state);
   }
   trackTravel(f) {
-    const running = f.mode === 'run';
+    const running = f.mode === 'run' || f.mode === 'guard';
     if (!running && (f.mode !== 'dash' || f.tagged)) {
       f.travelYaw = null;
       return;
@@ -1347,11 +1812,13 @@ class Battle {
     if (landing && distance > 3) this.effect('dust', f.x, 0, sign(f.vx), '#98b8da', 0.45, 14, f.z);
   }
   physics(a) {
+    if (a.tsuku) return;
+    if (a.flight) a.y = Math.max(0, a.y - 9);
     const { x, z } = this.axis;
     a.x = onStage(a.x + x * a.vx - z * a.vz);
     a.z = depthLimit(a.z + z * a.vx + x * a.vz);
     a.vz *= 0.81;
-    if (a.airborne || a.vy) {
+    if (!a.flight && (a.airborne || a.vy)) {
       a.y += a.vy;
       if (a.y > 201) {
         a.y = 201;
@@ -1363,7 +1830,7 @@ class Battle {
         Sound.play('land', this.pan(a.x));
         this.effect('dust', a.x, 0, a.face, '#c7d8fb', 1.3, 24, a.z);
         // A confirmed aerial cut retains its follow-up window on landing.
-        if (a.mode === 'jump' || (a.mode === 'air' && !(a.id === 2 && a.connected))) a.set('idle');
+        if (a.mode === 'jump' || (a.mode === 'air' && !a.connected)) a.set('idle');
       }
     }
     if (a.mode !== 'dash') a.vx *= a.mode === 'down' ? 0.939 : 0.81;
@@ -1374,7 +1841,18 @@ class Battle {
   }
   contact(a, b) {
     const m = a.move;
-    if (!m || a.used || a.t < m[0] || a.t > m[1] || b.inv || b.mode === 'down') return false;
+    if (
+      !m ||
+      a.broken ||
+      a.tsuku ||
+      b.flight ||
+      a.used ||
+      a.t < m[0] ||
+      a.t > m[1] ||
+      b.inv ||
+      b.mode === 'down'
+    )
+      return false;
     if (
       ranged.includes(a.mode) ||
       a.mode === 'amaterasu' ||
@@ -1383,12 +1861,27 @@ class Battle {
       (a.id === 1 && a.mode === 'nova')
     )
       return false;
+    if (a.id === 3 && (a.mode === 'super' || (a.mode === 'nova' && a.t > 20 && a.t < 31)))
+      return false;
+    if (a.mode === 'chain' && !a.finisher && a.t > 7 && !a.slice) return false;
+    if (
+      a.mode === 'chain' &&
+      a.finisher &&
+      (a.route === 'flame' || (a.id === 3 && a.route === 'neutral'))
+    )
+      return separation(a, b) < 550;
     if (a.mode === 'barrage' && (a.t < a.contactTick || a.t > a.contactTick + 2)) return false;
     if (a.mode === 'susanoo' && a.t > 24 && a.t < 31) return false;
     if (a.mode === 'kirin') return separation(a.focusPoint, b) <= KIRIN_RADIUS;
     if (a.mode === 'planet' || a.mode === 'burial') return separation(a.focusPoint, b) < 161;
     if (a.id === 1 && a.mode === 'barrage') return separation(a.focusPoint, b) <= PILLAR_RADIUS;
     const distance = separation(a, b);
+    // Eye contact and the first Totsuka sweep aim where the cast started.
+    // Circling out of that lane during the windup should beat both moves.
+    if (a.id === 3 && a.aim && (a.mode === 'barrage' || a.mode === 'nova')) {
+      const lateral = Math.abs((b.x - a.x) * a.aim.z - (b.z - a.z) * a.aim.x);
+      if (lateral > (a.mode === 'barrage' ? 65 : 105)) return false;
+    }
     if (a.mode === 'super' && a.id === 1 && a.aim) {
       const dx = b.x - a.x,
         dz = b.z - a.z;
@@ -1402,7 +1895,9 @@ class Battle {
       (distance <= 36 || this.direction(a, b) === a.face) &&
       distance <= m[3] &&
       Math.abs(a.y - b.y) <
-        (['air', 'arc', 'wheel', 'dive', 'fireball', 'susanoo', 'rise', 'nova'].includes(a.mode)
+        (['chain', 'air', 'arc', 'wheel', 'dive', 'fireball', 'susanoo', 'rise', 'nova'].includes(
+          a.mode,
+        )
           ? 220
           : 114)
     );
@@ -1454,12 +1949,16 @@ class Battle {
     const illusion = a.id === 2 && mode === 'nova',
       zone = mode === 'rift' || mode === 'blaze',
       smash =
-        (mode === 'finish' && a.id !== 2) ||
+        (mode === 'chain' && a.finisher) ||
         ['heavy', 'dive', 'fireball', 'planet', 'burial'].includes(mode),
-      flurry = (mode === 'barrage' && a.slice !== 3) || (mode === 'susanoo' && !a.slice),
+      flurry =
+        (mode === 'nova' && a.id === 3 && !a.slice) ||
+        (mode === 'barrage' && a.slice !== 3) ||
+        (mode === 'susanoo' && !a.slice),
       superHit = specials.includes(mode) && !flurry,
       dir = shot ? sign(shot.vx * this.axis.x + shot.vz * this.axis.z) : this.direction(a, b);
     if (!shot && !zone) a.used = true;
+    if (b.flight || a.tsuku) return 'dodge';
     if (b.id === 1) {
       const velocity = a.vx;
       const outcome = this.defendWhis(a, b, shot, dir);
@@ -1467,6 +1966,33 @@ class Battle {
       if (outcome) return outcome;
     }
     let guard = b.mode === 'guard' && b.face === -dir;
+    if (mode === 'barrage' && a.id === 3) {
+      if (guard) {
+        Sound.play('block', this.pan(b.x));
+        return;
+      }
+      b.tsuku = EYE_DURATION;
+      b.captiveDamage = 0;
+      b.set('idle');
+      b.vx =
+        b.vy =
+        b.vz =
+        b.stun =
+        b.inv =
+        b.ttl =
+        b.followUps.length =
+        b.hidden =
+        b.combo =
+        b.link =
+          0;
+      b.cancelDir = null;
+      b.rewindRequest = false;
+      a.set(a.airborne ? 'jump' : 'idle');
+      a.eyeCD = EYE_DURATION + 360;
+      a.ttl = a.followUps.length = 0;
+      Sound.play('tsukuyomi', this.pan(b.x));
+      return;
+    }
     if (guard) {
       b.guard += illusion ? 12 : superHit ? 45 : mode === 'heavy' ? 60 : smash ? 36 : shot ? 8 : 14;
       if (b.guard >= 60) {
@@ -1492,7 +2018,7 @@ class Battle {
       trap.attackerId = a.id;
       trap.targetId = b.id;
     }
-    const damage = guard
+    const power = guard
       ? illusion
         ? 0
         : superHit
@@ -1500,24 +2026,44 @@ class Battle {
           : smash
             ? 2
             : 0
-      : mode === 'susanoo'
-        ? flurry
-          ? 11
-          : 23
-        : mode === 'barrage' && superHit
-          ? 13
-          : mode === 'step' && a.tagged
-            ? 14
-            : move[4];
-    if (this.kind === 2 && b === this.p[0] && damage) b.trainingRecovery = 180;
-    b.hp = Math.max(0, b.hp - damage);
+      : mode === 'nova' && a.id === 3
+        ? a.slice
+          ? 26
+          : 16
+        : mode === 'susanoo'
+          ? flurry
+            ? 11
+            : 23
+          : mode === 'barrage' && superHit
+            ? 13
+            : mode === 'step' && a.tagged
+              ? 14
+              : move[4];
+    // Price a complete exchange, including lingering hazards and support
+    // hits. Reset once a fighter actually regains control.
+    const scale =
+      mode === 'chain' && !a.finisher
+        ? a.id === 3
+          ? 0.25
+          : 0.21
+        : superHit || flurry
+          ? 0.28
+          : 0.22;
+    const scaled = power * scale * (a.combo >= 10 ? 0.75 : a.combo >= 6 ? 0.92 : 1);
+    const limit = Math.min(22 - b.exposure, b.tsuku ? 18 - b.captiveDamage : 22);
+    const damage = Math.max(0, Math.min(+scaled.toFixed(2), +limit.toFixed(2)));
+    if (this.kind === 2 && b === this.p[0] && damage && !b.veil) b.trainingRecovery = 180;
+    b.exposure = +(b.exposure + damage).toFixed(2);
+    if (b.tsuku) b.captiveDamage = +(b.captiveDamage + damage).toFixed(2);
+    b.hp = Math.max(b.veil ? Math.min(1, b.hp) : 0, +(b.hp - damage).toFixed(2));
     b.lastHit = 24;
-    a.energy = Math.min(
-      100,
-      a.energy +
-        (zone || superHit || flurry ? 0 : guard || shot ? 4 : a.id === 2 && a.combo >= 3 ? 5 : 11),
-    );
-    b.energy = Math.min(100, b.energy + damage * 0.79);
+    const gain =
+      zone || superHit || flurry || b.tsuku || a.veil
+        ? 0
+        : Math.min(15 - a.gained, guard || shot ? 1.5 : 3.5);
+    a.gained += gain;
+    a.energy = Math.min(100, a.energy + gain);
+    b.energy = Math.min(100, +(b.energy + damage * 1.3).toFixed(4));
     if (!guard) {
       a.combo++;
       a.link = 41;
@@ -1526,18 +2072,38 @@ class Battle {
     const launch = (!guard && (smash || (superHit && !illusion))) || b.hp <= 0;
     b.followUps.length = 0;
     b.set(launch ? 'down' : guard ? 'guard' : 'hit');
-    b.stun = launch ? 42 : guard ? 9 : mode === 'kick' ? 21 : 16;
+    b.stun = launch ? 42 : guard ? 9 : mode === 'kick' ? 21 : mode === 'jab' ? 20 : 16;
     b.vz = 0;
     b.vx = dir * (launch ? (superHit ? 26 : 17) : illusion ? 0 : guard ? 8 : 6);
     b.vy = launch ? 9 : 0;
     if (!launch && !guard) {
+      if (mode === 'finish') {
+        b.vx = dir * 7;
+        b.stun = 24;
+        b.vy = 4;
+      }
+      if (mode === 'chain') {
+        b.stun = 21;
+        b.vx = dir * (a.slice ? 2 : 1);
+        if (a.route === 'up' || a.route === 'air') {
+          b.vy = a.stage === 0 && a.slice ? 15 : 5;
+          if (a.stage > 0) a.vy = 4;
+          b.stun = 28;
+        }
+      }
+      if (mode === 'air' && a.id !== 2) {
+        b.vy = 6;
+        a.vy = 4;
+        b.vx = dir * 2;
+        b.stun = 25;
+      }
       if (mode === 'rise') {
         b.vy = 15;
         b.vx = dir * 3;
         b.stun = 30;
       }
       if (mode === 'step' || mode === 'cross' || flurry) {
-        b.stun = 19;
+        b.stun = mode === 'cross' ? 21 : 19;
         b.vx = flurry && a.id ? 0 : dir * 4;
       }
       if (a.id === 2) {
@@ -1590,7 +2156,25 @@ class Battle {
         b.vy = mode === 'nova' ? 10 : 14.4;
         if (mode === 'barrage') a.vy = -6;
       }
-      if (mode === 'finish') b.vy = 11.7;
+      if (mode === 'finish') b.vy = 4;
+    }
+    if (mode === 'chain' && a.finisher && !guard) {
+      if (a.route === 'up' || a.route === 'air' || a.route === 'down') b.vy = -19;
+      if (a.id === 3 && ['flame', 'neutral'].includes(a.route)) {
+        this.effect('fireballBurst', b.x, b.y + 90, dir, colors[3], 1, 27, b.z);
+        Sound.play('fireball', this.pan(b.x));
+      }
+      if (!a.id && a.route === 'neutral')
+        this.effect('shockwave', b.x, 0, dir, '#6ceaff', 1, 37, b.z);
+    }
+    if (a.id === 3 && mode === 'nova' && !a.slice && !guard) {
+      b.vx = -dir * 3;
+      b.stun = 24;
+    }
+    if (b.tsuku && b.hp > 0) {
+      Sound.play('swordrush', this.pan(b.x));
+      b.set('idle');
+      b.stun = b.vx = b.vy = b.vz = 0;
     }
     b.flash = guard ? 2 : 5;
     this.stop = shot ? 2 : guard ? 3 : superHit ? 11 : smash ? 8 : flurry ? 3 : 5;
@@ -1604,6 +2188,8 @@ class Battle {
       }
       this.effect('shockwave', b.x, 0, dir, '#6ceaff', mode === 'nova' ? 1.17 : 1, 36, b.z);
     }
+    if (mode === 'chain' && !a.finisher) this.stop = a.slice ? 2 : 1;
+    if (b.tsuku) this.stop = 0;
     // Keep the incoming direction independent of the moving fight axis.
     // This also lets the camera and the defender play through hit-stop.
     this.beat = {
@@ -1647,6 +2233,14 @@ class Battle {
   }
   tick(inputs) {
     if (this.done) return;
+    const captive = this.p.find((f) => f.tsuku);
+    this.simulateFrame(inputs);
+    if (captive && captive.tsuku && --captive.tsuku === 0) {
+      captive.ttl = captive.stun = captive.followUps.length = captive.exposure = 0;
+      captive.set(captive.airborne ? 'jump' : 'idle');
+    }
+  }
+  simulateFrame(inputs) {
     this.time++;
     for (const f of this.p) {
       f.lastX = f.x;
@@ -1714,8 +2308,8 @@ class Battle {
     if (this.kind === 2) {
       inputs[1] = { dir: 0, press: this.dummyShot ? 'shot' : '' };
       this.dummyShot = false;
-      a.energy = 100;
-      if ((a.trainingRecovery && --a.trainingRecovery === 0) || (!a.hp && !a.stun)) {
+      if (!this.finiteTraining) (a.veil || a).energy = 100;
+      if (!a.veil && ((a.trainingRecovery && --a.trainingRecovery === 0) || (!a.hp && !a.stun))) {
         a.hp = a.red = 100;
         a.trainingRecovery = 0;
       }
@@ -1728,7 +2322,7 @@ class Battle {
     const whisIndex = this.p.findIndex((f) => f.id === 1);
     const whis = this.p[whisIndex],
       opponent = this.p[1 - whisIndex];
-    if (whis && (whis.rewindRequest || inputs[whisIndex].press === 'nova')) {
+    if (whis && !whis.tsuku && (whis.rewindRequest || inputs[whisIndex].press === 'nova')) {
       whis.rewindRequest = false;
       inputs[whisIndex] = { ...inputs[whisIndex], press: '' };
       if (whis.hp > 0 && opponent.hp > 0) {
@@ -1741,7 +2335,13 @@ class Battle {
         whis.noticeTime = 58;
       }
     }
-    const before = whis ? rewindSample(opponent, this.axis) : null;
+    const before = whis ? rewindSample(opponent.veil || opponent, this.axis) : null;
+    for (const f of this.p) {
+      if (!f.stun && !f.tsuku && !f.inv && f.mode !== 'hit' && f.mode !== 'down') {
+        f.exposure = 0;
+        this.p[f === a ? 1 : 0].gained = 0;
+      }
+    }
     a.strideStep = b.strideStep = 0;
     // Decide once before either fighter can recover or cancel this tick.
     const combo = inCombo(a, b);
@@ -1763,7 +2363,7 @@ class Battle {
     // Compensate for the radial drift of discrete tangential steps.
     const radial = separation(a, b),
       tangent = a.vz - b.vz;
-    if (radial > 48 && tangent) {
+    if (!a.tsuku && !b.tsuku && !a.flight && !b.flight && radial > 48 && tangent) {
       const pull = this.direction(a, b) * (radial - Math.sqrt(radial * radial - tangent * tangent));
       const share = Math.abs(a.vz) / (Math.abs(a.vz) + Math.abs(b.vz));
       a.x += this.axis.x * share * pull;
@@ -1779,13 +2379,15 @@ class Battle {
     this.physics(b);
     this.orient();
     const d = separation(a, b);
-    if (d < 85 && Math.abs(a.y - b.y) < 86) {
+    if (!a.flight && !b.flight && d < 85 && Math.abs(a.y - b.y) < 86) {
       const side = this.direction(a, b);
       const push = ((headOn ? entrySide : side) * 85 - side * d) * 0.5;
-      a.x = onStage(a.x - this.axis.x * push);
-      b.x = onStage(b.x + this.axis.x * push);
-      a.z = depthLimit(a.z - this.axis.z * push);
-      b.z = depthLimit(b.z + this.axis.z * push);
+      const leftPush = a.tsuku ? 0 : b.tsuku ? push * 2 : push,
+        rightPush = b.tsuku ? 0 : a.tsuku ? push * 2 : push;
+      a.x = onStage(a.x - this.axis.x * leftPush);
+      b.x = onStage(b.x + this.axis.x * rightPush);
+      a.z = depthLimit(a.z - this.axis.z * leftPush);
+      b.z = depthLimit(b.z + this.axis.z * rightPush);
     }
     this.trackTravel(a);
     this.trackTravel(b);
@@ -1793,10 +2395,15 @@ class Battle {
     const hits = this.p.map((f, i) =>
       this.contact(f, this.p[1 - i]) ? [f, this.p[1 - i], f.move, f.mode] : null,
     );
-    for (const pair of hits) if (pair) this.strike(...pair);
+    // Capture suppresses a strike on exactly the same tick, in either seat.
+    if (hits[1] && b.id === 3 && b.mode === 'barrage') hits.reverse();
+    for (const pair of hits) if (pair && !pair[0].tsuku) this.strike(...pair);
     this.projectiles();
     this.hazards();
     if (this.kind !== 2 && (!this.clock || !a.hp || !b.hp)) {
+      if (a.veil) this.reveal(a, b);
+      if (b.veil) this.reveal(b, a);
+      a.tsuku = b.tsuku = a.flight = b.flight = 0;
       this.win = a.hp === b.hp ? -1 : a.hp > b.hp ? 0 : 1;
       if (this.win !== -1) this.score[this.win]++;
       this.ending = 1;

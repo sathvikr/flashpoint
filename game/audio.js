@@ -30,6 +30,9 @@
   // Durations include the tail. RMS targets were matched against hit/heavy.
   const techniques = new Map([
     ['blackfire', [1.22, 0.128]],
+    ['flock', [0.68, 0.084]],
+    ['reveal', [0.81, 0.113]],
+    ['tsukuyomi', [1.58, 0.096]],
     ['susanoo', [1.07, 0.176]],
     ['meteor', [1.72, 0.186]],
     ['fireball', [0.69, 0.143]],
@@ -106,6 +109,36 @@
       }
     }
     switch (name) {
+      case 'flock':
+      case 'reveal':
+        // Staggered wing beats split across the stereo field. The breaking
+        // double adds a short descending snap before the crows disperse.
+        if (name === 'reveal') {
+          tone(0, 618, 44, 0.037, 1.16, 0.177);
+          rush(0.011, 410, 6140, 0.001, 0.061, 0.66);
+          fragments(33, 0.41, 1390, 0.51);
+        }
+        for (let i = 0; i < 12; i++) {
+          const pan = 1.83 * random() - 0.91;
+          const at = 0.03 * i + random() * 0.032;
+          rush(at, 136, 650 + random() * 320, 0.037, 0.035, 0.79, pan);
+          rush(at + 0.025, 1570, 6100, 0.009, 0.021, 0.35, pan);
+        }
+        break;
+      case 'tsukuyomi':
+        tone(0, 1248, 316, 0.055, 0.48, 0.27);
+        tone(0.041, 62, 40, 0.76, 0.8, 0.33, 0.041);
+        for (const side of [-1, 1]) {
+          tone(0.018, 742, 442 + side * 3, 0.16, 0.19, 0.34, 0.035, side * 0.76);
+          rush(0.01, 70, 681, 0.12, 0.29, 0.47, side * 0.84);
+          for (let j = 0; j < 6; j++) {
+            const start = 0.041 + j * 0.039 + random() * 0.075;
+            const hz = 1830 + random() * 920;
+            tone(start, hz * 0.93, hz, 0.021, 0.11, 0.19, 0.001, side * 0.61);
+            rush(start, 1320, 5900, 0.019, 0.034, 0.19, side * 0.78);
+          }
+        }
+        break;
       case 'blackfire':
         // An eye sting, a hollow inhalation and a bed of spitting cinders.
         tone(0, 2330, 764, 0.044, 0.39, 0.056);
@@ -309,7 +342,15 @@
       active.delete(oldest);
       fadeOut(oldest, 0.015);
     }
-    const track = { source, gain };
+    if (name === 'reveal') {
+      for (const track of active) {
+        if (!['hit', 'heavy', 'blast', 'kunai', 'block', 'swordrush'].includes(track.name))
+          continue;
+        active.delete(track);
+        fadeOut(track, 0.026);
+      }
+    }
+    const track = { source, gain, name };
     active.add(track);
     source.onended = () => {
       active.delete(track);
@@ -320,11 +361,55 @@
     source.start();
   }
 
+  // A live, pitch-tracked voice per charging fighter. Drive pitch from
+  // simulation ticks so a pause, rewind or cancellation stops the rise.
+  const hum = new Map();
+  function charge(fighters) {
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    for (let i = 0; i < 2; i++) {
+      const f = fighters?.[i];
+      let voice = hum.get(i);
+      if (!f || f.mode !== 'charge' || muted || document.hidden) {
+        if (voice) {
+          fadeOut(voice, 0.053);
+          hum.delete(i);
+        }
+        continue;
+      }
+      if (!voice) {
+        const source = ctx.createOscillator(),
+          gain = ctx.createGain();
+        source.type = 'triangle';
+        gain.gain.value = 0;
+        source.connect(gain).connect(compressor);
+        source.onended = () => {
+          source.disconnect();
+          gain.disconnect();
+        };
+        voice = { source, gain };
+        hum.set(i, voice);
+        source.start();
+      }
+      const age = Math.min(1, f.t / 186),
+        rise = Math.min(1, f.t / 16);
+      const base = [103, 141, 87, 73][f.id];
+      voice.source.frequency.setTargetAtTime(
+        base * (1 + 0.71 * age + 0.019 * Math.sin(f.t * 0.39)),
+        now,
+        0.029,
+      );
+      voice.gain.gain.setTargetAtTime(rise * (0.081 + 0.024 * Math.sin(f.t * 0.37)), now, 0.032);
+    }
+  }
+
+  window.addEventListener?.('blur', () => charge());
+
   function mute(value) {
     muted = Boolean(value);
     if (muted) pending.clear();
     if (output) output.gain.setTargetAtTime(muted ? 0 : 0.88, ctx.currentTime, 0.009);
   }
 
-  window.Sound = { unlock, play, music, mute, loadBank };
+  window.Sound = { unlock, play, music, mute, loadBank, charge };
 })();

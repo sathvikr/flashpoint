@@ -1,14 +1,16 @@
 'use strict';
-// The guardian shares Sasuke's attack clock, including freezes and rollbacks.
+// Each guardian uses its fighter's attack clock, including freezes and rollbacks.
 // All geometry is in metres. The local X axis points along the attack.
-window.makeSusanoo = function (scene, rigs, camera) {
+window.makeSusanoo = function (scene, rigs, camera, id = 2) {
+  const red = id === 3;
+  const other = red ? null : window.makeSusanoo(scene, rigs, camera, 3);
   const T = THREE,
     V = T.Vector3;
   const { sin, cos, atan2, PI, min, max } = Math,
     tau = PI * 2;
   const damp = (a, b, t) => T.MathUtils.smoothstep(t, a, b);
   const root = new T.Group();
-  root.name = 'Susanoo';
+  root.name = red ? 'Susanoo • Totsuka' : 'Susanoo';
   scene.add(root);
   const { joint, basis, pad, tube, plate, joints, positions, tones, indices } =
     window.makeSpiritSculptor();
@@ -393,6 +395,69 @@ window.makeSusanoo = function (scene, rigs, camera) {
   const { upper, lower, hand, grasp } = buildArm(basis);
   const armSize = indices.length - armStart;
   const ward = buildArm(torso);
+  // The flask and double-edged blade move with the striking hand, while
+  // the blade can slide out through the stopper independently of the fist.
+  let bottle, sword;
+  if (red) {
+    bottle = joint(basis);
+    sword = joint(bottle, 0.39);
+    pad(bottle, shade, -0.64, 0, 0, 0.47, 0.45, 0.44);
+    pad(bottle, shell, -0.31, 0, 0, 0.28, 0.31, 0.31);
+    tube(bottle, bone, [
+      [-0.22, 0, 0, 0.146],
+      [0.17, 0, 0, 0.117],
+      [0.28, 0, 0, 0.155],
+      [0.4, 0, 0, 0.118],
+    ]);
+    for (const x of [-0.39, -0.09, 0.23, 0.4]) {
+      const width = x === -0.39 ? 0.309 : x === 0.4 ? 0.169 : 0.156;
+      tube(bottle, x === -0.39 ? ink : sun, [
+        [x - 0.041, 0, 0, width],
+        [x + 0.041, 0, 0, width],
+      ]);
+    }
+    const curve = [
+      [0, 0, 0, 0.071, 0.047],
+      [0.19, 0.042, 0, 0.183, 0.052],
+      [0.49, 0.132, 0, 0.223, 0.05],
+      [0.91, 0.097, 0, 0.191, 0.051],
+      [1.32, 0.047, 0, 0.186, 0.051],
+      [1.86, 0.158, 0, 0.158, 0.045],
+      [2.18, 0.153, 0, 0.149, 0.041],
+      [2.66, 0.083, 0, 0.108, 0.023],
+      [3.31, 0.23, 0, 0.002, 0.002],
+    ];
+    tube(sword, 7, curve, 8);
+    for (const s of [-1, 1]) {
+      tube(
+        sword,
+        sun,
+        curve.map(([x, y, z, ry]) => [x, y + ry * s * 0.96, z, 0.021]),
+        6,
+      );
+      tube(
+        sword,
+        edge,
+        curve.map(([x, y, z, ry, rz]) => [x, y, rz * s, 0.013]),
+        6,
+      );
+      for (let i = 0; i < 5; i++) {
+        const x = i * 0.51 + 0.11;
+        tube(
+          sword,
+          sun,
+          [
+            [x, 0.13, s * 0.022, 0.08],
+            [x + 0.13, 0.26, 0.01, 0.055],
+            [x + 0.31, 0.29, 0.018, 0.031],
+            [x + 0.47, 0.47, 0.012, 0.002],
+          ],
+          6,
+        );
+      }
+    }
+  }
+
   // A small matrix palette poses the entire guardian in a single draw.
   // One depth pass keeps layered violet glass from turning opaque where
   // the phalanges overlap the forearm or the mask overlaps the helmet.
@@ -463,6 +528,15 @@ window.makeSusanoo = function (scene, rigs, camera) {
         color=vec3(.65,.078,.99);
         alpha=.20+.39*(1.-norm)+.08*vein;
       #endif
+      #ifdef TOTSUKA
+        color=vec3(color.b*1.28,color.r*.25,color.g*.057);
+        if(kind>4.5)color=vec3(1.45,.73,.13);
+        if(kind>5.5)color=vec3(1.66,1.,.74);
+        if(kind>6.5)color=mix(vec3(1.21,.052,.003),vec3(1.5,.48,.02),.5+.5*band);
+        #ifdef AURA
+          color=vec3(1.,.137,.005);
+        #endif
+      #endif
       gl_FragColor=vec4(color,alpha*show);
       #include <colorspace_fragment>
     }`;
@@ -475,6 +549,7 @@ window.makeSusanoo = function (scene, rigs, camera) {
       fragmentShader: shadeCode,
       ...props,
     });
+    if (red) material.defines.TOTSUKA = 1;
     const batch = new T.Mesh(geometry, material);
     batch.frustumCulled = false;
     batch.renderOrder = order;
@@ -533,6 +608,18 @@ window.makeSusanoo = function (scene, rigs, camera) {
     );
   }
   const palmStart = winds.length;
+  if (red)
+    for (let i = 0; i < 34; i++)
+      streamer(
+        sword,
+        (3 * i) / 34,
+        0.12,
+        0,
+        0.078,
+        0.31 + 0.43 * sin(i * 1.17) ** 2,
+        i * 2.4,
+        0.55,
+      );
   for (let i = 0; i < 32; i++) {
     const a = (tau * i) / 32;
     const high = i % 2 === 0;
@@ -585,6 +672,9 @@ window.makeSusanoo = function (scene, rigs, camera) {
         float fade=(1.-t*t)*(1.-smoothstep(.89,1.,edge));
         vec3 color=mix(vec3(.312,.015,.671),vec3(.91,.231,1.),smoothstep(.56,.74,edge));
         color+=vec3(.31,.02,.54)*(1.-t);
+        #ifdef TOTSUKA
+          color=vec3(color.b*1.41,color.r*.094,.003);
+        #endif
         gl_FragColor=vec4(color,fade*show*.87*flame.z);
         #include <colorspace_fragment>
       }`,
@@ -661,6 +751,9 @@ window.makeSusanoo = function (scene, rigs, camera) {
         float a=1.-smoothstep(0.,1.,d);
         vec3 violet=mix(vec3(.48,.059,.96),vec3(.94,.78,1.),a*a);
         vec3 color=mix(violet,vec3(1.,.43,.024),warm);
+        #ifdef TOTSUKA
+          color=mix(vec3(1.,.15,.01),vec3(1.,.82,.28),a);
+        #endif
         float ray=(1.-smoothstep(.0,.125,abs(local.y)))*(1.-abs(local.x));
         gl_FragColor=vec4(color,(a*a+ray*.5*warm)*show*fade);
         #include <colorspace_fragment>
@@ -685,25 +778,32 @@ window.makeSusanoo = function (scene, rigs, camera) {
   const moves = new Set(['cross', 'finish', 'rise', 'heavy', 'dive', 'lift', 'susanoo']);
   root.visible = false;
   return function updateGuardian(b, time) {
-    const f = b.p[0].id === 2 ? b.p[0] : b.p[1];
+    other?.(b, time);
+    const f = b.p[0].id === id ? b.p[0] : b.p[1];
     root.visible = false;
     if (
-      f.id !== 2 ||
-      !rigs[2].root.visible ||
+      f.id !== id ||
+      !rigs[id].root.visible ||
       b.portrait ||
       b.rewind ||
-      !moves.has(f.mode) ||
+      (red
+        ? f.mode !== 'nova'
+        : !moves.has(f.mode) && !(f.mode === 'chain' && (f.stage === 0 || f.finisher))) ||
       !f.move
     )
       return;
     const foe = f === b.p[0] ? b.p[1] : b.p[0];
-    const ultimate = f.mode === 'susanoo';
+    const ultimate = red || f.mode === 'susanoo';
     const cut = ultimate && b.cut && b.action === f;
     const sub = time - b.time;
     const t = cut ? -b.cut + sub : f.t + (b.stop ? 0 : sub);
     const hit = f.move[0];
     const age = t - hit;
-    const bloom = ultimate ? damp(-37, -12, t) : damp(-1, min(hit - 2, 5), t);
+    const bloom = red
+      ? damp(0, 10, t)
+      : ultimate
+        ? damp(-37, -12, t)
+        : damp(-1, min(hit - 2, 5), t);
     const fade = ultimate ? damp(41, 58, t) : damp(6, min(14, f.move[2] - hit), age);
     const strength = bloom * (1 - fade);
     if (strength < 0.012) return;
@@ -717,7 +817,7 @@ window.makeSusanoo = function (scene, rigs, camera) {
       ultimate ? 0 : palmStart,
       ultimate ? winds.length : winds.length - palmStart,
     );
-    const body = rigs[2].root;
+    const body = rigs[id].root;
     root.position.copy(body.position);
     root.rotation.y = atan2(-b.axis.z * f.face, b.axis.x * f.face);
     root.scale.z = f.face;
@@ -749,9 +849,9 @@ window.makeSusanoo = function (scene, rigs, camera) {
       sway = 0,
       grip = 0;
     if (ultimate) {
-      const lift = damp(-32, -4, t);
+      const lift = red ? damp(0, 12, t) : damp(-32, -4, t);
       const drawBack = damp(-9, 10, t);
-      const first = damp(10, 22, t);
+      const first = damp(10, red ? 18 : 22, t);
       const second = damp(23, 31, t);
       const release = damp(33, 50, t);
       const surge = first - 0.29 * sin(second * PI) + second * 0.29 - 0.71 * release;
@@ -817,8 +917,8 @@ window.makeSusanoo = function (scene, rigs, camera) {
     } else {
       torso.scale.setScalar(0.0001);
       torso.position.set(0, 0, 0);
-      const up = f.mode === 'rise' || f.mode === 'lift';
-      const down = f.mode === 'heavy' || f.mode === 'dive';
+      const up = f.mode === 'rise' || f.mode === 'lift' || f.route === 'up';
+      const down = f.mode === 'heavy' || f.mode === 'dive' || f.route === 'down';
       const sweep = f.mode === 'cross';
       const mass = sweep ? 0.96 : down ? 1.18 : 1.057;
       const height = up ? 0.46 : down ? 1.8 : 1.32;
@@ -856,6 +956,42 @@ window.makeSusanoo = function (scene, rigs, camera) {
       sway = -0.46 * (1 - strike) + (sweep ? 0.03 : -0.09) * strike - (1 - room) * 0.52;
       grip = 0.11 + (sweep ? 0.045 : 0.81) * damp(-4, 1, age) - 0.16 * fade;
     }
+    if (red) {
+      // Low, lateral sweep at tick 18. Withdraw through an ascending arc
+      // before the thrust at 31. Both contacts use the simulated range.
+      const windup = damp(0, 11, t),
+        sweep = damp(10, 22, t),
+        pull = damp(21, 26, t);
+      const thrust = damp(25, 31, t),
+        exit = damp(35, 52, t);
+      const cross = sweep * (1 - pull),
+        low = damp(9, 17, t) * (1 - pull);
+      const along =
+        -0.95 - 0.76 * windup + 0.98 * sweep - 0.83 * pull + 1.61 * thrust - 1.38 * exit;
+      const high = 1.41 + 0.99 * windup - 1.77 * low - 1.23 * pull + 0.23 * thrust + 0.48 * exit;
+      const angle =
+        -0.51 - 0.51 * windup + 1.34 * sweep - 0.47 * pull + 0.15 * thrust - 0.71 * exit;
+      const tilt = 0.27 + 0.63 * windup - 0.91 * sweep - 0.14 * pull + 0.11 * thrust + 0.23 * exit;
+      bottle.position.set(
+        along,
+        high + vertical * (low + thrust),
+        -0.93 + 0.88 * cross + 0.78 * thrust - 0.58 * exit,
+      );
+      bottle.rotation.set(0.13, -angle, tilt, 'YXZ');
+      sword.scale.x = 0.01 + damp(4, 12, t) * (1 - 0.91 * exit) * (1 - 0.29 * pull + 0.51 * thrust);
+      wrist.set(-0.34, 0.12, -0.071).applyQuaternion(bottle.quaternion).add(bottle.position);
+      elbow.set(
+        shoulder.x - 0.86 + thrust * 0.86,
+        1.14 + 0.39 * windup - 0.88 * low - 0.45 * pull,
+        shoulder.z - 0.34,
+      );
+      pitch = tilt - 0.27;
+      roll = 1.51;
+      sway = -angle + 0.14;
+      grip = 0.88;
+      size = 1.19;
+    }
+
     link(upper, shoulder, elbow, size);
     link(lower, elbow, wrist, size);
     hand.position.copy(wrist);

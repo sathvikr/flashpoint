@@ -122,9 +122,9 @@ const Online = (() => {
     }
   }
   function change(dir) {
-    if (state === 'home') choice = (choice + 3 + dir) % 3;
+    if (state === 'home') choice = nextFighter(choice, dir);
     else if (state === 'ready' && session.seat && !session.localReady) {
-      session.rival = 3 - session.fighter - session.rival;
+      session.rival = nextFighter(session.rival, dir, session.fighter);
     } else return;
     Sound.play('move');
   }
@@ -157,6 +157,7 @@ const Online = (() => {
       } else if (k === 'Enter' || k === 'Space') confirmChoice();
       return;
     }
+    if (k === 'KeyN') return toggleMute();
     if (['Enter', 'Space', 'KeyJ'].includes(k)) return confirmChoice();
     if (state === 'home') {
       if (k === 'Tab') return toggle();
@@ -178,11 +179,11 @@ const Online = (() => {
     slot = prev;
   }
   function nameplate(id, arrows) {
-    const label = ['Minato Namikaze', 'Whis', 'Sasuke Uchiha'][id];
+    const label = fighterNames[id];
     brush(591, 541, 544, 69, '#050b22ee');
     txt(label, 855, 575, 41, paper, 'center', brushName, 5, 0.04);
     txt(
-      ['Flying Raijin', 'Ultra Instinct', 'Rinnegan'][id],
+      ['Flying Raijin', 'Ultra Instinct', 'Rinnegan', 'Tsukuyomi'][id],
       855,
       629,
       23,
@@ -360,6 +361,17 @@ const Online = (() => {
       txt('Waiting for connection…', 640, 510, 27, gold, 'center', display, 4);
     }
     if (battle.cut) return;
+    if (!leaving && battle.time < 357 && !battle.ending)
+      txt(
+        'W / S  Approach / Retreat     A / D  Circle     E  Defend     M  Charge     J K L   U I O',
+        640,
+        678,
+        17,
+        paper,
+        'center',
+        plain,
+        4,
+      );
     const ping = session.latency;
     brush(20, 656, 166, 39, '#060a20df');
     for (let i = 0; i < 4; i++)
@@ -376,7 +388,9 @@ const Online = (() => {
   }
   function tick(read) {
     if (!session?.playing) return;
-    session.tick(() => (leaving ? { dir: 0, depth: 0, guard: false, press: '' } : read()));
+    session.tick(() =>
+      leaving ? { dir: 0, depth: 0, guard: false, charge: false, walk: true, press: '' } : read(),
+    );
     waiting = session?.match?.stalled ? waiting + 1 : 0;
   }
   return {

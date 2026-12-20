@@ -1,8 +1,15 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 2.1 for Mac](https://github.com/sathvikr/flashpoint/releases/download/v2.1/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.0 for Mac](https://github.com/sathvikr/flashpoint/releases/download/v3.0/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
-A fan-made 3D fighting game featuring Minato, Whis and Rinnegan Sasuke. Play against the CPU, practice in Training or challenge a friend locally or online.
+A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke and Itachi. Play against the CPU, practice in Training or challenge a friend locally or online.
+
+## What’s new in 3.0
+
+- Hold **E** to defend on the move. Itachi leaves a double his rival can hit while he slips behind them. Release **E** to reveal his true position and health.
+- As Itachi, tap **S+U** to enter or leave crow flight, **I** for Amaterasu, **W+I** for Tsukuyomi or **S+I** for Susanoo. Tsukuyomi holds the target for three seconds. Follow up with your own attacks to deal damage.
+- All four fighters have longer, lower-damage combos. Try **J J J** with Itachi or **J J J J** with another fighter. Continue with **J**, **W+J** or **S+J**, then tap **J** three more times.
+- Hold **M** while stationary to recharge. Press **R** in Training to practice with a normal energy meter.
 
 ## Start playing
 
@@ -14,7 +21,7 @@ This build is locally signed and has not been notarized by Apple. macOS may show
 
 ## Play a friend online
 
-Both players need version 2.1. Choose **Online Versus**. One player creates a room and shares the six-character code privately. The other selects **Join Room** and enters the code. Pick different fighters and press **Ready** on both Macs.
+Both players need version 3.0. Choose **Online Versus**. One player creates a room and shares the six-character code privately. The other selects **Join Room** and enters the code. Pick different fighters and press **Ready** on both Macs.
 
 ## Controls
 
@@ -22,18 +29,21 @@ Both online players use the same keys. The [play guide](Play-Guide.txt) covers l
 
 | Action | Keys |
 | --- | --- |
-| Move and circle | A / D and Q / E |
-| Guard or dodge | Hold S |
+| Approach or back away | W / S |
+| Circle left or right | A / D |
+| Defend while moving | Hold E |
+| Charge while standing still | Hold M |
 | Attack, jump, dash | J, K, L |
 | Technique, special, assist | U, I, O |
 | Alternate moves | Hold W or S while pressing an action key |
-| Pause offline | Esc |
+| Pause offline | Esc or P |
+| Toggle sound | N |
 
 Some attacks use bright flashes.
 
 ## Build from source
 
-The [game source](game/) includes the [battle simulation](game/battle.js), 3D rigs and animation, [Swift app](game/mac/), [room server](game/relay/), and tests for version 2.1. Run the following commands from the repository root.
+The [game source](game/) includes the [battle simulation](game/battle.js), 3D rigs and animation, [Swift app](game/mac/), [room server](game/relay/), and tests for version 3.0. Run the following commands from the repository root.
 
 On macOS, install Apple's Command Line Tools and Python 3.9 or later. Build the universal Mac app and run its graphics and gameplay test with
 

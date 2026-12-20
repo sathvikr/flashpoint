@@ -108,7 +108,7 @@ window.makeComposite = (renderer, matte) => {
     uniform vec2 clipRange, focusRange;
     uniform vec3 action;
     uniform vec2 dream;
-    uniform float storm;
+    uniform float storm, captivity;
     float depthAt(vec2 uv) {
       float d=texture2D(depthMap,uv).r;
       return clipRange.x*clipRange.y/(clipRange.y+d*(clipRange.x-clipRange.y));
@@ -204,6 +204,13 @@ window.makeComposite = (renderer, matte) => {
         tint*=1.-.68*smoothstep(.18,.67,length(d));
         col=mix(col,max(vec3(0.),tint),dream.x);
       }
+      if(captivity>0.){
+        float edge=smoothstep(.1,.62,length(corners));
+        float power=captivity>1.?1.:edge*.87;
+        vec3 ruby=col*vec3(1.24,.26,.3)+vec3(.037,.0,.002);
+        col=mix(col,ruby,power*(1.-.73*actor));
+        col*=1.-.56*edge*power;
+      }
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>
     }`,
@@ -219,6 +226,7 @@ window.makeComposite = (renderer, matte) => {
       action: impact,
       dream: illusion,
       storm: 0,
+      captivity: 0,
     },
   );
   // Preserve counters across the scene and every fullscreen pass.
@@ -262,6 +270,7 @@ window.makeComposite = (renderer, matte) => {
               : 1) *
           (1 - T.MathUtils.smoothstep(sky.t, sky.move[1], sky.move[2]));
     const victim = b.p[b.localSeat ?? 0];
+    print.material.uniforms.captivity.value = !captiveView(b) ? 0 : b.kind === 1 || b.film ? 1 : 2;
     const remaining = !portrait && !b.cut && !b.ending && b.kind !== 1 ? victim.illusion || 0 : 0;
     const age = ILLUSION_TICKS - remaining;
     illusion.set(

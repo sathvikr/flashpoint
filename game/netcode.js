@@ -27,11 +27,15 @@ class NetMatch {
   ];
 
   // The low digit is a one-shot command. Predict only the held directions
-  // and guard, never another press or an arbitrary move name from a peer.
-  static pack({ dir = 0, depth = 0, guard = false, press = '' }) {
+  // and stances, never another press or an arbitrary move name from a peer.
+  static pack({ dir = 0, depth = 0, guard = false, walk = false, charge = false, press = '' }) {
     const button = NetMatch.buttons.indexOf(press);
     if (button < 0 || ![-1, 0, 1].includes(dir) || ![-1, 0, 1].includes(depth)) return -1;
-    return (dir + 1 + 3 * (depth + 1) + (guard ? 9 : 0)) * NetMatch.buttons.length + button;
+    return (
+      (dir + 1 + 3 * (depth + 1) + (guard ? 9 : 0) + (walk ? 18 : 0) + (charge ? 36 : 0)) *
+        NetMatch.buttons.length +
+      button
+    );
   }
   static unpack(value) {
     const keys = NetMatch.buttons;
@@ -39,7 +43,9 @@ class NetMatch {
     return {
       dir: (held % 3) - 1,
       depth: (Math.floor(held / 3) % 3) - 1,
-      guard: held >= 9,
+      guard: !!(Math.floor(held / 9) & 1),
+      walk: !!(Math.floor(held / 18) & 1),
+      charge: held >= 36,
       press: keys[value % keys.length],
     };
   }
@@ -76,6 +82,12 @@ class NetMatch {
     const copy = (item) => ({ ...item });
     const actors = b.p.map((f) => ({
       ...f,
+      veil:
+        f.veil &&
+        Object.assign(Object.create(Object.getPrototypeOf(f.veil)), f.veil, {
+          followUps: f.veil.followUps.slice(),
+          trail: f.veil.trail.map(copy),
+        }),
       followUps: f.followUps.slice(),
       trail: f.trail.map(copy),
     }));
@@ -200,7 +212,7 @@ class NetMatch {
       n > this.lastCheck + NetMatch.interval + lead ||
       !Number.isInteger(v) ||
       v < 0 ||
-      v >= NetMatch.buttons.length * 18
+      v >= NetMatch.buttons.length * 72
     )
       return invalid();
     this.remote.set(n, v);

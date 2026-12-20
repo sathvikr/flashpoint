@@ -82,8 +82,16 @@ window.makeDirector = function (camera) {
       whis.mode === 'barrage' && !b.cut && whis.focusPoint ? 1 - curve(39, 57, whis.t) : 0;
     const rewind = b.rewind && !b.cut ? 1 - curve(18, b.rewind.duration, whis.t) : 0;
     const dodge = whis.dodge > 0 ? curve(0, 8, whis.dodge) * (1 - curve(8, 14, whis.dodge)) : 0;
-    const slicing = ninja.mode === 'barrage';
-    const move = slicing ? ['cross', 'kick', 'rise', 'finish'][ninja.slice] : ninja.mode;
+    const slicing = ninja.id !== 3 && ninja.mode === 'barrage';
+    const move = slicing
+      ? ['cross', 'kick', 'rise', 'finish'][ninja.slice]
+      : ninja.mode === 'chain'
+        ? ninja.finisher
+          ? 'finish'
+          : ninja.route === 'up'
+            ? 'rise'
+            : 'cross'
+        : ninja.mode;
     const angel =
       whis.id === 1 && !!angelKeys[whis.mode] && (!cameraKeys[move] || b.beat?.attacker === 1);
     const attacker = angel ? whis : ninja;
@@ -288,12 +296,13 @@ window.makeDirector = function (camera) {
       camera.position.y += 0.27;
       lens = 38;
       roll = 0;
-    } else if ((portrait && a.id === 2) || (b.cut && b.action.id === 2 && !portrait)) {
-      const r = rigs[2];
+    } else if ((portrait && a.id >= 2) || (b.cut && b.action.id >= 2 && !portrait)) {
+      const r = rigs[portrait ? a.id : b.action.id];
       const u = portrait
         ? 0.45 + 0.2 * sin(seconds)
         : curve(0, 1, (38 - b.cut + clock - b.time) / 38);
-      const eye = !portrait && b.action.mode === 'nova';
+      const eye =
+        !portrait && (b.action.id === 3 ? b.action.mode !== 'nova' : b.action.mode === 'nova');
       const chidori = !portrait && b.action.mode === 'super';
       const arc = portrait
         ? 0.27 + 0.045 * sin(seconds * 0.74)
@@ -362,6 +371,16 @@ window.makeDirector = function (camera) {
       lens = portrait ? 39 : 40 - 2 * u;
       roll = portrait ? 0 : -0.125 + 0.19 * u;
     }
+    const itachi = a.id === 3 ? a : b2.id === 3 ? b2 : null;
+    if (!portrait && itachi?.mode === 'nova' && (!b.cut || b.action === itachi)) {
+      const t = itachi.t + clock - b.time;
+      const u = b.cut ? curve(0, 28, 38 - b.cut) : 1 - curve(35, itachi.move[2], t);
+      look.y = lerp(look.y, rigs[3].root.position.y + 1.84, u);
+      offset.subVectors(camera.position, look);
+      const d = offset.length();
+      camera.position.copy(look).addScaledVector(offset, 1 + (max(0, 7.38 - d) * u) / max(0.01, d));
+      roll += 0.055 * sin(t * 0.16) * u;
+    }
     const sasuke = a.id === 2 ? a : b2.id === 2 ? b2 : null;
     if (sasuke && !portrait && (!b.cut || b.action === sasuke)) {
       const mode = sasuke.mode;
@@ -403,6 +422,26 @@ window.makeDirector = function (camera) {
         );
       }
     }
+    const captive =
+      !portrait && !b.film && b.kind !== 1 && !b.cut && !b.ending && b.p[b.localSeat ?? 0];
+    // Continue updating the regular camera during captivity. It is already
+    // settled on the live action when the three-second view ends.
+    const orbit = captive?.tsuku > 0;
+    if (orbit) {
+      const u = clamp((EYE_DURATION - captive.tsuku + clock - b.time) / EYE_DURATION, 0, 1);
+      const body = rigs[captive.id].root;
+      const angle = body.rotation.y - 1.69 + 3.38 * u;
+      const tall = captive.id === 1;
+      front.set(sin(angle), 0, cos(angle));
+      look.copy(body.position);
+      look.y += tall ? 1.4 : 1.06;
+      camera.position
+        .copy(look)
+        .addScaledVector(front, (tall ? 5.36 : 4.26) - 0.59 * sin(Math.PI * u));
+      camera.position.y += 0.08 + 0.36 * cos(5.5 * u);
+      roll = -0.042 * sin(u * 6.28);
+      lens = 44;
+    }
     // Damped, time-continuous impact noise, never per-render randomness.
     const shake = b.shake * 0.0036;
     camera.position.x += shake * sin(clock * 1.83);
@@ -413,7 +452,7 @@ window.makeDirector = function (camera) {
     camera.rotateZ(roll + shake * 0.14 * sin(clock * 1.41));
 
     camera.updateMatrixWorld();
-    if (!b.cut && !portrait && !contact) {
+    if (!b.cut && !portrait && !contact && !orbit) {
       const tanY = Math.tan((camera.fov * Math.PI) / 360),
         tanX = tanY * camera.aspect;
       let need = 0;
@@ -442,6 +481,16 @@ window.makeDirector = function (camera) {
             eyeSpace.z + (abs(eyeSpace.y) + 0.075) / ((i === 5 ? 0.78 : 0.94) * tanY),
           );
         }
+      }
+      // A visible clone or a privately controlled body can widen this view.
+      if (rigs[4]?.root.visible) {
+        eyeSpace.copy(rigs[4].root.position).y += 1;
+        eyeSpace.applyMatrix4(camera.matrixWorldInverse);
+        need = max(
+          need,
+          eyeSpace.z + (abs(eyeSpace.x) + 0.62) / (0.91 * tanX),
+          eyeSpace.z + (abs(eyeSpace.y) + 1.12) / (0.88 * tanY),
+        );
       }
       safety = max(need, reset ? 0 : safety * Math.exp(-dt * 0.115));
       if (safety > 0.001) {

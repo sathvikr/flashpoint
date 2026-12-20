@@ -137,7 +137,7 @@ final class GameApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
 
         let match = submenu("Game")
         match.addItem(withTitle: "Pause or Resume", action: #selector(togglePause), keyEquivalent: "p").target = self
-        match.addItem(withTitle: "Mute or Unmute", action: #selector(toggleAudio), keyEquivalent: "m").target = self
+        match.addItem(withTitle: "Mute or Unmute", action: #selector(toggleAudio), keyEquivalent: "n").target = self
 
         let graphics = submenu("Graphics")
         for width in renderWidths {
@@ -196,7 +196,7 @@ final class GameApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
 
     @objc private func toggleAudio() {
-        game.evaluateJavaScript("if (typeof input==='function') input('KeyM')")
+        game.evaluateJavaScript("if (typeof toggleMute==='function') toggleMute()")
     }
 
     @objc private func toggleScreen() {
@@ -217,6 +217,16 @@ final class GameApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         guard message.frameInfo.isMainFrame, let value = message.body as? String else { return }
         if message.name == fullHandler && value == "toggle" { toggleScreen() }
         if smoke && message.name == testHandler && !finished {
+            if value == "CHECK MUTE" {
+                guard let item = NSApp.mainMenu?.item(withTitle: "Game")?.submenu?.item(withTitle: "Mute or Unmute"),
+                      item.keyEquivalent == "n", let action = item.action,
+                      NSApp.sendAction(action, to: item.target, from: item) else {
+                    fail("Game menu mute shortcut missing")
+                    return
+                }
+                game.evaluateJavaScript("window.menuMuted = muted")
+                return
+            }
             if value.hasPrefix("FAIL") { fail(value); return }
             print(value)
             fflush(stdout)

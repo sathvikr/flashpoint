@@ -3,6 +3,8 @@ const root = document.querySelector('main');
 const modes = ['Single Battle', 'Local Versus', 'Online Versus', 'Training', 'Cinema', 'Controls'];
 const modeIndex = [0, 1, 3, 2];
 const difficulties = ['Easy', 'Normal', 'Hard'];
+const guardKeys = ['KeyE', 'Digit0'];
+const chargeKeys = ['KeyM', 'Digit7'];
 const keys = [
   ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO'],
   [
@@ -26,7 +28,13 @@ const actions = [
 ];
 const held = new Set(),
   request = [[], []];
-const pages = ['Controls', 'Minato', 'Whis', 'Sasuke', 'Routes', 'Combos'];
+const pages = ['Controls', 'Minato', 'Whis', 'Sasuke', 'Itachi', 'Routes', 'Escapes'];
+function nextFighter(id, dir, excluded) {
+  do {
+    id = (id + dir + names.length) % names.length;
+  } while (id === excluded);
+  return id;
+}
 let screenName = 'main',
   slot = 0,
   kind = 0,
@@ -133,9 +141,9 @@ function change(dir) {
     Sound.play('move');
   } else if (screenName === 'select') {
     if (slot === 2 && kind === 0) level = (level + dir + 3) % 3;
-    else if (slot === 1) rival = 3 - choice - rival;
+    else if (slot === 1) rival = nextFighter(rival, dir, choice);
     else {
-      const next = (choice + dir + 3) % 3;
+      const next = nextFighter(choice, dir);
       if (next === rival) rival = choice;
       choice = next;
     }
@@ -149,17 +157,17 @@ function full() {
 function horizontal(map) {
   return Number(held.has(map[1])) - Number(held.has(map[0]));
 }
+function toggleMute() {
+  muted = !muted;
+  Sound.mute(muted);
+}
 function input(k) {
   if (!ready) return;
   if (screenName === 'online') return Online.input(k);
+  if (k === 'KeyN') return toggleMute();
   if (kind === 3 && screenName === 'fight' && Online.leaving) {
     if (k === 'Enter') Online.leave();
     else if (k === 'Escape' || k === 'KeyP') Online.back();
-    return;
-  }
-  if (k === 'KeyM') {
-    muted = !muted;
-    Sound.mute(muted);
     return;
   }
   if (k === 'KeyF') {
@@ -171,6 +179,13 @@ function input(k) {
     return;
   }
   if (screenName === 'fight') {
+    if (kind === 2 && k === 'KeyR') {
+      battle.finiteTraining = !battle.finiteTraining;
+      const player = battle.p[0];
+      const real = player.veil || player;
+      real.energy = battle.finiteTraining ? 50 : 100;
+      return;
+    }
     if (kind === 2 && k === 'KeyT') {
       battle.requestShot();
       return;
@@ -190,6 +205,14 @@ function input(k) {
           : actions[row][button];
       const whis = fighter === 1;
       const press = whis && action === 'chase' ? 'dash' : action;
+      // A key tapped under cover must not fire if E comes up before the next tick.
+      if (
+        held.has(guardKeys[i]) &&
+        press !== 'step' &&
+        !(fighter === 0 && press === 'chase') &&
+        !(whis && press === 'nova')
+      )
+        continue;
       // Keep a tapped dash heading through keyup, but allow late steering on a bare L.
       // Warps also distinguish a deliberately neutral cast from a steered one.
       let dir;
@@ -336,13 +359,13 @@ function title() {
   c.rotate(-0.045);
   c.drawImage(image.logo, -16, -5, 526, 176);
   c.restore();
-  txt('MINATO    /    WHIS    /    SASUKE', 264, 252, 18, paper, 'center', plain, 3);
+  txt('MINATO    /    WHIS    /    SASUKE    /    ITACHI', 287, 252, 18, paper, 'center', plain, 3);
   menuList(90, 314, modes, 361, 55);
   hints([
     ['↑↓', 'Select'],
     ['Enter', 'Confirm', confirm],
     ['F', 'Fullscreen', full],
-    ['M', muted ? 'Unmute' : 'Mute', () => input('KeyM')],
+    ['N', muted ? 'Unmute' : 'Mute', toggleMute],
   ]);
 }
 function selectScreen() {
@@ -387,13 +410,16 @@ function selectScreen() {
   menuList(78, 465, [opts[go]], 421);
   slot = save;
   regions.at(-1).i = go;
-  const label = ['Minato Namikaze', 'Whis', 'Sasuke Uchiha'][featured];
+  const label = fighterNames[featured];
   brush(600, 546, 532, 72, '#04091dec');
   txt(label, 855, 581, 41, paper, 'center', brushName, 5, 0.05);
   txt(
-    ['Flying Raijin  •  Rasengan', 'Ultra Instinct  •  Divine Light', 'Rinnegan  •  Amenotejikara'][
-      featured
-    ],
+    [
+      'Flying Raijin  •  Rasengan',
+      'Ultra Instinct  •  Divine Light',
+      'Rinnegan  •  Amenotejikara',
+      'Genjutsu  •  Tsukuyomi',
+    ][featured],
     855,
     634,
     24,
@@ -425,20 +451,20 @@ const guides = [
   {
     heading: 'Action',
     rows: [
-      ['Move left / right', 'A / D', '← / →'],
-      ['Circle the opponent', 'Q / E', ', / .'],
-      ['Guard  /  Ultra Instinct  ·  hold', 'S', '↓'],
-      ['Attack  ·  tap to chain strikes', 'J', '1'],
-      ['Launcher', 'W+J', '↑+1'],
-      ['Heavy strike', 'S+J', '↓+1'],
+      ['Approach / back away', 'W / S', '↑ / ↓'],
+      ['Circle left / right', 'A / D', '← / →'],
+      ['Defend  ·  hold while moving', 'E', '0'],
+      ['Charge  ·  hold while standing still', 'M', '7'],
+      ['Attack  ·  tap as each strike lands', 'J', '1'],
+      ['Launcher / heavy strike', 'W+J / S+J', '↑+1 / ↓+1'],
       ['Jump  ·  tap again in the air', 'K', '2'],
       ['Dash  ·  hold left or right to aim', 'L', '3'],
       ['Retreat', 'S+L', '↓+3'],
-      ['Kunai, light orb or lightning bolt', 'U', '4'],
-      ['Special  ·  50 Ki', 'I', '5'],
+      ['Technique  ·  varies by fighter', 'U', '4'],
+      ['Special  ·  hold W or S for other moves', 'I', '5'],
       ['Echo assist  ·  recharges in 6 seconds', 'O', '6'],
     ],
-    tip: 'Training gives you unlimited Ki. Press T for a dummy shot. HP resets after 3 seconds without taking damage.',
+    tip: 'Both online players use Player 1 keys. In Training, press T for a dummy shot or R to switch between normal and unlimited energy.',
   },
   {
     heading: 'Minato Namikaze',
@@ -458,7 +484,7 @@ const guides = [
   {
     heading: 'Whis',
     rows: [
-      ['Ultra Instinct', 'S', '↓', 'Hold to dodge without damage. Release to attack.'],
+      ['Ultra Instinct', 'E', '0', 'Move and dodge for 1.2 Ki per second. Release to attack.'],
       ['Light orb', 'U', '4', 'Send a single orb at your rival.'],
       ['Orb spread', 'W+U', '↑+4', 'Fire three orbs to cover a sidestep.'],
       ['Angel Barrier', 'S+U', '↓+4', 'Block one hit or reflect a shot for 2s. Recharges in 6s.'],
@@ -471,7 +497,7 @@ const guides = [
         'Return a rival to their position 3 seconds ago, even from knockdown.',
       ],
     ],
-    tip: `Rewind whenever you have ${REWIND_COST} Ki. Whis stays put. Clear Genjutsu, seals and enemy shots. HP stays the same.`,
+    tip: `Rewind dispels illusions, crows, seals and enemy shots. Whis stays put. Wait for Tsukuyomi to end before rewinding.`,
   },
   {
     heading: 'Sasuke Uchiha',
@@ -504,82 +530,86 @@ const guides = [
     tip: 'Swap during an incoming strike to interrupt it. You can stand in your own flames and swap your rival into them.',
   },
   {
-    heading: 'Sasuke  /  Attack routes',
+    heading: 'Itachi Uchiha',
     rows: [
-      ['Skeletal hand', 'J J J J', '1 1 1 1', 'The third and fourth hits summon Susanoo’s arm.'],
+      ['Genjutsu  ·  hold', 'E', '0', 'Walk unseen for 1.5 chakra per second. Release to reveal.'],
+      ['Shuriken', 'U', '4', 'Throw a single blade.'],
+      ['Shuriken spread', 'W+U', '↑+4', 'Cover a sidestep with ricocheting blades.'],
       [
-        'Gaol Flame Burial',
-        'J J J J J J',
-        '1 1 1 1 1 1',
-        'Bind your rival with black fire and leave a burning patch.',
+        'Crow flight  ·  20 chakra',
+        'S+U',
+        '↓+4',
+        'Escape a combo. Fly with movement keys. Repeat to land.',
       ],
+      ['Amaterasu  ·  25 chakra', 'I', '5', 'Track briefly, then ignite the last aimed spot.'],
       [
-        'Great Fire Assault',
-        'J J J J W+J J',
-        '1 1 1 1 ↑+1 1',
-        'Launch and breathe fire. The hit primes Kirin.',
+        'Tsukuyomi  ·  50 chakra',
+        'W+I',
+        '↑+5',
+        'Freeze a nearby rival for 3 seconds. Attack to deal damage.',
       ],
+      ['Susanoo  ·  75 chakra', 'S+I', '↓+5', 'Line up the Totsuka Blade’s sweep and thrust.'],
       [
-        'Planetary Devastation',
-        'J J J J S+J J',
-        '1 1 1 1 ↓+1 1',
-        'Pull stone into orbit and crush your target from above.',
+        'Air Fireball  ·  airborne',
+        'J J J U',
+        '1 1 1 4',
+        'Replace the diving kick with a Fireball at no chakra cost.',
       ],
-      [
-        'Flame Control Drop',
-        'W+J J J J J',
-        '↑+1 1 1 1 1',
-        'Launch, pursue in the air, then drive them into the floor.',
-      ],
-      [
-        'Swap pursuit',
-        'S+U J J',
-        '↓+4 1 1',
-        'Chase the delayed cut. Continue into any ground route.',
-      ],
-      ['Kirin', 'W+U', '↑+4', 'After Great Fire Assault, wait for them to stand before casting.'],
     ],
-    tip: 'Start within sword range. Tap as hits connect. On the fifth tap, hold up or down to choose a different ending.',
+    tip: 'Your double takes the hits. Only you see your real position and HP. In Local Versus both players see the double alone.',
   },
   {
-    heading: 'Combo',
+    heading: 'Combo routes',
     rows: [
       [
-        'Minato  ·  Four-hit chain',
+        'Minato, Whis or Sasuke  ·  start',
         'J J J J',
         '1 1 1 1',
-        'Clean hits warp you behind your rival for free. No mark needed.',
+        'After four taps, pick one of the three endings below.',
       ],
+      ['Itachi  ·  start', 'J J J', '1 1 1', 'Choose your ending one strike earlier.'],
       [
-        'Whis  ·  Four-hit chain',
+        'Straight  ·  no direction',
         'J J J J',
         '1 1 1 1',
-        'Palm, kick, staff sweep, then staff finisher.',
+        'Minato finishes with a Rasengan. Itachi uses Fireball.',
       ],
       [
-        'Air juggle',
-        'J J W+J K J',
-        '1 1 ↑+1 2 1',
-        'Launch on hit three. Jump after them and strike.',
-      ],
-      ['Special finish', 'J J I', '1 1 5', 'Spend 50 Ki as the kick connects.'],
-      [
-        'Minato  ·  Five hits',
-        'U U J J J J',
-        '4 4 1 1 1 1',
-        'Seal up close, warp slash, then finish the four-hit chain.',
+        'High  ·  release up after the first tap',
+        'W+J J J J',
+        '↑+1 1 1 1',
+        'Sasuke’s Great Fire Assault unlocks Kirin for 6 seconds.',
       ],
       [
-        'Minato  ·  Seven hits',
+        'Low  ·  release down after the first tap',
+        'S+J J J J',
+        '↓+1 1 1 1',
+        'Crush with Planetary Devastation or slash from behind.',
+      ],
+      [
+        'High  ·  jump chase',
+        'W+J K J J J J',
+        '↑+1 2 1 1 1 1',
+        'Jump as the launcher connects. Finish in the air.',
+      ],
+      ['Early launcher', 'J J W+J', '1 1 ↑+1', 'Launch on strike three. Jump to follow.'],
+      [
+        'Minato  ·  Yellow Flash',
         'U J J J W+I',
         '4 1 1 1 ↑+5',
-        'Seal up close. Use Yellow Flash as the third hit lands.',
+        'Seal up close. Spend 50 Ki on the third strike.',
       ],
+    ],
+    tip: 'Tap in time with the hits. The three standard endings cost no energy. For a short paid finish, try I after the second hit.',
+  },
+  {
+    heading: 'Combo escapes',
+    rows: [
       [
-        'Minato  ·  Combo escape',
+        'Minato  ·  blade warp',
         'W+L / S+U',
         '↑+3 / ↓+4',
-        'Use one planted kunai. Aim left or right, or warp at random.',
+        'Spend one planted kunai. Aim left or right to pick a blade.',
       ],
       [
         'Whis  ·  Angel Barrier',
@@ -591,10 +621,22 @@ const guides = [
         `Whis  ·  Temporal Do-Over  ·  ${REWIND_COST} Ki`,
         'S+I',
         '↓+5',
-        'Stop both attacks and rewind a rival, even when knocked down.',
+        'Stop both attacks. Works even after knockdown.',
+      ],
+      [
+        'Sasuke  ·  swap  ·  20 Ki',
+        'S+U',
+        '↓+4',
+        'Trade places. Tap attack to pursue the delayed slash.',
+      ],
+      [
+        'Itachi  ·  crow flight  ·  20 chakra',
+        'S+U',
+        '↓+4',
+        'Break free or cancel your own strikes. Repeat to land.',
       ],
     ],
-    tip: 'Whis can rewind a knockdown while he still has HP. Swap, warp and barrier escapes end at knockdown.',
+    tip: 'Escape before knockdown. Only Whis can rewind after a knockdown. All escapes are locked for the 3 seconds of Tsukuyomi.',
   },
 ];
 function keySequence(seq, x, y, color) {
@@ -636,11 +678,11 @@ function help() {
   rect(0, 0, 1280, 720, '#030a1ae8');
   txt('Battle Guide', 68, 75, 42, paper, 'left', brushTitle, 5, 0.04);
   pages.forEach((page, i) => {
-    const x = 410 + 146 * i,
+    const x = 391 + 126 * i,
       active = i === slot;
-    brush(x - 69, 50, 140, 51, active ? gold : '#273952c9');
-    txt(page, x, 76, 24, active ? black : paper, 'center', brushTitle, active ? 0 : 3, 0.03);
-    region(x - 72, 45, 144, 61, -1, () => {
+    brush(x - 58, 50, 118, 51, active ? gold : '#273952c9');
+    txt(page, x, 76, 22, active ? black : paper, 'center', brushTitle, active ? 0 : 3, 0.03);
+    region(x - 62, 45, 124, 61, -1, () => {
       slot = i;
       Sound.play('move');
     });
@@ -666,7 +708,7 @@ function help() {
     ['Esc', 'Return', back],
     ['P', 'Pause in battle'],
     ['F', 'Fullscreen', full],
-    ['M', muted ? 'Unmute' : 'Mute', () => input('KeyM')],
+    ['N', muted ? 'Unmute' : 'Mute', toggleMute],
   ]);
 }
 function play() {
@@ -680,9 +722,10 @@ function play() {
     region(1211, 649, 65, 62, -1, back);
     if (!battle.cut && !battle.impactSide && !battle.ending && (kind === 2 || battle.time < 357)) {
       const fighter = battle.p[0].id;
-      const defense = fighter === 1 ? 'S  Ultra Instinct' : 'S  Guard';
+      const defense = ['Guard', 'Instinct', 'Guard', 'Genjutsu'][fighter];
       let technique;
-      if (fighter === 2) technique = 'S+U  Swap    S+I  Genjutsu';
+      if (fighter === 3) technique = 'S+U  Crows    W+I  Tsukuyomi';
+      else if (fighter === 2) technique = 'S+U  Swap    S+I  Genjutsu';
       else if (fighter === 1) technique = 'U  Orb    S+U  Barrier';
       else if (inCombo(battle.p[0], battle.p[1]))
         technique = battle.anchors.length ? 'W+L / S+U  Planted kunai' : 'No planted kunai';
@@ -690,11 +733,24 @@ function play() {
         technique = battle.p[1].mark
           ? 'U  Slash / Kunai    W+L  Warp'
           : 'U  Seal / Kunai    S+U  Warp';
-      const training = kind === 2 ? '    T  Dummy shot' : '';
+      rect(0, 607, 1280, 113, shade(0, 607, 0, 720, ['#070a1500', '#070a15a6']));
+      if (kind === 2) {
+        brush(425, 635, 430, 32, '#0c1225df');
+        txt(
+          `T  Dummy shot       R  Meter  /  ${battle.finiteTraining ? 'Normal' : 'Unlimited'}`,
+          640,
+          651,
+          17,
+          gold,
+          'center',
+          plain,
+          3,
+        );
+      }
       txt(
         kind === 1
-          ? 'P1   WASD   /   Q E  Circle   /   J K L   U I O           P2   Arrows   /   , .  Circle   /   1 2 3   4 5 6           P   Pause'
-          : `A D  Move    Q E  Circle    ${defense}    J  Attack    K  Jump    L  Dash    ${technique}    I  Special    O  Assist${training}    P  Pause`,
+          ? 'P1   WASD     E  Defend     M  Charge     J K L   U I O          P2   Arrows     0  Defend     7  Charge     1 2 3   4 5 6          P  Pause'
+          : `W/S  In/out    A/D  Circle    E  ${defense}    M  Charge    J  Attack    K  Jump    L  Dash    ${technique}    I  Special    O  Assist`,
         640,
         681,
         kind === 2 ? 16 : 17,
@@ -732,8 +788,10 @@ function readControls(a, i) {
   const command = request[i].shift();
   return {
     dir: command?.dir ?? horizontal(a),
-    depth: Number(held.has(i ? 'Period' : 'KeyE')) - Number(held.has(i ? 'Comma' : 'KeyQ')),
-    guard: held.has(a[3]),
+    depth: Number(held.has(a[3])) - Number(held.has(a[2])),
+    guard: held.has(guardKeys[i]),
+    charge: held.has(chargeKeys[i]),
+    walk: true,
     press: command?.press || '',
   };
 }
@@ -761,6 +819,11 @@ function loop(ms) {
   regions = [];
   c.setTransform(1.5, 0, 0, 1.5, 0, 0);
   c.imageSmoothingQuality = 'high';
+  Sound.charge?.(
+    screenName === 'fight' && !battle.cut && !battle.rewind && !battle.stop && !battle.ending
+      ? battle.p
+      : undefined,
+  );
   if (['main', 'help'].includes(screenName)) Stage.hide();
   if (screenName === 'movie') Film.draw(carry * 0.06);
   else if (screenName === 'main') title();

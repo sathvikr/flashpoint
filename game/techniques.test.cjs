@@ -147,7 +147,7 @@ for (const seat of [0, 1]) {
     assert.equal(w.assistCD, 0);
     tick('jab', 'heavy');
     run(8, true);
-    assert.equal(w.hp, 94);
+    assert.equal(w.hp, 98.68);
     assert.equal(m.combo, 1);
     assert.equal(w.mark, false);
   });
@@ -166,7 +166,7 @@ for (const seat of [0, 1]) {
       tick('step');
       assert.equal(m.hidden, 0);
       wait(() => m.hp < 100);
-      assert.equal(m.hp, 93);
+      assert.equal(m.hp, 98.46);
       assert.equal(game.shots.length + game.anchors.length, 0);
       tick('', 'step');
       assert.equal(w.barrier, 0);
@@ -333,7 +333,7 @@ for (const seat of [0, 1]) {
       tick('barrage');
       wait(() => m.combo === 4);
       assert.equal(w.mark, true);
-      assert.equal(w.hp, 69);
+      assert.equal(w.hp, 91.32);
       assert.equal(m.energy, before - 50);
       // Simulate the end-of-round countdown and check the next pair of actors.
       game.clock = 1;
@@ -371,7 +371,7 @@ for (const seat of [0, 1]) {
       run(310);
       tick('shot');
       assert.equal(m.mode, 'step');
-      wait(() => w.hp === 86);
+      wait(() => w.hp === 96.92);
       assert.equal(w.mark, true);
       run(42);
       tick('evade');
@@ -385,7 +385,7 @@ for (const seat of [0, 1]) {
       assert.equal(w.mark, true);
       run(12);
       tick('step');
-      wait(() => w.hp === 72);
+      wait(() => w.hp === 93.84);
       assert.equal(w.mark, true);
     },
   );
@@ -448,7 +448,7 @@ for (const seat of [0, 1]) {
         run(103);
         assert.equal(x, w.focusPoint.x);
         assert.equal(w.combo, evade ? 0 : 4);
-        assert.equal(m.hp, evade ? 100 : 69);
+        assert.equal(m.hp, evade ? 100 : 91.32);
       }
     },
   );
@@ -474,17 +474,17 @@ test('T requests one dummy shot in Training, damage and recovery reset for the n
   run(50, true);
   assert.equal(w.hp, 100);
   game.requestShot();
-  wait(() => w.hp === 93 && !w.stun);
+  wait(() => w.hp === 98.46 && !w.stun);
   tick('', 'nova');
   assert.ok(game.rewind);
-  assert.equal(w.hp, 93);
+  assert.equal(w.hp, 98.46);
   run(245);
   assert.equal(w.hp, 100);
   assert.equal(game.rewind, null);
   assert.equal(w.energy, 100);
   game.requestShot();
   run(50);
-  assert.equal(w.hp, 93);
+  assert.equal(w.hp, 98.46);
   run(180);
   assert.equal(w.hp, 100);
   const versus = duel();
@@ -496,19 +496,20 @@ test('T requests one dummy shot in Training, damage and recovery reset for the n
 test('Exhibition uses legal inputs and demonstrates both kits without refused commands', () => {
   const sequence = vm.runInNewContext(source('cinema.js') + '\nexhibition');
   const { game, m, w } = duel();
+  m.energy = w.energy = 100;
   const repeatWarps = new Set();
   let peak = 0,
     staff = 0,
     reflected = false,
     dodged = false;
-  for (let t = -82; t <= 821; t++) {
+  for (let t = -82; t <= 918; t++) {
     game.tick(sequence(t));
-    if (t >= 190) assert.equal(w.mark, t < 345 || t >= 709);
+    if (t >= 190) assert.equal(w.mark, t < 345 || t >= 806);
     // The first dodged kunai and three flanking blades are still planted.
     if (t === 344) assert.equal(game.anchors.length, 4);
     if (t === 345) {
       assert.ok(game.rewind);
-      assert.equal(Math.floor(w.energy), 8);
+      assert.equal(Math.floor(w.energy), 10);
       assert.ok(!w.mark && !game.anchors.length && !game.shots.some((s) => !s.id));
       assert.equal(game.fx.filter((e) => e.type === 'unseal').length, 5);
     }
@@ -523,5 +524,5 @@ test('Exhibition uses legal inputs and demonstrates both kits without refused co
   }
   assert.ok(dodged && reflected && !game.rewind);
   assert.equal(repeatWarps.size, 3);
-  assert.deepEqual([peak, staff, m.hp, w.hp], [8, 4, 32, 16]);
+  assert.deepEqual([peak, staff, m.hp, w.hp], [8, 4, 83.18, 78.4]);
 });

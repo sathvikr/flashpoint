@@ -347,17 +347,21 @@ window.makeCelLighting = (renderer, scene, matte) => {
       rigs[f.id].bones[f.id ? 'handL' : 'handR'].getWorldPosition(origin);
       sphere.value.set(origin.x, origin.y, origin.z, weight);
       tint.value.setHex(
-        f.id === 2
-          ? f.mode === 'super'
-            ? 0x74d9ff
-            : 0x994bff
-          : f.id
-            ? f.mode === 'nova'
-              ? 0x83ffce
-              : 0x79e9ff
-            : b.cut && f.mode === 'barrage'
-              ? 0xffce52
-              : 0x27dfff,
+        f.id === 3
+          ? f.mode === 'nova'
+            ? 0xff5618
+            : 0xf30d22
+          : f.id === 2
+            ? f.mode === 'super'
+              ? 0x74d9ff
+              : 0x994bff
+            : f.id
+              ? f.mode === 'nova'
+                ? 0x83ffce
+                : 0x79e9ff
+              : b.cut && f.mode === 'barrage'
+                ? 0xffce52
+                : 0x27dfff,
       );
     }
   }

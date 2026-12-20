@@ -62,7 +62,7 @@ class RoomLink {
 // start after two independent confirmations for its own match number.
 class DuelSession {
   // Peers simulate movement locally. Reject builds with different movement speeds.
-  static protocol = 3;
+  static protocol = 4;
   constructor({ seat, fighter, server, onStatus, onGame, onEnd, onFail }) {
     this.seat = seat;
     this.fighter = fighter;
@@ -149,7 +149,7 @@ class DuelSession {
           m.t !== 'hello' ||
           m.v !== DuelSession.protocol ||
           m.seat !== 1 - this.seat ||
-          ![0, 1, 2].includes(m.fighter) ||
+          ![0, 1, 2, 3].includes(m.fighter) ||
           m.seed !== m.seed >>> 0
         )
           return this.fail('Both players need the same game version.');
@@ -164,7 +164,7 @@ class DuelSession {
       }
       if (m.t === 'ready' && m.id === this.id + 1) {
         if (!this.seat) {
-          if (![0, 1, 2].includes(m.rival) || m.rival === this.fighter)
+          if (![0, 1, 2, 3].includes(m.rival) || m.rival === this.fighter)
             return this.fail('Invalid fighter.');
           this.rival = m.rival;
         }

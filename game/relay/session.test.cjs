@@ -68,7 +68,7 @@ async function pair(t, fighter) {
   relay.listen(0, '127.0.0.1');
   await once(relay, 'listening');
   const url = 'ws://127.0.0.1:' + relay.address().port + '/v1';
-  peers.push(client(url, 0, fighter), client(url, 1, 1 - fighter));
+  peers.push(client(url, 0, fighter), client(url, 1, fighter ? 0 : 1));
   const [host, guest] = peers;
   await host.session.connect();
   await until(peers, 'room code', () => host.code);
@@ -104,9 +104,9 @@ function sameGame([host, guest]) {
   assert.deepEqual(state(host), state(guest));
 }
 
-test('rejects a 2.0 peer before the mismatched Whis speeds can desync', () => {
+test('rejects a 2.1 peer before incompatible controls can desync', () => {
   const host = client('ws://127.0.0.1', 0, 1);
-  host.session.receive(JSON.stringify({ t: 'hello', v: 2, seat: 1, fighter: 0, seed: 1 }));
+  host.session.receive(JSON.stringify({ t: 'hello', v: 3, seat: 1, fighter: 0, seed: 1 }));
   assert.deepEqual(host.failures, ['Both players need the same game version.']);
   assert.equal(host.games.length, 0);
   assert.equal(host.session.closed, true);
@@ -188,4 +188,11 @@ test('confirmed KO requires fresh consent to rematch and handles a lost socket',
   host.session.link.socket.close();
   await until([], 'socket disconnect', () => peers.every((p) => p.session.closed));
   for (const p of peers) assert.deepEqual(p.failures, ['Your rival disconnected.']);
+});
+
+test('both seats negotiate the fourth fighter through room codes', async (t) => {
+  const peers = await pair(t, 3);
+  await start(peers, 1);
+  assert.equal(peers[0].games[0].p[0].id, 3);
+  sameGame(peers);
 });

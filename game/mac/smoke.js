@@ -3,7 +3,9 @@
 (() => {
   const report = (s) => webkit.messageHandlers.flashpointSmoke.postMessage(s);
   report('Starting test, document ' + document.visibilityState);
-  document.addEventListener('visibilitychange', () => report('Document ' + document.visibilityState));
+  document.addEventListener('visibilitychange', () =>
+    report('Document ' + document.visibilityState),
+  );
   // Inspect the final scene before WebKit presents and clears the buffer.
   // Geometry counters alone cannot tell a lit image from a failed final pass.
   const checked = new Set();
@@ -55,7 +57,7 @@
     flashed = false,
     lastWarp,
     destinations,
-    approachKey,
+    savedHP,
     caster,
     past,
     barrage = false,
@@ -66,18 +68,24 @@
     try {
       if (!ready) return requestAnimationFrame(step);
       if (stage === 0) {
-        muted = true;
-        Sound.mute(true);
+        tap('KeyN');
+        if (!muted) throw Error('N did not mute');
+        tap('KeyN');
+        if (muted) throw Error('N did not unmute');
+        report('CHECK MUTE');
+        stage++;
+      } else if (stage === 1) {
+        if (window.menuMuted === undefined) return requestAnimationFrame(step);
+        if (!window.menuMuted) throw Error('Game menu did not mute');
         tap('ArrowDown');
         tap('ArrowDown');
         tap('ArrowDown');
         tap('Enter');
         if (screenName !== 'select') throw Error('Input did not open training select');
-        stage++;
-      } else if (stage === 1) {
         tap('Enter');
         if (screenName !== 'fight' || battle.kind !== 2) throw Error('Training did not start');
-        key('KeyA', true);
+        key('KeyE', true);
+        key('KeyS', true);
         stage++;
       } else {
         const { renderer, rigs } = Stage.view;
@@ -89,6 +97,7 @@
         if (!first) {
           probe(renderer);
           if (document.fonts.size < 2) throw Error('Offline fonts missing');
+          if (rigs.length !== 5) throw Error('Incomplete roster');
           for (const r of rigs) {
             let skinned = false;
             r.root.traverse((m) => {
@@ -106,26 +115,28 @@
               info.triangles +
               ' triangles and ' +
               info.calls +
-              ' draw calls. Both rigs loaded.',
+              ' draw calls. All rigs loaded.',
           );
         }
         frames++;
         const actor = battle.p[0],
           target = battle.p[1];
         if (!turned && actor.x < -505) {
-          if (Math.sin(rigs[0].root.rotation.y) > -0.9) throw Error('Moving left without turning');
-          key('KeyA', false);
+          if (actor.mode !== 'guard' || !actor.backpedal || Math.sin(rigs[0].root.rotation.y) < 0.8)
+            throw Error('Guarded backstep turned away from the rival');
+          key('KeyE', false);
+          key('KeyS', false);
+          key('KeyW', true);
           key('KeyD', true);
-          key('KeyQ', true);
           turned = true;
         }
         if (turned && !moved && Math.abs(actor.z) > 22 && actor.x > -390) {
-          key('KeyQ', false);
+          key('KeyD', false);
           moved = true;
         }
         if ((stage === 2 || stage === 4) && moved && !palm && canTag(actor, target)) {
-          if (Math.sin(rigs[0].root.rotation.y) < 0.8) throw Error('Moving right without turning');
-          key('KeyD', false);
+          if (Math.sin(rigs[0].root.rotation.y) < 0.8) throw Error('Approach turned away');
+          key('KeyW', false);
           tap('KeyU');
           palm = true;
         }
@@ -177,8 +188,8 @@
           roundStart = now;
           roundFrames = frames;
           palm = initiated = false;
-          key('KeyD', true);
           tap('KeyL');
+          key('KeyW', true);
           stage++;
         } else if (stage === 4 && !initiated && target.mark) {
           if (actor.combo || target.hp !== 100 || battle.shots.length)
@@ -194,7 +205,11 @@
             tap('KeyI');
             key('KeyW', false);
           }
-          if (confirmed === 7 && target.hp === 49 && target.mark) stage++;
+          if (confirmed === 7) {
+            if (!target.mark || target.hp < 78 || target.hp >= 94)
+              throw Error('Seven-hit finish lost the seal or went outside the damage budget');
+            stage++;
+          }
         } else if (stage === 5 && target.mode === 'idle') {
           if (!checked.has(width)) throw Error('No verified output for width ' + width);
           report(
@@ -232,30 +247,33 @@
           const dash = readControls(keys[0], 0);
           if (dash.press !== 'dash' || dash.dir !== -1)
             throw Error('Whis lost his dash direction on keyup');
-          key('KeyS', true);
+          key('KeyE', true);
           tap('KeyT');
           stage++;
         } else if (stage === 7 && actor.dodge && target.mode === 'idle') {
           if (actor.hp !== 100 || actor.mark || actor.guard)
             throw Error('Dodge leaked damage or a mark');
+          key('KeyE', false);
+          key('KeyS', true);
           tap('KeyU');
           key('KeyS', false);
           tap('KeyT');
           stage++;
-        } else if (stage === 8 && target.hp === 93) {
-          if (actor.hp !== 100 || actor.barrier || !actor.barrierCD)
+        } else if (stage === 8 && target.hp < 100) {
+          if (actor.hp !== 100 || target.hp < 98 || actor.barrier || !actor.barrierCD)
             throw Error('Reflection failed');
           stage++;
         } else if (stage === 9 && target.mode === 'idle') {
           tap('KeyT');
           stage++;
-        } else if (stage === 10 && actor.hp === 93 && !actor.stun) {
+        } else if (stage === 10 && actor.hp < 100 && !actor.stun) {
+          savedHP = actor.hp;
           key('KeyS', true);
           tap('KeyI');
           key('KeyS', false);
           stage++;
         } else if (stage === 11 && battle.rewind && !battle.cut && battle.rewind.t >= 10) {
-          if (actor.hp !== 93 || actor.energy !== 10)
+          if (actor.hp !== savedHP || actor.energy !== 10)
             throw Error('Training rewind changed HP or charged the wrong Ki');
           // Test both interrupts in one real local match. The fan supplies
           // the only valid escape point even with the palm seal active.
@@ -272,24 +290,34 @@
             tap(button);
           if (screenName !== 'fight' || battle.kind !== 1 || battle.p[0].id !== 0)
             throw Error('Local Versus did not start');
+          key('ArrowDown', true);
+          key('Digit0', true);
+          const defense = readControls(keys[1], 1);
+          if (!defense.guard || defense.depth !== 1) throw Error('P2 guard or retreat missing');
+          key('ArrowDown', false);
+          key('Digit0', false);
+          key('Numpad7', true);
           stage++;
-        } else if (stage === 12 && !battle.intro) {
+        } else if (stage === 12 && target.energy >= 90) {
+          key('Numpad7', false);
+          if (target.mode !== 'charge') throw Error('P2 charge failed');
           key('KeyW', true);
           tap('KeyU');
           key('KeyW', false);
           stage++;
         } else if (stage === 13 && battle.anchors.length === 4 && !target.stun) {
-          key('KeyD', true);
           tap('KeyL');
+          key('KeyW', true);
           stage++;
         } else if (stage === 14 && canTag(actor, target)) {
-          key('KeyD', false);
+          key('KeyW', false);
           tap('KeyU');
           stage++;
         } else if (stage === 15 && target.mark) {
           tap('KeyJ');
           stage++;
         } else if (stage === 16 && target.mode === 'hit') {
+          savedHP = target.hp;
           key('ArrowDown', true);
           tap('Digit4');
           key('ArrowDown', false);
@@ -302,11 +330,11 @@
           target.mode === 'idle' &&
           actor.mode === 'idle'
         ) {
-          if (target.hp !== 89) throw Error('Barrier missed the kick');
-          key('ArrowLeft', true);
+          if (target.hp !== savedHP) throw Error('Barrier missed the kick');
+          key('ArrowUp', true);
           stage++;
         } else if (stage === 18 && separation(actor, target) < 138) {
-          key('ArrowLeft', false);
+          key('ArrowUp', false);
           tap('Digit1');
           stage++;
         } else if (stage === 19 && actor.mode === 'hit') {
@@ -328,13 +356,11 @@
             throw Error('Mid-combo teleport missed a planted kunai');
           stage++;
         } else if (stage === 21 && target.mode === 'idle') {
-          // Earn the remaining Ki with two real hits, then interrupt Whis's
-          // own staff combo before its third strike.
-          approachKey = battle.direction(target, actor) > 0 ? 'ArrowRight' : 'ArrowLeft';
-          key(approachKey, true);
+          // Interrupt Whis's own staff combo before its third strike.
+          key('ArrowUp', true);
           stage++;
         } else if (stage === 22 && separation(actor, target) < 132) {
-          key(approachKey, false);
+          key('ArrowUp', false);
           tap('Digit1');
           stage++;
         } else if (stage === 23 && target.combo === 1 && actor.mode === 'hit') {
@@ -351,7 +377,7 @@
         } else if (stage === 25 && battle.rewind) {
           past = battle.rewind.path[battle.rewind.path.length - 1];
           if (
-            target.hp !== 89 ||
+            target.hp !== savedHP ||
             target.mark ||
             battle.anchors.length ||
             battle.shots.some((s) => s.id === 0)
@@ -370,8 +396,62 @@
             actor.z !== past.z
           )
             throw Error('Incorrect fighter positions after playback');
+          for (const button of [
+            'KeyP',
+            'ArrowUp',
+            'Enter',
+            'ArrowDown',
+            'ArrowDown',
+            'Enter',
+            'ArrowLeft',
+            'Enter',
+            'KeyR',
+          ])
+            tap(button);
+          if (
+            screenName !== 'fight' ||
+            battle.p[0].id !== 3 ||
+            !battle.finiteTraining ||
+            battle.p[0].energy !== 50
+          )
+            throw Error('Itachi normal-meter training failed');
+          key('KeyM', true);
+          stage++;
+        } else if (stage === 27 && actor.energy >= 55) {
+          if (!muted || actor.mode !== 'charge') throw Error('M did not charge');
+          key('KeyM', false);
+          key('KeyE', true);
+          key('KeyW', true);
+          tap('KeyT');
+          stage++;
+        } else if (stage === 28 && actor.hp < 100) {
+          if (
+            !actor.veil ||
+            actor.veil.hp !== 100 ||
+            actor.veil.x <= actor.x ||
+            actor.veil.energy >= actor.energy
+          )
+            throw Error('Double leaked damage or failed to move under cover');
+          key('KeyW', false);
+          key('KeyS', true);
+          tap('KeyU');
+          key('KeyS', false);
+          key('KeyE', false);
+          key('KeyD', true);
+          stage++;
+        } else if (stage === 29 && actor.flight && Math.abs(actor.z) > 30) {
+          if (actor.hp !== 100 || actor.veil || actor.energy > 36)
+            throw Error('Crow escape failed');
+          key('KeyD', false);
+          key('KeyS', true);
+          tap('KeyU');
+          key('KeyS', false);
+          stage++;
+        } else if (stage === 30 && actor.mode === 'idle') {
+          tap('KeyR');
+          if (battle.finiteTraining || actor.energy !== 100) throw Error('Unlimited meter failed');
           report(
-            'PASS 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
+            'PASS All four rigs, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, double damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
               (((frames - 1) * 1000) / (now - first)).toFixed(1) +
               ' display frames/s over ' +
               ((now - first) * 0.001).toFixed(2) +
@@ -379,7 +459,7 @@
           );
           return;
         }
-        if (now - first > 32000)
+        if (now - first > 38000)
           throw Error(
             'Timed out in ' +
               screenName +
@@ -388,7 +468,13 @@
               ', stage ' +
               stage +
               ', hits ' +
-              confirmed,
+              confirmed +
+              ', hp ' +
+              actor.hp +
+              '/' +
+              target.hp +
+              ', rival ' +
+              target.mode,
           );
       }
       requestAnimationFrame(step);

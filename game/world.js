@@ -1502,7 +1502,186 @@ window.makeWorld3D = function makeWorld3D(scene) {
     pts.setY(i, slope(d) - 0.015 + (d > 4.5 ? range(-0.13, 0.12) : 0));
   }
   addStone(floor, true);
-  return function updateWorld(seconds, portrait = false, b) {
+  // Tsukuyomi replaces the scenery only on the captured player's screen.
+  // The lower hemisphere is a rippled reflection. The skinned silhouette
+  // and every sword have independent reflections in the same plane.
+  const eclipse = new T.Mesh(
+    sky.geometry,
+    new T.ShaderMaterial({
+      uniforms: { time: clock, paint: { value: wash } },
+      side: T.BackSide,
+      depthWrite: false,
+      vertexShader: sky.material.vertexShader,
+      fragmentShader: `
+      varying vec3 ray;
+      uniform sampler2D paint;
+      uniform float time;
+      void main(){
+        vec3 d=normalize(ray);
+        float h=abs(d.y);
+        vec2 bank=d.xz/(.32+h);
+        vec2 uv=bank*.32+.022*time;
+        vec3 cloud=texture2D(paint,uv).rgb;
+        float grain=texture2D(paint,uv*5.+cloud.rg*.4).g;
+        float w=cloud.r+.46*cloud.g+.16*grain;
+        vec3 crimson=mix(vec3(.096,.004,.051),vec3(.89,.045,.103),smoothstep(.32,.78,w));
+        vec3 sky=mix(vec3(1.,.29,.17),crimson,smoothstep(.0,.21,h));
+        float x=dot(vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x),d);
+        vec2 moon=vec2(1.07*x-.39,h-.136);
+        if(d.y<0.) {
+          float ripple=texture2D(paint,bank*vec2(5.,17.)+time*.068).r;
+          moon.x+=h*(ripple-.38)*.44;
+          moon.y+=h*(grain-.39)*.29;
+        }
+        float r=length(moon)/.136;
+        float a=atan(moon.y,moon.x)-.34*time-.96*r;
+        float blade=cos(a*3.)+.49*sin(a*6.+.7);
+        vec3 iris=mix(vec3(.94,.087,.067),vec3(1.,.54,.21),.39+w*.42);
+        iris*=.83+.16*grain+.12*cos(a*122.+7.*cloud.g);
+        float ink=1.-smoothstep(.22,.235,r);
+        ink=max(ink,smoothstep(.34,.38,blade+(.49-r)*1.3)*(1.-smoothstep(.66,.71,r)));
+        ink=max(ink,1.-smoothstep(.012,.024,abs(r-.738)));
+        ink=max(ink,smoothstep(.91,.95,r));
+        iris=mix(iris,vec3(.065,.002,.029),ink);
+        iris+=vec3(.99,.32,.12)*(1.-smoothstep(.02,.051,abs(r-.96)));
+        sky=mix(iris,sky,smoothstep(.976,1.01,r+.044*(grain-.38)));
+        sky+=vec3(.44,.023,.006)*exp(-4.*abs(r-1.));
+        if(d.y<0.) {
+          sky*=vec3(.46,.27,.29)*(.7+grain*.54)*(1.-.71*smoothstep(.12,.53,h));
+          sky+=vec3(.105,.019,.04)*smoothstep(.46,.61,cloud.g);
+        }
+        gl_FragColor=vec4(sky,1.);
+        ${outputPaint}
+      }`,
+    }),
+  );
+  eclipse.frustumCulled = false;
+  eclipse.renderOrder = -10;
+  eclipse.name = 'Tsukuyomi • eclipse';
+  scene.add(eclipse);
+
+  // One instanced mesh for the entire field. Section the blades across
+  // the grain so the pieces peel apart in the last moments of the bind.
+  const steel = [],
+    facets = [];
+  function facet(y0, y1, x0, x1, w0, w1, kind, shard) {
+    const a = [x0 - w0, y0, 0],
+      b = [x0 + w0, y0, 0],
+      d = [x1 - w1, y1, 0],
+      e = [x1 + w1, y1, 0];
+    const vertex = (p, k) => {
+      steel.push(...p);
+      facets.push(k, shard);
+    };
+    const lo = [x0, y0, w0 * 0.33],
+      hi = [x1, y1, w1 * 0.33];
+    for (const p of [a, lo, d, lo, hi, d]) vertex(p, kind);
+    for (const p of [lo, b, hi, hi, b, e]) vertex(p, kind + 0.34);
+    const edge = [x1 + w1 * 0.92, y1, 0.001],
+      edge0 = [x0 + w0 * 0.92, y0, 0.001];
+    for (const p of [edge0, b, e, edge0, e, edge]) vertex(p, 1);
+  }
+  for (let j = 0; j < 8; j++) {
+    const v = j / 8,
+      u = (j + 1) / 8;
+    facet(v * 1.4, u * 1.4, 0.09 * v * v, 0.09 * u * u, 0.047, 0.047, 0, j);
+  }
+  facet(1.39, 1.46, 0.09, 0.09, 0.075, 0.07, 0.7, 8);
+  facet(1.46, 1.518, 0.09, 0.09, 0.19, 0.165, 0.02, 8);
+  facet(1.518, 1.56, 0.09, 0.09, 0.087, 0.063, 0.56, 8);
+  for (let j = 0; j < 12; j++)
+    facet(1.56 + 0.036 * j, 1.596 + 0.036 * j, 0.09, 0.09, 0.054, 0.051, j % 2 ? 0.02 : 0.25, 9);
+  facet(1.992, 2.062, 0.09, 0.09, 0.075, 0.054, 0.73, 9);
+  const blades = new T.BufferGeometry();
+  blades.setAttribute('position', new T.Float32BufferAttribute(steel, 3));
+  blades.setAttribute('facet', new T.Float32BufferAttribute(facets, 2));
+  const swords = new T.InstancedMesh(
+    blades,
+    new T.ShaderMaterial({
+      side: T.DoubleSide,
+      uniforms: { remaining: { value: 0 }, shared: { value: 0 } },
+      vertexShader: `
+      attribute vec2 facet;
+      uniform float remaining,shared;
+      varying vec3 tone;
+      void main(){
+        vec4 anchor=instanceMatrix[3];
+        float distance=length(anchor.xz);
+        float seed=anchor.x*37.+anchor.z*51.;
+        float lag=5.*sin(seed*14.)+6.;
+        float rise=smoothstep(lag,lag+16.,180.-remaining);
+        vec3 p=position;
+        float slice=seed+21.*facet.y;
+        float shatter=1.-smoothstep(.0,9.+6.*abs(sin(slice)),remaining);
+        p.x+=sin(slice)*shatter*.86;
+        p.y+=shatter*(.3+.98*cos(slice))+shatter*position.x*sin(slice)*2.;
+        p.z+=shatter*cos(slice)*.76;
+        vec3 v=(instanceMatrix*vec4(p,1.)).xyz;
+        float mirror=sign(instanceMatrix[1].y);
+        vec2 cam=cameraPosition.xz-modelMatrix[3].xz;
+        float nearSide=dot(normalize(cam),normalize(anchor.xz));
+        float height=1.-smoothstep(.21,.86,nearSide);
+        if(distance<2.)rise*=.38+.62*height;
+        if(distance<2. && shared>.5)rise*=.76;
+        if(distance>2. && (nearSide>.38||shared>.5))rise=0.;
+        if(shared>.5 && mirror<.0)rise=0.;
+        v.y*=rise;
+        v.xz=mix(anchor.xz,v.xz,rise);
+        if(mirror<0.)v.x+=.023*sin(v.y*26.+remaining*.12);
+        tone=vec3(facet.x,mirror,(1.-shatter)*rise);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(v,1.);
+      }`,
+      fragmentShader: `
+      varying vec3 tone;
+      void main(){
+        if(tone.z<.05)discard;
+        vec3 color=mix(vec3(.004,.001,.009),vec3(.118,.007,.016),tone.x*tone.x);
+        if(tone.x>.96)color=vec3(1.,.173,.084);
+        if(tone.y<0.) color*=.28;
+        gl_FragColor=vec4(color,1.);
+        #include <colorspace_fragment>
+      }`,
+    }),
+    512,
+  );
+  const bladePose = new T.Object3D();
+  let instances = 0;
+  for (const [radius, num] of [
+    [1.42, 13],
+    [5.8, 42],
+    [8.8, 81],
+    [12.3, 120],
+  ]) {
+    for (let j = 0; j < num; j++) {
+      const a = (j * TAU) / num + range(-0.018, 0.018);
+      const d = radius * range(0.94, 1.06);
+      bladePose.position.set(d * cos(a), 0, d * sin(a));
+      bladePose.rotation.set(
+        range(-0.15, 0.15),
+        -a + PI * 0.5 + range(-0.54, 0.54),
+        range(-0.18, 0.18),
+      );
+      const scale = radius < 2 ? range(0.64, 0.87) : range(0.51, 1.57);
+      bladePose.scale.set(scale, scale, scale);
+      for (const mirror of [1, -1]) {
+        bladePose.scale.y = scale * mirror;
+        bladePose.updateMatrix();
+        swords.setMatrixAt(instances++, bladePose.matrix);
+      }
+    }
+  }
+  swords.name = 'Tsukuyomi • sword ranks';
+  swords.frustumCulled = false;
+  scene.add(swords);
+
+  return function updateWorld(seconds, portrait = false, b, target, privateView) {
+    swords.visible = !!target;
+    eclipse.visible = !!privateView;
+    if (target) {
+      swords.position.set(target.x / 143, 0, target.z / 143);
+      swords.material.uniforms.remaining.value = target.tsuku;
+      swords.material.uniforms.shared.value = privateView ? 0 : 1;
+    }
     clock.value = seconds;
     const storm = b?.p.find((f) => f.mode === 'kirin');
     sky.material.uniforms.storm.value =
@@ -1511,9 +1690,8 @@ window.makeWorld3D = function makeWorld3D(scene) {
           ? T.MathUtils.smoothstep(38 - b.cut, 0, 24)
           : 1 - T.MathUtils.smoothstep(storm.t, 38, 65)
         : 0;
-    if (portraitWorld.visible !== portrait) {
-      portraitWorld.visible = portrait;
-      daylight.forEach((mesh) => (mesh.visible = !portrait));
-    }
+    portraitWorld.visible = portrait;
+    const day = !portrait && !privateView;
+    if (daylight[0].visible !== day) daylight.forEach((mesh) => (mesh.visible = day));
   };
 };
