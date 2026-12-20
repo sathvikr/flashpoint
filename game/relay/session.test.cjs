@@ -14,7 +14,7 @@ const gameScript = new Script(
     .join('\n') + '\nDuelSession',
 );
 
-function client(server, seat, fighter) {
+function client(server, seat, fighter, runtime = {}) {
   // Each player owns a separate game runtime and a native WebSocket.
   const DuelSession = gameScript.runInNewContext({
     WebSocket,
@@ -25,6 +25,7 @@ function client(server, seat, fighter) {
     setInterval,
     clearInterval,
     Sound: { play() {} },
+    ...runtime,
   });
   const peer = { games: [], ends: 0, failures: [] };
   peer.session = new DuelSession({
@@ -58,7 +59,7 @@ async function until(peers, description, complete, advance) {
   }
 }
 
-async function pair(t, fighter) {
+async function pair(t, fighter, hostRuntime) {
   const relay = createRelay();
   const peers = [];
   t.after(async () => {
@@ -68,7 +69,7 @@ async function pair(t, fighter) {
   relay.listen(0, '127.0.0.1');
   await once(relay, 'listening');
   const url = 'ws://127.0.0.1:' + relay.address().port + '/v1';
-  peers.push(client(url, 0, fighter), client(url, 1, fighter ? 0 : 1));
+  peers.push(client(url, 0, fighter, hostRuntime), client(url, 1, fighter ? 0 : 1));
   const [host, guest] = peers;
   await host.session.connect();
   await until(peers, 'room code', () => host.code);
@@ -78,6 +79,32 @@ async function pair(t, fighter) {
   assert.equal(guest.session.fighter, fighter);
   assert.equal(guest.session.seed, host.session.seed);
   return peers;
+}
+
+// Advance the host's heartbeat clock without waiting 15 seconds in real time.
+// The guest can keep pinging even when its game loop has stopped sending input.
+async function timedPair(t) {
+  let now = 0,
+    heartbeat;
+  const peers = await pair(t, 0, {
+    performance: { now: () => now },
+    setInterval(fn) {
+      heartbeat = fn;
+      return fn;
+    },
+    clearInterval() {},
+  });
+  const host = peers[0].session;
+  function advance(ms) {
+    now += ms;
+    host.receive(JSON.stringify({ t: 'ping', at: now }));
+    heartbeat();
+  }
+  function stall() {
+    for (let i = 0; i < 20; i++) host.tick(() => ({}));
+    assert.equal(host.match.stalled, true);
+  }
+  return { peers, host, advance, stall };
 }
 
 async function start(peers, id) {
@@ -110,6 +137,67 @@ test('rejects a 3.0 peer before incompatible movement can desync', () => {
   assert.deepEqual(host.failures, ['Both players need the same game version.']);
   assert.equal(host.games.length, 0);
   assert.equal(host.session.closed, true);
+});
+
+test('a stalled match closes after 15 seconds without remote input despite pings', async (t) => {
+  const { peers, host, advance, stall } = await timedPair(t);
+  advance(20000); // Waiting at fighter selection does not consume the match timeout.
+  await start(peers, 1);
+  stall();
+  advance(14999);
+  assert.equal(host.closed, false);
+  advance(1);
+  assert.equal(host.closed, true);
+  assert.equal(peers[0].failures.length, 1);
+});
+
+test('input resumes play and gives a subsequent stall a fresh timeout', async (t) => {
+  const { peers, host, advance, stall } = await timedPair(t);
+  await start(peers, 1);
+  stall();
+  const frame = host.match.frame;
+  advance(14000);
+  peers[1].session.tick(() => ({}));
+  await until(
+    peers,
+    'host resumes',
+    () => host.match.frame > frame,
+    () => host.tick(() => ({})),
+  );
+  assert.equal(host.match.stalled, false);
+  stall();
+  advance(14999);
+  assert.equal(host.closed, false);
+  advance(1);
+  assert.equal(host.closed, true);
+});
+
+test('only a stalled match times out and a rematch resets the input deadline', async (t) => {
+  const { peers, host, advance, stall } = await timedPair(t);
+  await start(peers, 1);
+  advance(20000);
+  assert.equal(host.closed, false);
+  // Complete the last frame of the winning round on both clients.
+  for (const peer of peers) {
+    peer.games[0].intro = 0;
+    peer.games[0].score[0] = 2;
+    peer.games[0].ending = 111;
+  }
+  await until(
+    peers,
+    'results',
+    () => peers.every((p) => p.ends),
+    () => {
+      for (const peer of peers) peer.session.tick(() => ({}));
+    },
+  );
+  advance(20000);
+  await start(peers, 2);
+  stall();
+  advance(14999);
+  assert.equal(host.closed, false);
+  advance(1);
+  assert.equal(host.closed, true);
 });
 
 test('private room negotiates seats, exchanges attacks and reports a deliberate leave', async (t) => {

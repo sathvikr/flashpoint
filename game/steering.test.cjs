@@ -116,18 +116,21 @@ function cameraMatch(seat) {
   const camera = new THREE.PerspectiveCamera(43, 16 / 9, 0.042, 240);
   const direct = makeDirector(camera);
   let initial = true;
-  function advance(input) {
-    const real = tick(input);
+  function advance(input, other) {
+    const laneSign = context.strafeSign(b, input.guard, direct.strafeSign);
+    const real = tick({ ...input, dir: (input.dir || 0) * laneSign }, other);
     for (const f of b.p) rigs[f.id].root.position.set(f.x / 143, 0, f.z / 143);
     const extra = rigs[4].root;
     extra.visible = !!player.veil;
     if (extra.visible) extra.position.set(real.x / 143, 0, real.z / 143);
-    direct(b, rigs, b.time, 1, initial, false);
+    direct(context.battleView(b), rigs, b.time, 1, initial, false);
     initial = false;
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
     const project = (f) => new THREE.Vector3(f.x / 143, 1, f.z / 143).project(camera).x;
     return {
       right,
+      laneSign,
+      z: real.z,
       center: (project(real) + project(rival)) / 2,
       x: project(real),
       eye: camera.position.clone(),
@@ -142,12 +145,34 @@ test('movement camera frames the real owner and never rolls around the pair on a
       let prev = advance({});
       for (let n = 0; n < 130; n++) {
         const f = advance({ guard: guard && n < 96, dir: 1 });
-        assert.ok(f.right.z > 0.33, 'screen right inverted on tick ' + n);
-        assert.ok(f.right.dot(prev.right) > 0.996, 'yaw snapped on tick ' + n);
+        assert.ok(f.right.z * f.laneSign > 0.33, 'screen right inverted on tick ' + n);
+        assert.ok((f.z - prev.z) * f.right.z >= -0.001, 'D moved left on tick ' + n);
+        // The first E frame cuts to the other shoulder for player two.
+        if (!(seat && guard && n === 0))
+          assert.ok(f.right.dot(prev.right) > 0.996, 'yaw snapped on tick ' + n);
         assert.ok(Math.abs(f.center) < 0.27, 'camera stayed on the double on tick ' + n);
         assert.ok(Math.abs(f.x) < 0.92);
         if (guard && n === 96) assert.ok(f.eye.distanceTo(prev.eye) < 0.55, 'reveal camera jumped');
         prev = f;
+      }
+    }
+});
+
+test('releasing E after a pass and then pressing D keeps a steady screen direction', () => {
+  for (const seat of [0, 1])
+    for (const delay of [0, 10, 32]) {
+      const advance = cameraMatch(seat);
+      let previous;
+      for (let i = 0; i < 80; i++) previous = advance({ guard: true, depth: -1 });
+      for (let i = 0; i < 95; i++)
+        previous = advance({ guard: true }, { press: i === 2 ? 'super' : '' });
+      for (let i = 0; i < delay + 60; i++) {
+        const f = advance({ dir: i >= delay ? 1 : 0 });
+        assert.ok(f.eye.distanceTo(previous.eye) < 0.55, 'camera snap on reveal ' + i);
+        assert.ok(f.right.dot(previous.right) > 0.996, 'unexpected turn ' + i);
+        if (i >= delay)
+          assert.ok((f.z - previous.z) * f.right.z > 0.01, 'D went left after reveal ' + i);
+        previous = f;
       }
     }
 });
@@ -179,4 +204,66 @@ test('A+L and D+L dash down the same lane as a sidestep in both seats', () => {
         for (let i = 0; i < 10; i++) tick();
         assert.ok(dir * player.z > 440 && Math.abs(player.x - x) < 1);
       }
+});
+
+test('Itachi sees over his real shoulder on either side of a pass, even through a Rasengan cut and hit', () => {
+  for (const seat of [0, 1])
+    for (const through of [false, true]) {
+      const { b, player, rival, tick } = match(seat);
+      const camera = new THREE.PerspectiveCamera(43, 16 / 9, 0.042, 240);
+      const frame = makeDirector(camera);
+      const rigs = Array.from({ length: 5 }, () => ({
+        root: new THREE.Group(),
+        bones: Object.fromEntries(
+          ['head', 'footR', 'footL', 'handR'].map((k) => [k, new THREE.Object3D()]),
+        ),
+      }));
+      let sawCut = false,
+        sawContact = false,
+        resumes = false;
+      for (let t = 0; t < 170; t++) {
+        const real = tick(
+          { guard: true, depth: t < 80 ? (through ? -1 : 1) : 0 },
+          { press: t === 82 ? 'super' : '' },
+        );
+        for (const [slot, f] of [
+          [0, rival],
+          [3, player],
+          [4, real],
+        ]) {
+          const r = rigs[slot];
+          r.root.position.set(f.x / 143, f.y / 143, f.z / 143);
+          for (const bone of Object.values(r.bones)) bone.position.copy(r.root.position);
+        }
+        const cut = b.cut,
+          stop = b.stop;
+        const view = context.battleView(b);
+        assert.equal(!!view.cut || !!view.impactSide, false);
+        assert.equal(b.cut, cut);
+        assert.equal(b.stop, stop);
+        b.localSeat = 1 - seat;
+        assert.equal(context.battleView(b), b, 'changed the rival camera');
+        b.localSeat = seat;
+        frame(view, rigs, b.time, 1, t === 0, false);
+        if (t < 70) continue;
+        const at = rigs[4].root.position;
+        const forward = rigs[0].root.position.clone().sub(at).normalize();
+        const behind = at.clone().sub(camera.position);
+        assert.ok(
+          behind.dot(forward) > 1.65,
+          'camera on the wrong side on tick ' + t + ' seat ' + seat,
+        );
+        assert.ok(behind.length() < 5.5, 'camera still framing the double at ' + t);
+        for (const r of [rigs[0], rigs[4]]) {
+          const pos = r.root.position.clone();
+          pos.y += 1;
+          const point = pos.project(camera);
+          assert.ok(Math.abs(point.x) < 0.92 && Math.abs(point.y) < 0.9, 'lost subject ' + t);
+        }
+        if (cut) sawCut = true;
+        if (b.impactSide) sawContact = true;
+        if (sawContact && !stop) resumes = true;
+      }
+      assert.ok(sawCut && sawContact && resumes);
+    }
 });

@@ -1,0 +1,78 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+test('Rasengan Drop renders its ground burst and the strike on a concealed double', () => {
+  const runtime = vm.createContext({
+    Sound: { play() {} },
+    document: { querySelector: () => ({ getContext: () => ({}) }) },
+  });
+  runtime.window = runtime;
+  for (const name of ['three.min', 'battle', 'paint', 'effects', 'arena']) {
+    const code = readFileSync(join(__dirname, name + '.js'), 'utf8');
+    vm.runInContext(code, runtime, { filename: name + '.js' });
+  }
+  const { THREE, makeEffects3D } = runtime;
+  const b = vm.runInContext('new Battle(3, 3, 1, true, 0)', runtime);
+  b.intro = 0;
+  b.localSeat = 0;
+  b.p[0].x = -68;
+  b.p[1].x = 68;
+  const rigs = [0, 1, 2, 3, 3].map(() => ({ root: { visible: false } }));
+  const fx = makeEffects3D(new THREE.Scene(), new THREE.PerspectiveCamera(), rigs);
+  for (let i = 0; i < 93; i++) {
+    b.tick([
+      { dir: 1, depth: 0, guard: true, walk: true },
+      { dir: 0, depth: 0, walk: true, press: i === 0 ? 'shot' : i === 34 ? 'nova' : '' },
+    ]);
+  }
+  assert.equal(b.p[1].mode, 'nova');
+  assert.equal(b.p[1].t, 20);
+  assert.ok(b.p[0].veil && b.p[0].hp < 100);
+  assert.equal(b.fx.filter((e) => e.type === 'hit').length, 2);
+  fx.update(b, b.time + 0.5);
+});
+
+test('one failed render leaves a scheduled frame, active controls and a clean HUD', () => {
+  const source = readFileSync(join(__dirname, 'game.js'), 'utf8');
+  let next,
+    frames = 0,
+    ticks = 0,
+    resets = 0;
+  const context = vm.createContext({
+    requestAnimationFrame(cb) {
+      next = cb;
+    },
+    tick() {
+      ticks++;
+    },
+    play() {
+      if (++frames === 1) throw Error('bad effect');
+    },
+    screenName: 'fight',
+    battle: { p: [] },
+    menuTicks: 30,
+    c: {
+      setTransform() {},
+      reset() {
+        resets++;
+      },
+    },
+    surface: {},
+    Sound: {},
+    Stage: { view: {} },
+    regions: [],
+  });
+  const run = vm.runInContext(
+    source.slice(source.indexOf('let prev ='), source.indexOf('const lettering')) + '\nloop',
+    context,
+  );
+  assert.throws(() => run(100), /bad effect/);
+  assert.equal(typeof next, 'function');
+  next(117);
+  assert.equal(frames, 2);
+  assert.equal(ticks, 1);
+  assert.equal(resets, 1);
+});

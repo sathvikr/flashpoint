@@ -2851,7 +2851,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
       if (elapsed > 16) return;
       if (e.attackerId === 1 && (e.attack === 'barrage' || e.attack === 'nova')) return;
       const attacker = b.p.find((f) => f.id === e.attackerId);
-      const move = attacker?.mode === e.attack ? bladeMode(attacker) : e.attack;
+      // A ground burst has no attached attacker or move.
+      const move = attacker && attacker.mode === e.attack ? bladeMode(attacker) : e.attack;
       const close =
         move &&
         !(e.attackerId === 2 && !['jab', 'kick', 'arc', 'wheel', 'air', 'brand'].includes(move)) &&
@@ -2913,7 +2914,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
   }
   const showDragon = window.makeKirin?.(scene, rigs, camera);
   const showGuardian = window.makeSusanoo?.(scene, rigs, camera);
-  function update(b, time) {
+  function update(b, time, action = b) {
     showGuardian?.(b, time);
     showDragon?.(b, time);
     light.intensity = 0;
@@ -2961,7 +2962,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
           glint(p, 0.038, 0.33, garnet, 1 - u);
           sprites.push({ kind: 'light', p, color: '#ff0808', alpha: 1 - u, size: 0.47 });
         }
-    } else for (const f of b.p) fighter(f, b, time);
+    } else for (const f of b.p) fighter(f, action, time);
     if (!b.cut && !privateScene) {
       if (b.rewind) rewindTrail(b.rewind, b.stop ? 0 : time - b.time);
       for (const zone of b.zones) flameField(zone, time);

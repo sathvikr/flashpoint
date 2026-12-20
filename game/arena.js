@@ -162,7 +162,7 @@ const Stage = (() => {
       return b;
     });
   }
-  function draw(b, sub = 0, portrait = false) {
+  function draw(b, sub = 0, portrait = false, action = b) {
     if (!renderer && !unable) build();
     if (unable) {
       rect(0, 0, 1280, 720, black);
@@ -224,7 +224,9 @@ const Stage = (() => {
       )
         body.visible = false;
       r.shadow.visible = body.visible;
-      const blend = (u, v) => unit * lerp(u ?? v, v, sub);
+      // The private actor's last step must not replay each frame of hit-stop.
+      const fraction = f === itachi?.veil && (action.cut || action.stop) ? 1 : sub;
+      const blend = (u, v) => unit * lerp(u ?? v, v, fraction);
       body.position.set(blend(f.lastX, f.x), blend(f.lastY, f.y), blend(f.lastZ, f.z));
       if (slot === 2 && clone) {
         const foe = b.p[1 - b.p.indexOf(itachi)];
@@ -257,12 +259,12 @@ const Stage = (() => {
       poseFighter(
         r,
         pose,
-        b,
+        action,
         time,
         dt,
         reset || revealed || (slot === 2 && extraPose !== lastExtra),
       );
-      r.head.emote?.(pose, time, b);
+      r.head.emote?.(pose, time, action);
       r.shadow.position.set(body.position.x, 0.012, body.position.z);
       r.shadow.material.opacity = 0.74 / (1 + body.position.y * 2.1);
       for (const { spot, bone } of r.contact) {
@@ -280,7 +282,7 @@ const Stage = (() => {
     direct(b, rigs, time, dt, reset, portrait);
     lighting.update(b, time, rigs);
     animateWorld(time / 60, portrait, b, captive, privateView);
-    fx.update(b, time);
+    fx.update(b, time, action);
     compose(scene, camera, b, rigs, time, portrait);
     if (!portrait) fx.overlay(b, time);
   }
@@ -297,21 +299,27 @@ const Stage = (() => {
     hide() {
       if (renderer) renderer.domElement.hidden = true;
     },
+    strafeSign(b, guard) {
+      return strafeSign(b, guard, previous === b.p ? direct?.strafeSign : 1);
+    },
     get view() {
       return { camera, renderer, rigs, scene };
     },
   };
 })();
 function arena(b, sub = 0) {
-  Stage.draw(b, sub);
+  // Keep the attacker's charge pose, effects and timing even when the
+  // local player watches from behind Itachi instead of the close-up.
+  const view = battleView(b);
+  Stage.draw(view, sub, false, b);
   if (b.film) {
     rect(0, 0, 1280, 38, '#040614');
     rect(0, 682, 1280, 38, '#040614');
     return;
   }
-  if (b.impactSide) return;
-  if (!b.cut) drawDuelHUD(b);
-  else {
+  if (view.impactSide) return;
+  if (!view.cut) drawDuelHUD(view);
+  if (b.cut) {
     const namesByMove = {
       super: ['Rasengan', 'Divine Light', 'Chidori', 'Amaterasu'],
       barrage: ['Yellow Flash', 'Pillar of Light', 'Rinnegan Barrage', 'Tsukuyomi'],

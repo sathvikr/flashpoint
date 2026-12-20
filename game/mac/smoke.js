@@ -66,6 +66,36 @@
     confirmed = 0,
     sideStart,
     sideRight;
+  // Reproduce the seal and Rasengan Drop on the hidden player's double.
+  // Exercise the packaged WebGL pass at the wind-up, impact and recovery.
+  function checkRasengan() {
+    const duel = new Battle(3, 3, 1, true, 0);
+    duel.intro = 0;
+    duel.localSeat = 0;
+    duel.netSeed = 94;
+    const [itachi, minato] = duel.p;
+    itachi.x = -68;
+    minato.x = 68;
+    for (let frame = 0; frame < 125; frame++) {
+      duel.tick([
+        { walk: true, guard: true, dir: 1, depth: 0 },
+        { walk: true, dir: 0, depth: 0, press: frame === 0 ? 'shot' : frame === 34 ? 'nova' : '' },
+      ]);
+      if (![42, 92, 124].includes(frame)) continue;
+      if (frame === 42 && !duel.cut) throw Error('Missing Rasengan wind-up');
+      if (frame === 92 && (minato.t !== 20 || duel.fx.filter((e) => e.type === 'hit').length !== 2))
+        throw Error('Missing Rasengan Drop burst');
+      if (frame === 124 && (duel.stop || itachi.hp >= 100 || itachi.veil?.hp !== 100))
+        throw Error('Failed to resume after hitting the double');
+      for (const seat of [0, 1]) {
+        duel.localSeat = seat;
+        arena(duel, 0.5);
+        const { rigs, renderer } = Stage.view;
+        if (rigs[4].root.visible !== !seat || renderer.getContext().getError())
+          throw Error('Genjutsu visibility or render failure');
+      }
+    }
+  }
   function step(now) {
     try {
       if (!ready) return requestAnimationFrame(step);
@@ -480,8 +510,9 @@
           const toward = new THREE.Vector3(target.x - actor.x, 0, target.z - actor.z).normalize();
           if (heading.dot(toward) < 0.96) throw Error('Itachi facing stale target');
           key('KeyD', false);
+          checkRasengan();
           report(
-            'PASS Hidden and revealed sidestep, facing and camera, all four rigs, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, double damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
+            'PASS Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all four rigs, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, double damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
               (((frames - 1) * 1000) / (now - first)).toFixed(1) +
               ' display frames/s over ' +
               ((now - first) * 0.001).toFixed(2) +

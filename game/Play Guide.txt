@@ -1,4 +1,4 @@
-FLASHPOINT 3.1    /    MINATO  ·  WHIS  ·  SASUKE  ·  ITACHI
+FLASHPOINT 3.2    /    MINATO  ·  WHIS  ·  SASUKE  ·  ITACHI
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -32,7 +32,8 @@ energy. The gold hint at the bottom shows the current setting.
 
 ONLINE VERSUS
 
-Both players need version 3.1. In Online Versus, press
+For the latest fixes, both players should use 3.2.
+In Online Versus, press
 Left or Right to choose a fighter and select Create Room. Send your
 friend the six-character code. They choose Join Room, enter the code
 and press Enter. They can choose any remaining fighter with Left
@@ -44,7 +45,9 @@ YOU next to your fighter. Only Itachi sees his hidden position.
 Only the captured player sees the sword world during Tsukuyomi.
 During play, Esc opens the leave prompt. The fight continues. Press
 Enter to leave or Esc to resume fighting. Both players must agree to
-a rematch.
+a rematch. If your rival stops sending controls, the match waits
+up to 15 seconds for them to return before closing. Start a new
+room to play again.
 
 Rooms use the Flashpoint relay on Railway. Only match messages and
 controller inputs are exchanged. Offline modes work without a network.
@@ -271,9 +274,11 @@ the double disappears. A seal you had before hiding stays. Watch for
 shots and flames near your landing spot. Your rival still pays for
 every technique they spent on the double.
 
-In Single Battle and online, you see both bodies when playing Itachi.
+In Single Battle, Training and online, the camera follows the real
+Itachi over his shoulder while you hold E. You can walk past your
+rival and watch them hit the double. A and D follow your screen.
 Stripes on your health bar show the damage your rival thinks you took.
-DOUBLE shows the apparent HP. Training also shows both bodies and bars.
+DOUBLE shows the apparent HP. Look for the red outline on the double.
 In Local Versus both players see only the double. Steer by feel.
 
 Crow flight spends 20 chakra for the first half second, then 10 per

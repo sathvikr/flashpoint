@@ -1,4 +1,34 @@
 'use strict';
+// Only the owner sees past the double. Keep the common cut and hit timers
+// running in combat while drawing the owner's live arena and meters.
+function battleView(b) {
+  if (b.film || b.kind === 1 || (!b.cut && !b.impactSide)) return b;
+  const player = b.p[b.localSeat ?? 0];
+  if (!player.veil || !b.showTruth(player)) return b;
+  return Object.assign(Object.create(b), { cut: 0, impactSide: 0 });
+}
+
+// Which side of the lateral movement lane is the rival on? This also
+// handles a simultaneous E + D before the first private frame is rendered.
+function shoulderSide(b) {
+  const i = b.localSeat ?? 0;
+  const real = b.p[i].veil || b.p[i],
+    rival = b.p[1 - i];
+  const lane = real.steering || b.moveAxis;
+  return sign((rival.x - real.x) * lane.x + (rival.z - real.z) * lane.z);
+}
+
+// Convert the local key before the input is sent. Both peers still simulate
+// the same signed world movement independent of which camera they render.
+function strafeSign(b, guard, current) {
+  if (b.kind === 1 || b.film) return 1;
+  const f = b.p[b.localSeat ?? 0];
+  if (f.id !== 3) return 1;
+  if (guard && !f.veil && !f.guardLatch && !f.flight && !f.stun && !f.airborne)
+    return shoulderSide(b);
+  return current ?? 1;
+}
+
 // A two-subject camera. All distances are in metres. The baseline is the
 // line between the actors, with an unbroken orientation through cross-ups.
 window.makeDirector = function (camera) {
@@ -58,11 +88,18 @@ window.makeDirector = function (camera) {
     impact = 0,
     beat = 0,
     stride = 0;
-  return function frame(b, rigs, clock, dt, reset, portrait) {
+  let shoulder = 0,
+    mirror = 1,
+    wasPrivate = false;
+  function frame(b, rigs, clock, dt, reset, portrait) {
     const [a, b2] = b.p;
     // Only the owner's private view follows the live body. For every other
     // camera the public fighter is the sole source of position and motion.
-    const owner = b.p.find((f) => f.veil && b.showTruth(f) && rigs[4]?.root.visible);
+    const local = b.p[b.localSeat ?? 0];
+    const owner =
+      !portrait && !b.film && local.veil && b.showTruth(local) && rigs[4]?.root.visible
+        ? local
+        : null;
     const track = (f) => rigs[f === owner ? 4 : f.id].root.position;
     const p = track(a),
       other = track(b2);
@@ -106,9 +143,13 @@ window.makeDirector = function (camera) {
     const incoming = marker?.attacker === ninja.id && !marker.guard;
     const launchAge = incoming && marker.launch ? age : 1000;
     const airborneChase =
-      !owner && launchAge < 48 && ['barrage', 'finish', 'super'].includes(marker.attack);
+      !owner &&
+      !shoulder &&
+      launchAge < 48 &&
+      ['barrage', 'finish', 'super'].includes(marker.attack);
     const since = clock - b.time + attacker.t - attacker.contactTick;
-    const nearAttack = !owner && shot && !b.cut && half < 2.5 && since < 7 && launchAge > 16;
+    const nearAttack =
+      !owner && !shoulder && shot && !b.cut && half < 2.5 && since < 7 && launchAge > 16;
     const pulse =
       marker?.attacker === attacker.id && !marker.guard && age < 15
         ? curve(-1, 2, age) * (1 - curve(2, 14, age))
@@ -180,7 +221,10 @@ window.makeDirector = function (camera) {
     // stable ground reference drives both local seats and both online views.
     // Keep the original camera choreography for the film and attack cuts.
     const lane = owner?.veil.steering || b.moveAxis;
-    const steering = !!owner || !!b.settle || b.p.some((f) => f.flight || f.steering);
+    // Finish handing the view back even if the other fighter is still in
+    // recovery. Keep the chosen side while idle or continuing a sidestep.
+    const returning = !reset && (shoulder > 0 || (mirror < 0 && !swing));
+    const steering = !!owner || returning || !!b.settle || b.p.some((f) => f.flight || f.steering);
     const walking =
       !b.film &&
       !portrait &&
@@ -188,13 +232,41 @@ window.makeDirector = function (camera) {
       !b.rewind &&
       !b.impactSide &&
       (steering || (!swing && !chase && b.p.some((f) => f.drift)));
-    if (walking) {
-      const travelBearing = atan2(-lane.z, lane.x);
-      goal = travelBearing - (0.78 + 0.41 * range) + 0.026 * sin(seconds * 0.71);
+    const entering = owner && (!wasPrivate || reset);
+    wasPrivate = !!owner;
+    const travelBearing = atan2(-lane.z, lane.x);
+    const real = owner === b2 ? other : p,
+      foe = owner === b2 ? p : other;
+    const wrap = (v) => atan2(sin(v), cos(v));
+    if (owner) {
+      // Aim from the moving body, even if a cinematic attack hits the decoy.
+      // A pass can turn the shot around. A sustained sidestep cannot.
+      const dx = foe.x - real.x,
+        dz = foe.z - real.z;
+      if (entering) mirror = shoulderSide(b);
+      else if (!owner.veil.steering && abs(dx * lane.x + dz * lane.z) > 0.32)
+        mirror = shoulderSide(b);
+      const rear = travelBearing - (mirror * Math.PI) / 2;
+      const aim = atan2(-dx, -dz) + lerp(0.75, 0.38, range);
+      goal = half < 0.16 && !entering ? yaw : rear + clamp(wrap(aim - rear), -1.04, 1.04);
+      if (entering && (cos(goal - yaw) < 0 || mirror * sin(travelBearing - yaw) < 0)) yaw = goal;
+    } else {
+      if (reset || !walking) mirror = 1;
+      if (walking)
+        goal = travelBearing - mirror * (0.78 + 0.41 * range) + 0.026 * sin(seconds * 0.71);
     }
+    shoulder = owner ? 1 : reset || !walking ? 0 : max(0, shoulder - dt / 18);
     const changing = abs(a.vz) + abs(b2.vz) > 1;
-    const error = atan2(sin(goal - yaw), cos(goal - yaw));
-    if (walking) yaw += reset ? error : clamp(error * approach(0.15), -0.047 * dt, 0.047 * dt);
+    let error = wrap(goal - yaw);
+    // At an exact half-turn choose the shorter path to the side view.
+    if (owner && abs(error) > 2.9) error = abs(error);
+    if (owner) {
+      const speed = owner.veil.steering ? 0.047 : 0.105;
+      yaw += reset ? error : clamp(error * approach(0.22), -speed * dt, speed * dt);
+      // If a sidestep starts during a turn, keep that side until key-up.
+      if (!owner.veil.steering) mirror = sign(sin(travelBearing - yaw));
+    } else if (walking)
+      yaw += reset ? error : clamp(error * approach(0.15), -0.047 * dt, 0.047 * dt);
     else
       yaw +=
         error *
@@ -259,7 +331,7 @@ window.makeDirector = function (camera) {
       trace.y = clamp(trace.y, look.y - 0.46, look.y + 0.4);
       look.lerp(trace, weight);
     }
-    if (!owner && chase > 0.01) {
+    if (!owner && !shoulder && chase > 0.01) {
       hook.copy(rigs[whis.id].root.position);
       hook.y += 0.81;
       look.lerp(hook, 0.19 * chase);
@@ -469,6 +541,36 @@ window.makeDirector = function (camera) {
       roll = -0.042 * sin(u * 6.28);
       lens = 44;
     }
+    // Keep the controlled body close to the lens and the target clear of
+    // its shoulder. The decoy can fall out of frame. Ease back on release.
+    if (shoulder > 0) {
+      const anchor = rigs[owner ? 4 : local.id].root.position;
+      const rival = rigs[local === a ? b2.id : a.id].root.position;
+      front.set(sin(yaw), 0, cos(yaw));
+      side.set(front.z, 0, -front.x);
+      trace.subVectors(rival, anchor);
+      const depth = max(0, -trace.dot(front));
+      const lateral = trace.dot(side);
+      // Open the shot before the teleport above the double. Waiting for
+      // Minato's feet to leave the ground would force a one-frame pullback.
+      const attacker = local === a ? b2 : a;
+      const drop =
+        !attacker.id && attacker.mode === 'nova'
+          ? curve(0, 9, attacker.t) * (1 - curve(13, 23, attacker.t))
+          : 0;
+      const rise = max(min(rival.y, 2), 1.46 * drop);
+      const arm = 3.42 + 0.22 * curve(0, 2, rise) + 0.62 * drop;
+      const shift = clamp((lateral * arm) / (2 * arm + depth), -1.16, 1.16);
+      hook.copy(anchor).addScaledVector(side, shift);
+      hook.y += 1.01 + 0.38 * rise;
+      look.lerp(hook, shoulder);
+      hook.addScaledVector(front, arm);
+      hook.y += 0.88 + 0.32 * (1 - range);
+      camera.position.lerp(hook, shoulder);
+      lens = lerp(lens, 44, shoulder);
+      roll *= 1 - shoulder;
+    }
+    frame.strafeSign = mirror;
     // Damped, time-continuous impact noise, never per-render randomness.
     const shake = b.shake * 0.0036;
     camera.position.x += shake * sin(clock * 1.83);
@@ -484,7 +586,7 @@ window.makeDirector = function (camera) {
         tanX = tanY * camera.aspect;
       let need = 0;
       for (const f of b.p) {
-        const rig = rigs[f.id];
+        const rig = rigs[f === owner ? 4 : f.id];
         const showStaff =
           f.id === 1 &&
           (f.mode === 'nova' ||
@@ -509,8 +611,8 @@ window.makeDirector = function (camera) {
           );
         }
       }
-      // A visible clone or a privately controlled body can widen this view.
-      if (rigs[4]?.root.visible) {
+      // A scripted combo clone still needs room in the shot.
+      if (!owner && rigs[4]?.root.visible) {
         eyeSpace.copy(rigs[4].root.position).y += 1;
         eyeSpace.applyMatrix4(camera.matrixWorldInverse);
         need = max(
@@ -519,11 +621,12 @@ window.makeDirector = function (camera) {
           eyeSpace.z + (abs(eyeSpace.y) + 1.12) / (0.88 * tanY),
         );
       }
-      safety = max(need, reset ? 0 : safety * Math.exp(-dt * 0.115));
+      safety = max(need, reset || entering ? 0 : safety * Math.exp(-dt * 0.115));
       if (safety > 0.001) {
         camera.translateZ(safety);
         camera.updateMatrixWorld();
       }
     }
-  };
+  }
+  return frame;
 };

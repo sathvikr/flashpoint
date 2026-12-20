@@ -155,7 +155,9 @@ function full() {
   else root.requestFullscreen?.().catch(() => {});
 }
 function horizontal(map) {
-  return Number(held.has(map[1])) - Number(held.has(map[0]));
+  const dir = Number(held.has(map[1])) - Number(held.has(map[0]));
+  if (!dir || map !== keys[0]) return dir;
+  return dir * Stage.strafeSign(battle, held.has(guardKeys[0]));
 }
 function toggleMute() {
   muted = !muted;
@@ -810,6 +812,21 @@ function tick() {
 let prev = 0,
   carry = 0;
 function loop(ms) {
+  // A failed effect must not cancel the next simulation tick or strand the
+  // other client. Report the original exception and discard partial paint.
+  requestAnimationFrame(loop);
+  try {
+    drawFrame(ms);
+  } catch (error) {
+    carry = 0;
+    regions = [];
+    if (c.reset) c.reset();
+    else surface.width = surface.width;
+    Stage.view.renderer?.setRenderTarget(null);
+    throw error;
+  }
+}
+function drawFrame(ms) {
   carry += Math.min(72, ms - (prev || ms));
   prev = ms;
   while (carry >= 1000 / 60) {
@@ -839,7 +856,6 @@ function loop(ms) {
       brush(x - 125, -28, 135, 772, black, 4);
     }
   }
-  requestAnimationFrame(loop);
 }
 const lettering = Object.entries(fontData).map(async ([family, data]) => {
   const src = Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0));

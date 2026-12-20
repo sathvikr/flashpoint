@@ -110,6 +110,9 @@ class DuelSession {
     this.timer = setInterval(() => {
       const now = performance.now();
       if (now - this.lastPacket > 15000) return this.fail('Connection lost.');
+      // A peer can still answer pings after its game loop stops sending controls.
+      if (this.playing && this.match.stalled && now - this.lastRemoteInput >= 15000)
+        return this.fail('Your rival stopped sending inputs. Start a new match.');
       this.send({ t: 'ping', at: Math.floor(now) });
     }, 1000);
     this.send({
@@ -171,7 +174,11 @@ class DuelSession {
         this.remoteReady = true;
         this.startIfReady();
       } else if (m.t === 'input' && m.id === this.id && this.match) {
-        if (!this.match.done) this.match.receive(m);
+        if (this.match.done) return;
+        const next = this.match.nextRemote;
+        this.match.receive(m);
+        // Checkpoints share the input channel but do not advance the simulation.
+        if (this.match.nextRemote > next) this.lastRemoteInput = this.lastPacket;
       } else this.fail('Match out of sync. Send a new invite.');
     } catch {
       this.fail('Invalid game data.');
@@ -196,6 +203,7 @@ class DuelSession {
       fail: (reason) => this.fail(reason),
     });
     this.localReady = this.remoteReady = false;
+    this.lastRemoteInput = performance.now();
     this.playing = true;
     this.onGame(game);
   }
