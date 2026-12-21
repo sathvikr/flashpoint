@@ -158,6 +158,9 @@ class NetMatch {
       });
     const actors = b.p.map((f) => ({
       ...f,
+      // A blade in flight during Flash Dance has left b.anchors. A late
+      // dodge can put it back, so preserve its retry state independently.
+      ...(f.dance?.anchor && { dance: { ...f.dance, anchor: copy(f.dance.anchor) } }),
       veil: f.veil && copyActor(f.veil),
       followUps: f.followUps.slice(),
       trail: f.trail.map(copy),

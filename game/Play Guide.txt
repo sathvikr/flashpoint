@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.17
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.18
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -33,7 +33,7 @@ energy. The bottom row shows the current setting.
 
 TRAINING TOOLS
 
-C                Toggle the Whis dummy's fifth-hit counter on or off.
+C                Toggle the Whis dummy's seventh-hit counter on or off.
 V                Reset positions and health. Keep meter and speed settings.
 G                Cycle through half speed, quarter speed and normal speed.
 Space            Freeze or resume the action.
@@ -46,6 +46,10 @@ The yellow section marks the active frames. The white line tracks time.
 T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
+
+Use 3.18 or later on both Macs for the new damage, defense costs,
+seventh-hit counter and Flash Dance retries. When you play against
+an older build, both fighters use the older version's balance.
 
 Use 3.17 or later on both Macs for Minato's W+I attack priority.
 
@@ -260,8 +264,9 @@ or lunges a short distance if the rival is unmarked.
 
 FLASH DANCE    /    HOLD W+I
 
-Throw W+U and let your kunai land. Hold W+I (Up+5 for Player 2,
-Up+Y on a controller). Each pass spends 3 Chakra and one planted kunai.
+Throw five kunai with W+U. Minato recovers on frame 32. Once they
+land, hold W+I (Up+5 for Player 2, Up+Y on a controller). Each pass
+spends 3 Chakra and one planted kunai.
 Minato flashes out to a distant blade and returns to the blade
 closest to your rival. He dashes from there to meet a moving target.
 If every blade is too far away to start, you keep your kunai and
@@ -270,6 +275,13 @@ Chakra. A palm mark lets Minato return directly from any distance.
 Every clean slash deals 3 HP, including the final spin. Four hits
 deal 12 HP for 12 Chakra. A fresh string can land seven cuts before
 the combo limit, leaving any extra blades in play.
+
+If Whis dodges with Ultra Instinct, Obito phases through the slash
+or Itachi's E double takes it, your spent kunai returns once. It
+keeps the time it had left. Hold W+I to continue. Each retry still
+costs 3 Chakra. Each of those defenses drains an extra 12 Ki or
+Chakra per slash, even on a retry. A normal block, Angel Barrier
+or Mirror Genjutsu spends the blade without that drain.
 
 Flash Dance and Yellow Flash win attack clashes from startup through
 the last active strike, including the chase between slashes. Guards,
@@ -325,8 +337,8 @@ Divine Light             I                 5
 Pillar of Light          W+I               Up+5
 Temporal Do-Over (90 Ki) S+I               Down+5
 
-Whis takes four clean hits, then dodges the fifth and strikes back
-automatically at no Ki cost. Watch COUNTER below the barrier meter.
+Whis takes six clean hits, then dodges the seventh and strikes back
+for 1.54 HP at no Ki cost. Watch COUNTER below the barrier meter.
 The silver star lights up when the next hit can trigger the counter.
 S still moves you backward. It has no effect on the count.
 
@@ -337,9 +349,11 @@ leave it unchanged. Tsukuyomi and Absolute Suppression
 temporarily prevent counters.
 
 Hold E to move and dodge without taking damage or risking a guard
-break. Release E to attack. The stance costs 1.2 Ki per second. An
-attack already in progress or a hit stun must end before the stance
-can start. At zero Ki, charge up and press the defense key again.
+break. Release E to attack. The stance costs 1.2 Ki per second and
+each new dodge costs 8 Ki. Several hits during one dodge cost that
+8 Ki only once. Flash Dance takes another 12 Ki per intercepted slash.
+Finish an attack or wait for hit stun to end before you hold E.
+At zero Ki, charge up and press the defense key again.
 
 Whis runs and sidesteps 20% faster than Minato and Sasuke. His dash
 and retreat cover more ground in the same time. W+L or Up+3 also
@@ -414,8 +428,8 @@ cancel your own strikes or escape a combo before knockdown. Tap J
 after any swap to chase your rival.
 
 S+U trades places with your rival. A delayed cut strikes your old
-position. Tap J right away to chase it, then continue the chain.
-Guard or dash to evade the cut.
+position for 2.09 HP on a clean hit. Tap J right away to chase it,
+then continue the chain. Guard or dash to evade the cut.
 
 U throws a lightning shuriken. Hit or miss, it lands on the ground
 and stays for seven seconds. Each blade has its own timer, with no
@@ -572,8 +586,9 @@ Your rival sees only their own fighter and the copy for 0.8 seconds.
 Even Sasuke loses sight of you. Your screen still shows Itachi.
 In local versus, both players share the trapped fighter's view.
 Both players see the timer. Your rival keeps control.
-Every hit on the copy immediately costs the attacker the full damage
-in real HP. The last hit's recoil and stun land when the copy bursts.
+The attacker loses half the damage they deal to the copy immediately.
+For example, a 3 HP slash costs the attacker 1.5 HP. Itachi takes
+zero damage. The last hit's recoil and stun land when the copy bursts.
 You can move and counterattack in the meantime. No cooldown applies,
 but you can only have one mirror at a time. Use Up+X on a gamepad.
 Up+RB throws the ricocheting spread.
@@ -600,6 +615,7 @@ Rear strike              J J J S+J J J J   1 1 1 Down+1 1 1 1
 Air knockdown            J J J J in air    1 1 1 1 in air
 Air Fireball             J J J U in air    1 1 1 4 in air
 
+Itachi's opening jab and kick deal 1.76 and 2.2 HP on clean hits.
 Choose the fourth tap as your kunai cut lands. Keep tapping for a
 clone attack into Fireball. Choose up to rise through a flock or down
 to slip behind your rival. Fireball costs no chakra and leaves no fire
@@ -623,11 +639,12 @@ Forest Eruption (75)     S+I               Down+5
 Press S+I to raise a line of tall wooden spikes across the arena.
 The crack tracks your rival for 9 ticks (0.15 seconds) and locks
 in place as the spikes rise. It can catch a jump and hits once for
-15 HP on a clean strike. Guard or dodge as the wood breaks through.
+10 HP on a clean strike. Guard or dodge as the wood breaks through.
 Release E before impact to deal damage.
 
-Hold E to phase for 1.5 chakra per second. Chakra is the only
-limit. There is no separate bar, timer or cooldown. You can
+Press E to phase for 3 Chakra, or 8 when escaping hit stun.
+Holding E costs another 1.5 Chakra per second in either case.
+There is no separate bar, timer or cooldown. You can
 walk through a rival, jump, dash, throw a feint or keep attacking.
 Neither fighter can land a physical blow while you are intangible.
 A spiral appears where a hit passes through you.
@@ -641,8 +658,9 @@ phase again halfway through an attack. There is no cooldown.
 
 Hold E as a hit lands to phase before the next strike. You can press
 during the brief freeze on impact. Damage already taken stays. Move
-away or release E to counterattack. This costs the usual 1.5 chakra
-per second and works until knockdown, including during a juggle.
+away or release E to counterattack. You can escape until knockdown,
+including during a juggle. Save enough for the 8 Chakra entry
+and the first moment of upkeep.
 
 S+U takes you alone into Kamui for up to five seconds, even during
 an incoming combo. Move with WASD and hold M to charge. You cannot
@@ -679,7 +697,7 @@ Sasuke move self (5 Chakra)  E+U               0+4
 Sasuke move rival (5 Chakra) E+I               0+5
 Itachi Mirror (15)       W+U               Up+4
 Itachi crow flight (20)  S+U               Down+4
-Obito Kamui (1.5/sec)    Hold E            Hold 0
+Obito phase (8 + 1.5/s)    Hold E            Hold 0
 Obito Kamui Escape (20)  S+U               Down+4
 
 You can escape from the first hit of either fighter's combo. Use

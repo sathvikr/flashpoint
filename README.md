@@ -1,8 +1,18 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.17 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.18 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi and orange-mask Obito. Play against the CPU, practice in Training or challenge a friend locally or online.
+
+## Combat balance in 3.18
+
+Both players need **3.18 or later** online. If a friend has an older build, the match uses that build’s rules for both players.
+
+- **Minato** recovers from **W+U** on frame 32, seven frames sooner. If Ultra Instinct, Kamui phasing or Itachi’s **E** double intercepts a Flash Dance slash, the defender loses an extra 12 Ki or Chakra. The spent kunai returns once with the time it had left. A retry still costs 3 Chakra.
+- **Whis** automatically counters the seventh clean hit for 1.54 HP. Ultra Instinct costs 1.2 Ki per second plus 8 Ki for each new dodge. Dodging a Flash Dance slash costs 20 Ki in total on top of the hold cost.
+- **Sasuke** deals 2.09 HP with the delayed **S+U** cut. Tap **J** immediately after the swap to chase.
+- **Itachi** deals 1.76 HP with his opening jab and 2.2 HP with the kick. Mirror Genjutsu reflects half damage. A 3 HP slash against the mirror costs the attacker 1.5 HP and leaves Itachi unharmed.
+- **Obito** pays 3 Chakra to phase or 8 to escape hit stun, plus 1.5 Chakra per second while holding **E**. Forest Eruption deals 10 HP on a clean hit.
 
 ## Minato’s W+I in 3.17
 
@@ -44,7 +54,7 @@ Use **3.13 or later on both Macs** for Flash Dance. A marked rival with no blade
 
 ## Obito’s Forest Eruption in 3.12
 
-Press **S+I** to raise tall wooden spikes in a line across the arena. The crack follows your rival for 0.15 seconds, then locks in place as the spikes erupt. It can catch a jumping rival and deals **15 HP** on a clean hit. It costs 75 chakra, or 37.5 in shared Kamui.
+Press **S+I** to raise tall wooden spikes in a line across the arena. The crack follows your rival for 0.15 seconds, then locks in place as the spikes erupt. It can catch a jumping rival and deals **10 HP** on a clean hit in 3.18 and **15 HP** in 3.12–3.17. It costs 75 chakra, or 37.5 in shared Kamui.
 
 Both Macs need **3.12** for the new move online. An older opponent keeps the room on the short-range version.
 
@@ -79,7 +89,7 @@ Use **3.9 or later on both Macs** for the new rules. Older rooms keep their prev
 
 Use **3.8 or later on both Macs** for these rules online. Earlier rooms keep the old W+U behavior and stationary charge.
 
-- **Itachi W+U** spends 15 chakra at any distance, even during a combo. Your rival locks onto a copy of themselves for 0.8 seconds. Their hits on the copy take full damage off their real HP immediately. The last hit knocks them back when the copy vanishes. Move or attack freely while it lasts.
+- **Itachi W+U** spends 15 chakra at any distance, even during a combo. Your rival locks onto a copy of themselves for 0.8 seconds. Hits on the copy immediately reflect half damage in 3.18 and full damage in 3.8–3.17. The last hit knocks them back when the copy vanishes. Move or attack freely while it lasts.
 - **Facing Itachi**, stop attacking when you see your copy. A shot already in flight can still hit it. If nothing connects, you take no damage or stun from the mirror.
 - **W+O** now throws Itachi's ricocheting shuriken. On a controller, use Up+X for the mirror and Up+RB for the spread.
 - **Hold M** while moving or standing on the ground to charge. All five fighters regain 20 energy per second after a quarter-second warmup. Local player two uses 7. On a controller, hold LB.
@@ -90,7 +100,7 @@ Hold **E** during an incoming combo to slip out of hit stun. You can press it du
 
 Use **3.7.1 or later on both Macs** for this move online. With a 3.7 opponent, Obito can still use **S+U** during a combo. Earlier builds support the original four fighters.
 
-Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** first, then hold **E** before the first hit. Tap **J** three more times and release **E** as the fourth winds up to land the remaining strikes. Phasing costs 1.5 chakra per second with no separate bar, time limit or cooldown.
+Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** first, then hold **E** before the first hit. Tap **J** three more times and release **E** as the fourth winds up to land the remaining strikes. Pay 3 Chakra to start or 8 to escape hit stun, then 1.5 Chakra per second. Phasing has no separate bar, time limit or cooldown.
 
 | Input | Technique | Chakra |
 |---|---|---:|
@@ -105,7 +115,7 @@ Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** fir
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.17
+## Cypress Falls playtest 3.18
 
 Choose Cypress Falls or Fire Court in the Arena row. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -117,7 +127,7 @@ Against Itachi, **Sasuke’s Rinnegan** reveals both the real fighter and the do
 
 Sasuke’s **W+U** spends 15 Chakra on Universal Pull. Release **W** and tap **J** as the rival slides into reach. **U** leaves a shuriken on the ground for seven seconds. Hold **E** to preview targets, including enemy projectiles. **E+U** swaps you with an object and **E+I** swaps your rival with one. Try **E+I** to send an attacker away mid-combo or bring a distant rival closer. These moves and the direct **S+U** swap cost 5 Chakra each and share a 1.5-second recharge. Kirin moves to **E+O** after Great Fire Assault. Online, both players need this update for these moves.
 
-Whis automatically dodges and counters the fifth clean hit. Misses, dodges and barrier absorbs leave the count unchanged. Hold **E** for Ultra Instinct or **S** to back away. In Training, press **C** to toggle the Whis dummy’s counter.
+Whis automatically dodges and counters the seventh clean hit. Misses, dodges and barrier absorbs leave the count unchanged. Hold **E** for Ultra Instinct or **S** to back away. In Training, press **C** to toggle the Whis dummy’s counter.
 
 Hold **E** as Itachi to move while your double fights at Normal CPU skill. Its combos, shuriken and Amaterasu cause hit reactions and apparent HP loss on both screens. Release **E** to reveal your position and both fighters’ real HP. The double cannot score a KO or change the result on time. Attacks the real Itachi launched before the split still count.
 
@@ -138,7 +148,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.17 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.18 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -180,7 +190,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.17 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.18 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

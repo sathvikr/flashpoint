@@ -127,21 +127,23 @@ test('a frozen illusion can be stepped or resumed, with no actionable pause menu
   assert.equal(state().screenName, 'pause');
 });
 
-test('Whis training shows only the fifth-hit counter and off, including after a reset', () => {
+test('Whis training follows the room’s counter limit and remembers off across resets', () => {
   const { practice, labels, battle, tap } = training(0, 1);
   const label = () => {
     labels.length = 0;
     practice.draw();
     return labels.find((text) => text.startsWith('Counter '));
   };
-  assert.equal(label(), 'Counter 5');
-  battle.p[1].instinctHits = 4;
+  assert.equal(label(), 'Counter 7');
+  battle.p[1].instinctHits = 6;
   tap('KeyC');
   assert.equal(label(), 'Counter off');
   assert.equal(battle.p[1].instinctHits, 0);
   tap('KeyV');
   assert.equal(label(), 'Counter off');
   tap('KeyC');
+  assert.equal(label(), 'Counter 7');
+  battle.balance318 = false;
   assert.equal(label(), 'Counter 5');
 });
 

@@ -138,21 +138,23 @@ for (const caster of [0, 1]) {
     side + 'fools Whis’s star, Rewind prompt and Ki bar without changing either resource',
     () => {
       const { b, victim, view, opponent } = match(caster, 1);
-      victim.instinctHits = 3;
+      victim.instinctHits = 5;
       victim.energy = 71;
       victim.falseSecurity = 360;
       const tricked = view(opponent);
-      assert.match(tricked.text, /S\+I REWIND +90 KI .*COUNTER +4\/5 .*KI 91/);
+      assert.match(tricked.text, /S\+I REWIND +90 KI .*COUNTER +6\/7 .*KI 91/);
       assert.equal(tricked.ki, 357 * 0.91);
-      assert.match(view(caster).text, /REWIND +71\/90 .*COUNTER +3\/5 .*KI 71/);
+      assert.match(view(caster).text, /REWIND +71\/90 .*COUNTER +5\/7 .*KI 71/);
       assert.doesNotMatch(view(opponent, caster).text, /SECURITY/);
       assert.doesNotMatch(view(opponent, caster, 1).text, /SECURITY/);
       assert.match(view(caster, caster).text, /FALSE SECURITY +6.0s/);
       victim.instinctDown = true;
       victim.instinctHits = 1;
       victim.energy = 97;
-      assert.match(view(opponent).text, /COUNTER +2\/5 .*KI 100/);
+      assert.match(view(opponent).text, /COUNTER +2\/7 .*KI 100/);
       b.clearGenjutsu(victim);
+      assert.match(view(opponent).text, /COUNTER +1\/7 .*KI 97/);
+      b.balance318 = false;
       assert.match(view(opponent).text, /COUNTER +1\/5 .*KI 97/);
       b.duelUpdate = false;
       assert.match(view(opponent).text, /COUNTER +1\/3 .*KI 97/);

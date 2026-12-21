@@ -188,7 +188,7 @@ for (const seat of [0, 1]) {
     assert.ok(target.falseSecurity);
     tick('step');
     until(() => s.mode === 'idle');
-    assert.equal(target.hp, 98.46, 'Only the delayed swap slash deals damage');
+    assert.equal(target.hp, 97.91, 'Only the delayed swap slash deals damage');
     const hpBeforeRewind = target.hp;
     tick('shot');
     until(() => game.shots.length);
@@ -498,16 +498,16 @@ for (const seat of [0, 1]) {
   });
   test(
     name +
-      ' • Whis gets a false ready light, the next punch reveals it and only the real fifth counters',
+      ' • Whis gets a false ready light, the next punch reveals it and only the real seventh counters',
     () => {
       const d = caught(seat, 1, 130);
       choose(d, 'nova', 'falseSecurity');
       const { target, tick, until } = d;
-      target.instinctHits = 3;
+      target.instinctHits = 5;
       until(() => target.mode === 'idle');
       tick('jab');
       until(() => target.hp < 100);
-      assert.equal(target.instinctHits, 4);
+      assert.equal(target.instinctHits, 6);
       assert.ok(!target.falseSecurity);
       tick('jab');
       until(() => target.mode === 'riposte');

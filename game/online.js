@@ -342,10 +342,12 @@ const Online = (() => {
         rule = 'Short, straight guard dashes.';
       } else if (!session.flashPriority && (id === 0 || theirId === 0)) {
         rule = 'Minato’s W+I can lose attack clashes.';
+      } else if (!session.balance318) {
+        rule = 'Earlier damage and energy costs.';
       }
       if (rule) {
         line('Older rules  /  ' + rule, 405, 18, gold);
-        line('Use 3.17 on both Macs for the full moveset.', 431, 16, '#bdd4f3');
+        line('Use 3.18 on both Macs for the latest rules.', 431, 16, '#bdd4f3');
       }
       if (session.localReady) heading('Waiting for rival…', 486, 31);
       else action(result ? 'Rematch' : 'Ready');

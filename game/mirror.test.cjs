@@ -71,7 +71,7 @@ for (const seat of [0, 1]) {
         for (let t = 0; t < 27 && b.hp === 100; t++) tick({ dir: 1, walk: true });
         assert.ok(g.mirror && b.hp < 100 && !b.stun);
         assert.equal(b.mode, 'kick');
-        assert.equal(b.hp, +(100 - b.move[4] * 0.22).toFixed(2));
+        assert.equal(b.hp, +(100 - b.move[4] * 0.22 * 0.5).toFixed(2));
         assert.equal(a.hp, hp);
         assert.notEqual(pos, a.z);
         assert.ok(g.mirror.copy.stun);
@@ -117,7 +117,7 @@ test('a distant shot is intercepted on its actual trajectory and takes real HP o
     wait(15);
     assert.equal(g.shots.length, 0);
     assert.equal(a.hp, 100);
-    assert.equal(b.hp, +(100 - damage * 0.22).toFixed(2));
+    assert.equal(b.hp, +(100 - damage * 0.22 * 0.5).toFixed(2));
     assert.equal(b.stun, 0);
     assert.equal(b.illusionDamage, undefined);
     wait(32);
@@ -196,7 +196,7 @@ test('repeated attacks keep the chain going and apply the last strike once', () 
     if (g.mirror) assert.equal(b.stun, 0);
     if (t > 20 && !g.mirror) break;
   }
-  assert.equal(b.hp, 94.72);
+  assert.equal(b.hp, 97.36);
   assert.equal(a.hp, 98.68);
   assert.equal(b.stun, 24);
   assert.equal(b.reaction.attack, 'finish');

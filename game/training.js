@@ -65,7 +65,8 @@ const practice = {
         ['KeyH', 'H', 'Hide HUD'],
       ];
       if (battle.p[1].id === 1) {
-        controls.push(['KeyC', 'C', battle.instinctCounter ? 'Counter 5' : 'Counter off']);
+        const limit = battle.instinctLimit(battle.p[1]);
+        controls.push(['KeyC', 'C', battle.instinctCounter ? 'Counter ' + limit : 'Counter off']);
       }
       const row = 682;
       let x = 42;

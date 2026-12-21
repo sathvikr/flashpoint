@@ -137,6 +137,9 @@ async function start(peers, id) {
     assert.equal(games.at(-1).flashDance, true);
     assert.equal(games.at(-1).guardKit, true);
     assert.equal(games.at(-1).escapeKit, true);
+    assert.equal(games.at(-1).arcDash, true);
+    assert.equal(games.at(-1).flashPriority, true);
+    assert.equal(games.at(-1).balance318, true);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
 }
@@ -598,7 +601,7 @@ async function whisGuestReplay(t, controls) {
   return peers[0].games[0].p;
 }
 
-test('Down during hit stun cannot shorten the Whis guest’s five-hit counter', async (t) => {
+test('Down during hit stun cannot shorten the Whis guest’s seven-hit counter', async (t) => {
   const [minato, whis] = await whisGuestReplay(t, (seat, frame) => ({
     walk: true,
     depth: seat && frame >= 30 && frame < 49 ? 1 : 0,
@@ -609,12 +612,12 @@ test('Down during hit stun cannot shorten the Whis guest’s five-hit counter', 
   assert.equal(minato.hp, 100);
 });
 
-test('both peers see a Whis guest counter the fifth actual hit', async (t) => {
+test('both peers see a Whis guest counter the seventh actual hit', async (t) => {
   const [minato, whis] = await whisGuestReplay(t, (seat, frame) => ({
     walk: true,
-    press: !seat && [0, 12, 24, 36, 48].includes(frame) ? 'jab' : '',
+    press: !seat && [0, 12, 24, 36, 48, 60, 72].includes(frame) ? 'jab' : '',
   }));
-  assert.equal(whis.hp, 93.4);
+  assert.equal(whis.hp, 91.72);
   assert.equal(whis.instinctHits, 0);
   assert.ok(minato.hp < 100);
 });
@@ -1065,7 +1068,7 @@ test('both room-code players see the queued strike hit its owner and can charge 
         assert.equal(b.mirror.target, b.p[1 - seat]);
         assert.equal(b.mirror.copy.id, 0);
         assert.equal(b.p[seat].hp, 98.68);
-        assert.equal(b.p[1 - seat].hp, 98.24);
+        assert.equal(b.p[1 - seat].hp, 99.12);
         seen++;
       }
       return keyboard.read();
@@ -1358,7 +1361,7 @@ test('3.11 rooms keep the original short-range Forest Eruption for both seats', 
   }
 });
 
-test('keyboard S+I deals 15 damage across the arena as host or guest', async (t) => {
+test('keyboard S+I deals 10 damage across the arena as host or guest', async (t) => {
   for (const seat of [0, 1]) {
     const peers = await pair(t, seat ? 0 : 4);
     peers[1].session.rival = seat ? 4 : 0;
@@ -1383,7 +1386,7 @@ test('keyboard S+I deals 15 damage across the arena as host or guest', async (t)
     for (const { games } of peers) {
       const game = games[0];
       assert.equal(game.p[seat].energy, 0);
-      assert.equal(game.p[1 - seat].hp, 85);
+      assert.equal(game.p[1 - seat].hp, 90);
     }
   }
 });
@@ -1592,6 +1595,36 @@ test('simultaneous W+I wins from either room seat against a protected special or
   }
 });
 
+test('3.17 peers keep Flash Dance priority without retrying a dodged blade or taxing Whis', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, games, sent, failures } = captureHello(t, seat, 0);
+    session.receive(JSON.stringify({ t: 'ping', at: 1, wantHello: true, phaseKit: true }));
+    const { balance318, ...older } = sent.find((m) => m.t === 'hello');
+    assert.equal(balance318, true);
+    session.receive(JSON.stringify({ ...older, fighter: 1, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 1 }));
+    const b = games[0],
+      m = b.p[seat],
+      whis = b.p[1 - seat];
+    assert.ok(b.flashPriority && !b.balance318);
+    assert.equal(b.instinctLimit(whis), 5);
+    b.intro = 0;
+    b.p[0].x = -65;
+    b.p[1].x = 65;
+    b.plant({ id: 0, owner: m, x: m.x, z: 0 });
+    for (let i = 0; i < 25; i++) {
+      const inputs = [{ dance: true, press: i ? '' : 'barrage' }, { guard: true }];
+      b.tick(seat ? inputs.reverse() : inputs);
+      if (m.dance) assert.ok(!('anchor' in m.dance));
+    }
+    assert.equal(b.anchors.length, 0);
+    assert.equal(whis.hp, 100);
+    assert.ok(whis.energy > 49);
+    assert.deepEqual(failures, []);
+  }
+});
+
 test('3.16 rooms still allow a jab to interrupt a visible W+I approach', (t) => {
   for (const seat of [0, 1]) {
     const { session, games, sent, failures } = captureHello(t, seat, 0);
@@ -1603,7 +1636,7 @@ test('3.16 rooms still allow a jab to interrupt a visible W+I approach', (t) => 
     session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 1 }));
     const b = games[0],
       m = b.p[seat];
-    assert.ok(b.arcDash && !b.flashPriority);
+    assert.ok(b.arcDash && !b.flashPriority && !b.balance318);
     b.intro = 0;
     b.p[0].x = -65;
     b.p[1].x = 65;

@@ -476,10 +476,10 @@ for (const seat of [0, 1]) {
     assert.equal(game.round, 2);
     assert.equal(game.anchors.length, 0);
   });
-  test(player + ' • four overlapping spreads keep all 16 blades until Whis rewinds', () => {
+  test(player + ' • six overlapping spreads keep all 24 blades until Whis rewinds', () => {
     const { game, m, w, tick, run } = duel(seat);
     const positions = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       tick('fan');
       run(75);
       assert.equal(game.anchors.length, 4 * (i + 1));
@@ -487,16 +487,16 @@ for (const seat of [0, 1]) {
       assert.deepEqual([...current.slice(0, positions.length)], positions);
       positions.push(...current.slice(positions.length));
     }
-    assert.equal(game.anchors.length, 16);
+    assert.equal(game.anchors.length, 24);
     w.energy = 90;
     tick('', 'nova');
     assert.ok(game.rewind);
     assert.equal(game.anchors.length, 0);
     run(90);
     assert.equal(game.bladeTarget(m, true), null);
-    // The four earlier direct contacts still count after rewinding the
-    // field. Whis slips the fifth, so even the centre kunai now plants.
-    assert.equal(w.instinctHits, 4);
+    // The six earlier direct contacts still count after rewinding the
+    // field. Whis slips the seventh, so even the centre kunai now plants.
+    assert.equal(w.instinctHits, 6);
     tick('fan');
     run(75);
     assert.equal(game.anchors.length, 5);

@@ -547,14 +547,14 @@
     for (let n = 0; n <= 45; n++) {
       battle.tick([readControls(keys[0], 0), { dir: 1, walk: true }]);
       if (n === 5 || n === 9 || n === 23 || n === 45) play();
-      if (battle.cut || target.hp !== (n < 9 ? 100 : 85))
+      if (battle.cut || target.hp !== (n < 9 ? 100 : 90))
         throw Error('Forest Eruption timing or damage at ' + n);
       if (n === 9 && (obito.energy !== 25 || !obito.focusPoint?.line))
         throw Error('Forest Eruption missed the line');
     }
     if (obito.mode === 'nova' || Stage.view.renderer.getContext().getError())
       throw Error('Forest Eruption failed to recover or render');
-    report('Verified moving S+I target, full-range eruption on tick 9, 15 HP and recovery.');
+    report('Verified moving S+I target, full-range eruption on tick 9, 10 HP and recovery.');
     clearControls();
   }
   function checkKamui() {
@@ -709,7 +709,7 @@
       throw Error('Incorrect mirror activation');
     const start = battle.time;
     for (let i = 0; i < 24 && attacker.hp === 100; i++) frame();
-    if (attacker.hp !== 98.24 || caster.hp !== hp || attacker.mode !== 'kick' || attacker.stun)
+    if (attacker.hp !== 99.12 || caster.hp !== hp || attacker.mode !== 'kick' || attacker.stun)
       throw Error('Queued kick missed the mirror');
     for (const seat of [0, 1]) {
       battle.localSeat = seat;

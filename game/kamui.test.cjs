@@ -141,15 +141,15 @@ for (const seat of [0, 1]) {
     assert.equal(d.o.phaseTicks, 0);
   });
 }
-test('E can exceed five seconds with only chakra drain and no charging or cooldown', () => {
+test('E charges entry once per hold, drains past five seconds and has no cooldown', () => {
   const { o, advance, tick } = duel();
   advance(1200, { guard: true, charge: true });
   assert.equal(o.phaseTicks, 1200);
-  assert.equal(o.energy, 70);
+  assert.equal(o.energy, 67);
   tick();
   tick({ guard: true });
   assert.equal(o.phaseTicks, 1);
-  assert.equal(o.energy, 69.975);
+  assert.equal(o.energy, 63.975);
   o.energy = 0;
   tick({ guard: true });
   assert.equal(o.phaseTicks, 0);
@@ -298,9 +298,10 @@ test('fireball and forest attacks connect once and reward only solid strikes', (
       if (press === 'nova') assert.equal(b.cut, 0);
       advance(95, { guard });
       assert.equal(target.hp < 100, !guard);
-      if (press === 'nova' && !guard) assert.equal(target.hp, 85);
+      if (press === 'nova' && !guard) assert.equal(target.hp, 90);
       else assert.ok(target.hp > 87);
-      assert.ok(o.energy >= 21);
+      if (press === 'nova' && guard) assert.equal(o.energy, 100 - 75 - 3 - 96 * 0.025);
+      else assert.ok(o.energy >= 25);
     }
   }
 });
@@ -324,11 +325,11 @@ for (const seat of [0, 1]) {
       assert.equal(o.focusPoint.z, target.z);
       tick({}, { dir: 1 });
       assert.equal(o.t, 9);
-      assert.equal(target.hp, 85);
+      assert.equal(target.hp, 90);
       assert.equal(o.combo, 1);
       advance(55);
       assert.equal(o.mode, 'idle');
-      assert.equal(target.hp, 85);
+      assert.equal(target.hp, 90);
     },
   );
 }
@@ -348,7 +349,7 @@ test('Forest Eruption locks to the floor on impact and covers the whole lane beh
   target.x = -1450;
   target.z = 30;
   tick();
-  assert.equal(target.hp, 85);
+  assert.equal(target.hp, 90);
   assert.equal(o.focusPoint, roots);
 });
 
@@ -424,7 +425,7 @@ for (const seat of [0, 1]) {
     assert.equal(o.phaseTicks, 1);
     assert.equal(o.stun, 0);
     assert.equal(o.mode, 'idle');
-    assert.equal(o.energy, 99.975);
+    assert.equal(o.energy, 91.975);
     assert.equal(o.riftEscape, 0);
     advance(12, pad.read());
     assert.equal(target.mode, 'kick');
@@ -459,7 +460,7 @@ test('a short E tap in hit-stop reaches one live frame, then releases', () => {
   assert.equal(o.stun, 0);
   tick();
   assert.equal(o.phaseTicks, 0);
-  assert.equal(o.energy, 99.975);
+  assert.equal(o.energy, 91.975);
 });
 
 test('E keeps the 20 chakra S+U escape available when both arrive during a hit', () => {
@@ -555,7 +556,7 @@ for (const seat of [0, 1]) {
       assert.equal(o.phaseTicks, 1);
       tick({ press: 'fan' });
       assert.equal(o.mode, 'fan');
-      assert.equal(o.energy, 64.975);
+      assert.ok(Math.abs(o.energy - 61.975) < 1e-6);
       advance(295);
       assert.equal(o.kamuiCD, 1);
       tick({ press: 'step' });

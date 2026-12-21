@@ -60,7 +60,7 @@ for (const seat of [0, 1]) {
         assert.equal(rival.tsuku, 0);
       }
       assert.deepEqual(hits.slice(0, 3).map(([, move]) => move), ['jab', 'kick', 'cross']);
-      assert.equal(hits[0][2], 1.32);
+      assert.equal(hits[0][2], 1.76);
       assert.ok(hits.some(([, move]) => move === 'chain'));
       sequences.push(hits);
     }

@@ -158,6 +158,7 @@ class DuelSession {
       escapeKit: true,
       arcDash: true,
       flashPriority: true,
+      balance318: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -236,6 +237,7 @@ class DuelSession {
         this.escapeKit = this.guardKit && m.escapeKit === true;
         this.arcDash = this.escapeKit && m.arcDash === true;
         this.flashPriority = this.arcDash && m.flashPriority === true;
+        this.balance318 = this.flashPriority && m.balance318 === true;
         this.lockOnSteering = m.lockOnSteering === true;
         this.gravityKit = m.gravityKit === true;
         this.instinctCounter = m.instinctCounter === true;
@@ -305,6 +307,7 @@ class DuelSession {
     game.escapeKit = this.escapeKit;
     game.arcDash = this.arcDash;
     game.flashPriority = this.flashPriority;
+    game.balance318 = this.balance318;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

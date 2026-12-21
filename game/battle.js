@@ -57,6 +57,7 @@ const inCombo = (a, b) =>
 const BLINK_TICKS = 3;
 const DANCE_COST = 3,
   DANCE_DAMAGE = 3,
+  DANCE_DEFENSE_COST = 12,
   DANCE_REACH = 800,
   DANCE_RELINK = 13;
 const SPECIAL_STARTUP_INV = 14;
@@ -171,7 +172,9 @@ const KAMUI_SHARED = 15 * 60,
   KAMUI_SOLO = 5 * 60;
 // Forest Eruption uses half-width in place of forward reach. The line
 // spans the entire playable floor, including the space behind the caster.
-const forestMove = [9, 15, 30, 112, 15, 0];
+const forestMove = [9, 15, 30, 112, 10, 0];
+const legacyForestMove = [9, 15, 30, 112, 15, 0];
+const isForestMove = (move) => move === forestMove || move === legacyForestMove;
 function inForest(point, body, margin = 0) {
   const cross = (body.x - point.x) * point.line.z - (body.z - point.z) * point.line.x;
   return Math.abs(cross) <= forestMove[3] + margin && body.y < 640 + margin;
@@ -278,6 +281,15 @@ const kits = [
     absorb: [11, 14, 32, 214, 0, 3],
     nova: [20, 29, 48, 550, 38, 0],
   },
+];
+// Only these attack profiles changed in 3.18. Keep the original timings
+// and power in kits for matches negotiated with an earlier client.
+const balancedMoves = [
+  { fan: [11, 12, 32, 0, 5, 0] },
+  { riposte: [5, 5, 23, kits[1].riposte[3], 7, 0] },
+  {},
+  { jab: [5, 8, 18, 162, 8, 5], kick: [8, 12, 28, 200, 10, 5] },
+  {},
 ];
 class Actor {
   constructor(id, x, side) {
@@ -402,7 +414,10 @@ class Actor {
   get move() {
     if (this.mode === 'dance') return danceTiming;
     if (this.mode === 'chain') return this.finisher ? endTiming : chainTiming;
-    if (this.id === 4 && this.mode === 'nova' && this.focusPoint?.line) return forestMove;
+    if (this.id === 4 && this.mode === 'nova' && this.focusPoint?.line)
+      return this.balance318 ? forestMove : legacyForestMove;
+    if (this.balance318 && balancedMoves[this.id][this.mode])
+      return balancedMoves[this.id][this.mode];
     return kits[this.id][this.mode];
   }
   get contactTick() {
@@ -538,12 +553,25 @@ class Battle {
     this.escapeKit = true;
     this.arcDash = true;
     this.flashPriority = true;
+    this._balance318 = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
     this.score = [0, 0];
     this.round = 0;
     this.reset();
+  }
+  get balance318() {
+    return this._balance318;
+  }
+  set balance318(enabled) {
+    this._balance318 = enabled;
+    // Negotiation follows construction. Actor.move is also read directly by
+    // the animator. Older peers checksum the original set of actor keys.
+    for (const f of this.p) {
+      if (enabled) f.balance318 = true;
+      else delete f.balance318;
+    }
   }
   reset() {
     this.round++;
@@ -552,6 +580,7 @@ class Battle {
     this.realm = 0;
     this.outside = null;
     this.p = [new Actor(this.choice, -START_X, 1), new Actor(this.rival, START_X, -1)];
+    this.balance318 = this._balance318;
     this.axis = { x: 1, z: 0 };
     this.moveAxis = this.axis;
     this.settle = 0;
@@ -1513,7 +1542,7 @@ class Battle {
     }
     if (rival.focusPoint && !rival.broken) {
       if (
-        rival.move === forestMove &&
+        isForestMove(rival.move) &&
         !rival.used &&
         rival.t <= forestMove[1] &&
         inForest(rival.focusPoint, { x: p.x, z: p.z, y: height })
@@ -1941,9 +1970,26 @@ class Battle {
     a.tagged = true;
     a.energy -= DANCE_COST;
     a.ttl = a.noticeTime = a.followUps.length = 0;
+    // A paid blade leaves the field. Keep its original position and lifetime
+    // immutable until contact so prediction can roll back a returned blade.
+    if (this.balance318 && !far.retried) a.dance.anchor = far;
     this.anchors.splice(this.anchors.indexOf(far), 1);
     this.danceBlink(a, b, far);
     return true;
+  }
+  resolveDanceDefense(a, b, outcome) {
+    const double = b.veil;
+    const anchor = a.dance?.anchor;
+    if (anchor && (outcome === 'dodge' || double)) {
+      this.anchors.push({ ...anchor, retried: true });
+      a.dance = { ...a.dance, anchor: null };
+    }
+    // Charge the real Itachi, never the projected HP/Chakra on his double.
+    // A normal block, Angel Barrier, Mirror and passive riposte are separate.
+    if (double || b.phaseTicks || (b.id === 1 && b.mode === 'guard' && !b.suppressed)) {
+      const defender = double || b;
+      defender.energy = Math.max(0, defender.energy - DANCE_DEFENSE_COST);
+    }
   }
   advanceDance(a, b) {
     const { returning, marked, turn } = a.dance;
@@ -2393,7 +2439,7 @@ class Battle {
         return true;
       const gap = separation(zone, b) - (rift ? 92 : fieldRadius);
       const height = Math.abs(zone.y - b.y) - (rift ? 163 : 94);
-      const damage = rift ? 7 : zone.age < 5 ? 10 : 5;
+      const damage = rift ? (this.balance318 ? 9.5 : 7) : zone.age < 5 ? 10 : 5;
       if (b.inv || this.hasFlashPriority(b) || gap > 0 || height > 0) {
         // A fresh flame or the last frame of an unspent rift is one attack.
         // Walking along the edge of a lingering fire cannot build the counter.
@@ -3126,7 +3172,14 @@ class Battle {
       f.energy >= riftCost(f, 'step', this.realm)
     )
       return;
-    if ((!this.kamuiUpdate && f.phaseTicks === 300) || !this.spend(f, 1.5)) {
+    // The hit-stun price replaces the entry price. Charge once, alongside
+    // the first tick of upkeep, without taking a partial fee on failure.
+    const entry = this.balance318 ? (onHit ? 8 : f.phaseTicks ? 0 : 3) : 0;
+    if (
+      (!this.kamuiUpdate && f.phaseTicks === 300) ||
+      (this.balance318 && f.energy < entry + 1.5 / 60) ||
+      !this.spend(f, 1.5 + 60 * entry)
+    ) {
       f.guardLatch = true; // Release and press again, even on the next tick.
       f.phaseTicks = 0;
       return;
@@ -4236,7 +4289,7 @@ class Battle {
     if (a.id === 3 && (a.mode === 'super' || (a.mode === 'nova' && a.t > 20 && a.t < 31)))
       return false;
     if (a.id === 4 && a.mode === 'super') return false;
-    if (m === forestMove) return inForest(a.focusPoint, b, margin);
+    if (isForestMove(m)) return inForest(a.focusPoint, b, margin);
     if (a.id === 4 && a.mode === 'nova')
       return separation(a.focusPoint, b) <= 295 + margin && b.y < 265 + margin;
     if (a.mode === 'chain' && !a.finisher && a.t > 7 && !a.slice) return false;
@@ -4307,7 +4360,7 @@ class Battle {
   get countEvades() {
     return !this.duelUpdate && this.instinctEvades;
   }
-  // The fifth damaging contact is intercepted before any damage is applied.
+  // The threshold contact is intercepted before any damage is applied.
   instinctContact(attacker, whis, damage) {
     return (
       this.instinctCounter &&
@@ -4368,6 +4421,7 @@ class Battle {
     }
   }
   instinctLimit(whis) {
+    if (this.balance318) return 7;
     return !this.duelUpdate && whis.instinctDown ? 3 : 5;
   }
   instinctReady(whis) {
@@ -4387,7 +4441,10 @@ class Battle {
   }
   defendWhis(a, b, shot, dir) {
     if (b.mode === 'guard' && !b.suppressed) {
-      if (b.dodge < 9) this.instinctSlip(b);
+      if (b.dodge < 9) {
+        this.instinctSlip(b);
+        if (this.balance318) b.energy = Math.max(0, b.energy - 8);
+      }
       return 'dodge';
     }
     if (!b.barrier) return null;
@@ -4664,7 +4721,7 @@ class Battle {
           ? smash
             ? 4
             : move[4]
-          : move === forestMove && !guard
+          : isForestMove(move) && !guard
             ? power
             : power * scale;
     const scaled =
@@ -4673,7 +4730,8 @@ class Battle {
         : base * (a.combo >= 10 ? 0.75 : a.combo >= 6 ? 0.92 : 1);
     const extra = projected ? b.illusionExposure || 0 : 0;
     const limit = Math.min(22 - b.exposure - extra, b.tsuku ? 18 - b.captiveDamage - extra : 22);
-    const damage = Math.max(0, Math.min(+scaled.toFixed(2), +limit.toFixed(2)));
+    const dealt = reflected && this.balance318 ? scaled * 0.5 : scaled;
+    const damage = Math.max(0, Math.min(+dealt.toFixed(2), +limit.toFixed(2)));
     if (reflected) {
       // Damage is real immediately. Keep hit reactions on the copy so the
       // attacker's input queue and timing survive until the illusion breaks.
@@ -5232,7 +5290,7 @@ class Battle {
     }
     // Aim after both seats have moved, including same-tick warps. Replace
     // the point for rollback, then leave the roots fixed once they erupt.
-    if (obito?.move === forestMove && !obito.broken && obito.t <= forestMove[0]) {
+    if (isForestMove(obito?.move) && !obito.broken && obito.t <= forestMove[0]) {
       const victim = this.targetFor(obito, obito === a ? b : a);
       obito.face = this.direction(obito, victim);
       obito.aim = this.attackAxis(obito);
@@ -5260,6 +5318,8 @@ class Battle {
     for (const pair of hits) {
       if (!pair || pair[0].tsuku) continue;
       const outcome = this.strike(...pair);
+      if (this.balance318 && pair[3] === 'dance')
+        this.resolveDanceDefense(pair[0], pair[1], outcome);
       if (outcome === 'pull' || outcome === 'absorb' || outcome === 'counter') break;
     }
     if (this.countEvades && this.instinctCounter && whis) this.instinctMiss(opponent, whis);

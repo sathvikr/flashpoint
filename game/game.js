@@ -562,7 +562,7 @@ const guides = [
         '4',
         'Tap S+U to catch a safe throw in flight. Misses plant a blade.',
       ],
-      ['Kunai spread', 'W+U', '↑+4', 'Throw five blades. Each stays planted for 30 seconds.'],
+      ['Kunai spread', 'W+U', '↑+4', 'Plant five blades for 30s. Recover on frame 32.'],
       [
         'Flying Raijin  ·  escape',
         'S+U',
@@ -586,7 +586,7 @@ const guides = [
         'Flash Dance  ·  3 Chakra per slash',
         'W+I',
         '↑+5',
-        'Hold to dash in from a kunai. Each slash deals 3 damage.',
+        'Hold for 3 HP per cut. Dodges and Itachi’s E return a blade once.',
       ],
       [
         'Yellow Flash  ·  50 Chakra',
@@ -596,17 +596,17 @@ const guides = [
       ],
       ['Rasengan Drop  ·  50 Chakra', 'S+I', '↓+5', 'Warp above the mark and strike downward.'],
     ],
-    tip: 'W+I wins attack clashes. Release to stop. Tap J for melee or I for Rasengan. A ground seal lasts until rewind or round end.',
+    tip: 'W+I wins clashes. Instinct, Kamui and Itachi’s E lose 12 extra energy per slash. Release to stop or tap J to follow.',
   },
   {
     heading: 'Whis',
     rows: [
-      ['Ultra Instinct', 'E', '0', 'Dodge for 1.2 Ki per second. E+J drops Instinct to grab.'],
+      ['Ultra Instinct', 'E', '0', 'Hold for 1.2 Ki/s. Pay 8 Ki per fresh dodge. E+J grabs.'],
       [
-        'Fifth-hit counter',
+        'Seventh-hit counter',
         'Auto',
         'Auto',
-        'Take four hits to counter the fifth. Dodges and misses don’t count.',
+        'Counter the seventh hit for 1.54 HP. Only clean hits count.',
       ],
       ['Light orb', 'U', '4', 'Send a single orb at your rival.'],
       ['Orb spread', 'W+U', '↑+4', 'Fire three orbs to cover a sidestep.'],
@@ -641,7 +641,7 @@ const guides = [
         `Amenotejikara  ·  ${SWAP_COST} Chakra`,
         'S+U',
         '↓+4',
-        'Swap positions and leave a delayed slash. Tap attack to pursue.',
+        'Swap, then tap attack to chase. The delayed cut deals 2.09 HP.',
       ],
       [
         `Object swap  ·  self / rival  ·  ${SWAP_COST} Chakra`,
@@ -703,13 +703,14 @@ const guides = [
         '0',
         'Steer Itachi. Your double fights and fakes damage until release.',
       ],
+      ['Jab and kick', 'J J', '1 1', 'Deal 1.76 HP, then 2.2 HP. Tap attack again for a kunai cut.'],
       ['Shuriken', 'U', '4', 'Throw a single blade.'],
       ['Shuriken spread', 'W+O', '↑+6', 'Cover a sidestep with ricocheting blades.'],
       [
         'Mirror Genjutsu  ·  15 Chakra',
         'W+U',
         '↑+4',
-        'Vanish for 0.8s. Hits on the copy cost your rival real HP.',
+        'Vanish for 0.8s. Hits on the copy reflect half damage.',
       ],
       [
         'Crow flight  ·  20 Chakra',
@@ -732,7 +733,7 @@ const guides = [
         'Replace the diving kick with a Fireball at no chakra cost.',
       ],
     ],
-    tip: 'Use W+U mid-combo or against incoming shots. The copy takes the hit. Your rival takes the damage, even with Rinnegan.',
+    tip: 'Use W+U mid-combo or against incoming shots. A 3 HP hit costs your rival 1.5 HP and leaves Itachi unharmed.',
   },
   {
     heading: 'Obito Uchiha',
@@ -741,7 +742,7 @@ const guides = [
         'Kamui  ·  hold  ·  1.5 Chakra per second',
         'E',
         '0',
-        'Hold even while taking hits. Release to land your next strike.',
+        'Pay 3 Chakra to phase or 8 to escape hit stun. Release to hit.',
       ],
       [
         'Feint into a combo',
@@ -770,7 +771,7 @@ const guides = [
         'Forest Eruption  ·  75 Chakra',
         'S+I',
         '↓+5',
-        'Track your rival, then raise spikes across the arena for 15 HP.',
+        'Track your rival, then raise spikes across the arena for 10 HP.',
       ],
     ],
     tip: 'Only Obito charges 5× faster inside Kamui. Both trips share a cooldown equal to time inside. E only costs chakra.',
@@ -874,13 +875,19 @@ const guides = [
         'Itachi  ·  Mirror Genjutsu  ·  15 Chakra',
         'W+U',
         '↑+4',
-        'Redirect a combo for 0.8s. The last hit knocks your rival back.',
+        'Reflect half damage for 0.8s. The last hit knocks them back.',
       ],
       [
         'Itachi  ·  crow flight  ·  20 Chakra',
         'S+U',
         '↓+4',
         'Break free or cancel your own strikes. Repeat to land.',
+      ],
+      [
+        names[4] + '  ·  Phase  ·  8 Chakra',
+        'E',
+        '0',
+        'Break hit stun. Keep holding for 1.5 Chakra per second.',
       ],
       [
         names[4] + '  ·  Kamui Escape  ·  20 Chakra',

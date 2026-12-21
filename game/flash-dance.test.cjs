@@ -461,7 +461,7 @@ test('Flash Dance leaves guard, phasing and the Whis counter intact', () => {
   ]) {
     const { m, r, plant, tick } = duel(0, id);
     plant(245);
-    if (defense === 'counter') r.instinctHits = 4;
+    if (defense === 'counter') r.instinctHits = 6;
     if (defense === 'barrier') r.barrier = 90;
     const guard = ['guard', 'phase', 'instinct'].includes(defense);
     for (let t = 0; t < 51; t++) tick(t ? held : start, { guard });

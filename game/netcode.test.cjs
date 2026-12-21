@@ -459,6 +459,7 @@ test('mixed rooms replay either the 3.6 single jab or the earlier six hits with 
         seat ? 0 : 3,
         (b) => {
           b.illusoryDouble = false;
+          b.balance318 = false;
           b.rinneganBreak = manualBreak;
           b.intro = 0;
           b.clock = 215;
@@ -561,6 +562,44 @@ test('peers agree on overlapping spreads, two warps and a failed warp after expi
   );
   assert.equal(warps, 2);
   assert.equal(battle.anchors.length, 0);
+});
+
+test('a late dodge restores one Flash Dance retry and charges both players exactly once per cut', () => {
+  for (const seat of [0, 1]) {
+    const run = (late) => {
+      const { battle, NetMatch } = page(seat, 1 - seat);
+      const match = new NetMatch({ battle, seat, seed, send() {}, fail: assert.fail });
+      battle.intro = 0;
+      battle.p[0].x = -65;
+      battle.p[1].x = 65;
+      const minato = battle.p[seat],
+        whis = battle.p[1 - seat];
+      battle.plant({ id: 0, owner: minato, x: minato.x, z: 0 });
+      const contact = NetMatch.delay + 9;
+      for (let n = 0; n < 50; n++) {
+        // The first slash is predicted to land. Whis actually pressed E on
+        // the impact frame and kept it held for the second attempt.
+        const packet = { t: 'input', n, v: NetMatch.pack({ guard: n >= contact }) };
+        if (!late && n >= NetMatch.delay) match.receive(packet);
+        match.tick(() => ({ press: n === 0 || n === 26 ? 'barrage' : '', dance: true }));
+        if (late && n >= NetMatch.delay) match.receive(packet);
+        if (late && n === contact) assert.equal(whis.hp, 97);
+        if (n === contact + 1) {
+          assert.equal(whis.hp, 100);
+          assert.equal(battle.anchors.length, 1);
+          assert.equal(battle.anchors[0].owner, minato);
+          assert.equal(battle.anchors[0].retried, true);
+        }
+      }
+      assert.equal(match.rollbacks, late ? 1 : 0);
+      assert.equal(whis.hp, 100);
+      assert.equal(minato.energy, 44);
+      assert.ok(whis.energy > 9 && whis.energy < 10);
+      assert.equal(battle.anchors.length, 0);
+      return match.checksum();
+    };
+    assert.equal(run(true), run(false));
+  }
 });
 
 test('3.14 compatibility: a late rival dash changes S+U from a pursuit to an escape without spending both kunai', () => {
@@ -898,7 +937,7 @@ test('W+U during a jab redirects the queued kick across a delayed checkpoint in 
     );
     assert.ok(firstHit && reflected && recoil);
     assert.equal(battle.p[seat].hp, 98.68);
-    assert.equal(battle.p[1 - seat].hp, 98.24);
+    assert.equal(battle.p[1 - seat].hp, 99.12);
   }
 });
 
@@ -928,7 +967,7 @@ test('a late neutral W+U changes the target of a kunai already in flight', () =>
     );
     assert.ok(airborne && reflected);
     assert.equal(battle.p[seat].hp, 100);
-    assert.equal(battle.p[1 - seat].hp, 98.46);
+    assert.equal(battle.p[1 - seat].hp, 99.23);
   }
 });
 
@@ -992,11 +1031,16 @@ test('Sasuke replays a hit-stop swap, Pull, pursuit and planted blade under late
 
 test('Whis replays late Down on the third hit under current and legacy rules in either seat', () => {
   for (const seat of [0, 1]) {
-    for (const duelUpdate of [false, true]) {
+    for (const [duelUpdate, balance318, taps, hp] of [
+      [false, false, 3, 96.92],
+      [true, false, 5, 93.4],
+      [true, true, 7, 91.72],
+    ]) {
       const { battle } = play(
         seat ? 0 : 1,
         (b) => {
           b.duelUpdate = duelUpdate;
+          b.balance318 = balance318;
           b.intro = 0;
           b.clock = 150;
           b.score = [1, 1];
@@ -1005,8 +1049,7 @@ test('Whis replays late Down on the third hit under current and legacy rules in 
         },
         (i, t) => {
           if (i !== seat) {
-            const taps = duelUpdate ? [0, 12, 24, 36, 48] : [0, 12, 24];
-            return { walk: true, press: taps.includes(t) ? 'jab' : '' };
+            return { walk: true, press: t % 12 === 0 && t < taps * 12 ? 'jab' : '' };
           }
           // A late Down used to trigger a counter on Minato's third strike.
           // With the new rules the same input is ordinary movement.
@@ -1016,7 +1059,7 @@ test('Whis replays late Down on the third hit under current and legacy rules in 
       );
       const whis = battle.p[seat],
         minato = battle.p[1 - seat];
-      assert.equal(whis.hp, duelUpdate ? 93.4 : 96.92);
+      assert.equal(whis.hp, hp);
       assert.equal(whis.instinctHits, 0);
       assert.ok(minato.hp < 100);
     }
@@ -1030,6 +1073,7 @@ test('Whis replays a close miss then guarded dodges with late Down in either sea
         seat ? 0 : 1,
         (b) => {
           b.duelUpdate = duelUpdate;
+          b.balance318 = duelUpdate;
           b.intro = 0;
           b.clock = 160;
           b.score = [1, 1];
@@ -1177,7 +1221,8 @@ test('solo Kamui during hit-stop survives rollback and blocks a second trip afte
         }
         if (b.time === 100) {
           assert.ok(obito.phaseTicks && obito.kamuiCD > 0 && !obito.riftEscape);
-          assert.ok(obito.energy > 79, 'rejected trips consumed chakra');
+          const expected = 100 - 20 - 3 - (1.5 * obito.phaseTicks) / 60;
+          assert.ok(Math.abs(obito.energy - expected) < 0.001, 'rejected trips consumed chakra');
         }
       },
     );
@@ -1282,7 +1327,7 @@ test('Forest Eruption tracks a late sidestep in either seat and charges once on 
       seat ? 4 : 0,
     );
     assert.equal(battle.p[seat].energy, 0);
-    assert.equal(battle.p[1 - seat].hp, 85);
+    assert.equal(battle.p[1 - seat].hp, 90);
   }
 });
 
