@@ -1,8 +1,16 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.12 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.13 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi and orange-mask Obito. Play against the CPU, practice in Training or challenge a friend locally or online.
+
+## Minato’s Flash Dance in 3.13
+
+Throw **W+U**, wait for the kunai to land, then **hold W+I**. Each pass spends one blade and 3 Ki. Minato flashes to a distant blade and returns to the one closest to his rival. A palm seal lets him return directly to the rival, even if they run away from the blades.
+
+Tap for one slash or release to stop after the current pass. Press **J** to continue into melee, tap **I** again for a close Rasengan (50 Ki), or press **S+U** to escape to another planted blade. Four clean hits deal 10 HP for 12 Ki, including the spinning finish.
+
+Use **3.13 or later on both Macs** for Flash Dance. A marked rival with no blades on the floor still gets the classic four-hit Yellow Flash.
 
 ## Obito’s Forest Eruption in 3.12
 
@@ -12,11 +20,11 @@ Both Macs need **3.12** for the new move online. An older opponent keeps the roo
 
 ## Minato’s Rasengan in 3.11
 
-- **W+I** against an unmarked rival flashes to each of your planted kunai, farthest to nearest, with a Rasengan at every stop. Set it up with **W+U** and let the blades land. Distant strikes can miss. A marked rival gets the four-hit Yellow Flash combo instead.
+- In **3.11 and 3.12 rooms**, **W+I** against an unmarked rival still flashes to each planted kunai with a Rasengan at every stop. A marked rival gets the four-hit Yellow Flash combo.
 - **I** flashes to your planted kunai closest to the rival and strikes. With no planted blades, Minato warps to a mark or lunges forward.
 - **W+L** dashes normally until you mark the rival. Use **S+U** to escape a combo to a planted blade.
 
-Each route costs 50 Ki once and consumes only the blades Minato visits. Both Macs need **3.11** for these moves online. Older rooms keep their previous controls.
+Rasengan costs 50 Ki. Both Macs need **3.11 or later** for the planted Rasengan and unmarked dash.
 
 ## Flying Raijin in 3.10
 
@@ -69,7 +77,7 @@ Hold **E** for Kamui. Walk through a rival or start a combo while intangible. Re
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.12
+## Cypress Falls playtest 3.13
 
 Choose Cypress Falls or Fire Court in the Arena row. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -102,7 +110,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.12 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.13 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -142,7 +150,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.12 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.13 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

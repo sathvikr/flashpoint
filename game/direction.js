@@ -54,6 +54,7 @@ window.makeDirector = function (camera) {
   let safety = 0,
     framingThree = false,
     handoff = 0;
+  const danceFocus = new V();
   const previousEye = new V(),
     previousTurn = new T.Quaternion();
   const eyeSpace = new V(),
@@ -157,7 +158,24 @@ window.makeDirector = function (camera) {
     // skeletons have independent positions, motion and camera bounds.
     const rigFor = (f) =>
       reflection && f === b.mirror.copy ? reflection : rigs[f === owner ? 5 : f.id];
-    const track = (f) => rigFor(f).root.position;
+    // Minato touches the remote kunai for just one tick between flashes.
+    // Follow the departure into the defender and pick up the actual landing
+    // during the return. A single-hop finish still follows the full trip.
+    const dancer =
+      !portrait && !b.rewind && !b.cut && b.p.find((f) => f.mode === 'dance' && !f.broken);
+    const returningBlade = dancer?.dance?.returning && dancer.t < 7;
+    if (returningBlade) {
+      const rival = rigFor(dancer === a ? b2 : a).root.position;
+      const time = dancer.t + clock - b.time;
+      danceFocus
+        .set(dancer.dance.fromX / 143, 0, dancer.dance.fromZ / 143)
+        .lerp(rival, curve(0, 6, time));
+      if (dancer.t >= 4) {
+        hook.set(dancer.x, dancer.y, dancer.z).divideScalar(143);
+        danceFocus.lerp(hook, curve(4, 7, time));
+      }
+    }
+    const track = (f) => (returningBlade && f === dancer ? danceFocus : rigFor(f).root.position);
     // When the double dissolves, return to the pair from the last
     // three-body composition, including any extra room for the third rig.
     if (reset || owner || b.cut || portrait) handoff = 0;
@@ -196,15 +214,18 @@ window.makeDirector = function (camera) {
     const rewind = b.rewind && !b.cut ? 1 - curve(18, b.rewind.duration, whis.t) : 0;
     const dodge = whis.dodge > 0 ? curve(0, 8, whis.dodge) * (1 - curve(8, 14, whis.dodge)) : 0;
     const slicing = ninja.id !== 3 && ninja.mode === 'barrage';
-    const move = slicing
-      ? ['cross', 'kick', 'rise', 'finish'][ninja.slice]
-      : ninja.mode === 'chain'
-        ? ninja.finisher
-          ? 'finish'
-          : ninja.route === 'up'
-            ? 'rise'
-            : 'cross'
-        : ninja.mode;
+    const move =
+      dancer && dancer === ninja
+        ? ['cross', 'heavy', 'rise', 'finish'][dancer.slice]
+        : slicing
+          ? ['cross', 'kick', 'rise', 'finish'][ninja.slice]
+          : ninja.mode === 'chain'
+            ? ninja.finisher
+              ? 'finish'
+              : ninja.route === 'up'
+                ? 'rise'
+                : 'cross'
+            : ninja.mode;
     const angel =
       whis.id === 1 && !!angelKeys[whis.mode] && (!cameraKeys[move] || b.beat?.attacker === 1);
     const attacker = angel ? whis : ninja;
@@ -218,10 +239,17 @@ window.makeDirector = function (camera) {
       !owner &&
       !shoulder &&
       launchAge < 48 &&
-      ['barrage', 'finish', 'super'].includes(marker.attack);
+      ['barrage', 'dance', 'finish', 'super'].includes(marker.attack);
     const since = clock - b.time + attacker.t - attacker.contactTick;
     const nearAttack =
-      !owner && !shoulder && shot && !b.cut && half < 2.5 && since < 7 && launchAge > 16;
+      !owner &&
+      !shoulder &&
+      shot &&
+      !b.cut &&
+      !returningBlade &&
+      half < 2.5 &&
+      since < 7 &&
+      launchAge > 16;
     const pulse =
       marker?.attacker === attacker.id && !marker.guard && age < 15
         ? curve(-1, 2, age) * (1 - curve(2, 14, age))
@@ -353,6 +381,12 @@ window.makeDirector = function (camera) {
     shoulder = owner ? 1 : reset || !walking ? 0 : max(0, shoulder - dt / 18);
     const changing = abs(a.vz) + abs(b2.vz) > 1;
     let error = wrap(goal - yaw);
+    // Favour the nearer side of the strike line after a cross-up. Never
+    // spin the camera after the decoy, or overwrite a player's strafe.
+    if (dancer && !owner && !walking && !reset) {
+      if (returningBlade && dancer.t < 4) error = 0;
+      else error = clamp(0.5 * wrap(2 * error), -0.56, 0.56);
+    }
     // At an exact half-turn choose the shorter path to the side view.
     if (owner && abs(error) > 2.9) error = abs(error);
     if (owner) {
@@ -741,6 +775,7 @@ window.makeDirector = function (camera) {
         tanX = tanY * camera.aspect;
       let need = 0;
       for (const f of b.p) {
+        if (returningBlade && f === dancer) continue;
         const rig = rigFor(f);
         const showStaff =
           f.id === 1 &&

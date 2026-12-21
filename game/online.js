@@ -332,10 +332,12 @@ const Online = (() => {
         rule = 'W+I and W+L need a mark. No kunai Rasengan.';
       } else if (!session.forestLine && (id === 4 || theirId === 4)) {
         rule = 'Obito’s S+I only hits at short range.';
+      } else if (!session.flashDance && (id === 0 || theirId === 0)) {
+        rule = 'Minato’s W+I costs 50 Ki and cannot be held.';
       }
       if (rule) {
         line('Older rules  /  ' + rule, 405, 18, gold);
-        line('Use 3.12 on both Macs for the full moveset.', 431, 16, '#bdd4f3');
+        line('Use 3.13 on both Macs for the full moveset.', 431, 16, '#bdd4f3');
       }
       if (session.localReady) heading('Waiting for rival…', 486, 31);
       else action(result ? 'Rematch' : 'Ready');

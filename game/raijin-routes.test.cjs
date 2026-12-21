@@ -34,6 +34,7 @@ function duel(seat = 0, rival = 2) {
 
 function cast(d, key) {
   const { m, r, b, tick } = d;
+  if (key === 'barrage') b.flashDance = false;
   m.energy = 100;
   tick(key);
   assert.equal(m.mode, 'super');
@@ -78,7 +79,7 @@ for (const seat of [0, 1]) {
     },
   );
 
-  test(tag + 'unmarked W+I visits every owned blade once and finishes with a full Rasengan', () => {
+  test(tag + '3.12 unmarked W+I visits every owned blade once and finishes with a full Rasengan', () => {
     const d = duel(seat);
     const { r, b, plant, side } = d;
     plant(290);
@@ -101,7 +102,7 @@ for (const seat of [0, 1]) {
     assert.equal(r.mode, 'down');
   });
 
-  test(tag + 'W+U into W+I uses the fan landings and connects from the near pair', () => {
+  test(tag + '3.12 W+U into W+I uses the fan landings and connects from the near pair', () => {
     const d = duel(seat);
     d.tick('fan');
     for (let t = 0; t < 64; t++) d.tick();
@@ -155,8 +156,9 @@ for (const seat of [0, 1]) {
   });
 }
 
-test('mid-route changes skip expired kunai, follow moved ones and ignore fresh landings', () => {
+test('3.12 routes skip expired kunai, follow moved ones and ignore fresh landings', () => {
   const { m, b, plant, tick } = duel();
+  b.flashDance = false;
   m.energy = 100;
   plant(-500);
   plant(-500);
@@ -175,8 +177,9 @@ test('mid-route changes skip expired kunai, follow moved ones and ignore fresh l
   assert.deepEqual([...b.anchors], [fresh]);
 });
 
-test('a broken route leaves all unvisited kunai in place', () => {
+test('a broken 3.12 route leaves all unvisited kunai in place', () => {
   const { m, b, plant, tick } = duel();
+  b.flashDance = false;
   m.energy = 100;
   plant(-500);
   const second = plant(290);
@@ -208,8 +211,9 @@ test('no floor blades preserves the free aim I lunge or marked warp, W+I needs a
   assert.ok(b.shots.length);
 });
 
-test('the marked W+I keeps its original four strikes and leaves the floor untouched', () => {
+test('3.12 marked W+I keeps its original four strikes and leaves the floor untouched', () => {
   const { b, m, r, plant, tick } = duel();
+  b.flashDance = false;
   r.mark = true;
   m.energy = 100;
   const blade = plant(570);

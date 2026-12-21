@@ -134,6 +134,7 @@ async function start(peers, id) {
     assert.equal(games.at(-1).smartRaijin, true);
     assert.equal(games.at(-1).raijinRoutes, true);
     assert.equal(games.at(-1).forestLine, true);
+    assert.equal(games.at(-1).flashDance, true);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
 }
@@ -1265,19 +1266,55 @@ test('3.10 rooms keep smart S+U, require a mark for W+I and W+L, and leave kunai
   }
 });
 
-test('a keyboard W+I visits every planted kunai in both online seats', async (t) => {
+test('a 3.12 peer keeps the kunai Rasengan path and receives its original W+I input', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, games, keyboard, sent, failures } = captureHello(t, seat, 0);
+    session.receive(JSON.stringify({ t: 'ping', at: 1, wantHello: true, phaseKit: true }));
+    const { flashDance, ...older } = sent.find((m) => m.t === 'hello');
+    assert.equal(flashDance, true);
+    session.receive(JSON.stringify({ ...older, fighter: 1, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 1 }));
+    const b = games[0];
+    assert.equal(b.forestLine, true);
+    assert.equal(b.flashDance, false);
+    b.intro = 0;
+    for (const z of [-405, 425]) b.plant({ id: 0, owner: b.p[seat], x: 0, z });
+    for (const code of ['KeyW', 'KeyI']) keyboard.down(code, b.p[seat]);
+    for (let i = 0; i < 8; i++) session.tick(() => keyboard.read());
+    assert.deepEqual(failures, []);
+    const packets = sent.filter((m) => m.t === 'input' && m.v !== undefined);
+    // 19 ordinary commands per held state. Keep Up + walk, omit the
+    // negotiated dance flag, and only transmit the press once.
+    assert.equal(packets.length, 8);
+    assert.equal(packets[0].v, 19 * 19 + 10);
+    assert.ok(packets.slice(1).every((p) => p.v === 19 * 19));
+    assert.equal(b.p[seat].mode, 'super');
+    for (let i = 0; i < 120; i++) b.tick([{}, {}]);
+    assert.equal(b.anchors.length, 0);
+    assert.equal(b.p[seat].energy, 0);
+  }
+});
+
+test('held keyboard W+I makes three slashes for 9 Ki in either online seat', async (t) => {
   for (const seat of [0, 1]) {
     const peers = await pair(t, seat ? 1 : 0);
     await start(peers, 1);
     for (const { games } of peers) {
       const game = games[0];
       game.intro = 0;
-      for (const z of [-405, 425]) game.plant({ id: 0, owner: game.p[seat], x: 0, z });
+      const sign = seat ? -1 : 1;
+      game.p[seat].x = -520 * sign;
+      game.p[1 - seat].x = 520 * sign;
+      for (const x of [-1150, -825, 405])
+        game.plant({ id: 0, owner: game.p[seat], x: x * sign, z: 0 });
     }
     await throughSecondCheckpoint(peers, (side, frame) => {
       const { games, keyboard } = peers[side];
       if (side === seat && frame === 0) {
         for (const key of ['KeyW', 'KeyI']) keyboard.down(key, games[0].p[seat], key, frame);
+      }
+      if (side === seat && frame === 85) {
         for (const key of ['KeyI', 'KeyW']) keyboard.up(key);
       }
       return keyboard.read();
@@ -1285,8 +1322,9 @@ test('a keyboard W+I visits every planted kunai in both online seats', async (t)
     for (const { games } of peers) {
       const game = games[0];
       assert.equal(game.anchors.length, 0);
-      assert.equal(game.p[seat].energy, 0);
-      assert.ok(!game.p[seat].raijinRoute);
+      assert.equal(game.p[seat].energy, 41);
+      assert.equal(game.p[1 - seat].hp, 92);
+      assert.ok(!game.p[seat].dance);
     }
   }
 });

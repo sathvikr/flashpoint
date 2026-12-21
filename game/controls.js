@@ -49,6 +49,7 @@ class FightControls {
   }
   clear() {
     this.sources.clear();
+    this.fighter = null;
     this.held = 0;
     this.discardActions();
   }
@@ -85,6 +86,7 @@ class FightControls {
     }
     if (actor.tsuku && index >= 4 && index < 10) return;
     // A virtual key may be held by a pad, arrow alias, or keyboard.
+    this.fighter = fighter;
     this.sources.set(source, 1 << index);
     this.held |= 1 << index;
     if (actor.mindPause) return;
@@ -176,6 +178,9 @@ class FightControls {
       guard: this.guarded(),
       press: command?.press || '',
     };
+    // A tap can start a pass, but only physically held Up + Special
+    // sustains it. A release must reach combat even during hit-stop.
+    if (this.fighter === 0 && this.held & 4 && this.held & 256) input.dance = true;
     this.taps = 0;
     return input;
   }

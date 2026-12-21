@@ -296,6 +296,8 @@
       battle = new Battle(3, 0, 1, true, 2);
       battle.localSeat = battle.intro = 0;
       battle.time = 210;
+      // Exercise the previous room rules even on a current client.
+      battle.flashDance = false;
       battle.netSeed = 311;
       openScreen('fight');
       const [minato, rival] = battle.p;
@@ -341,6 +343,53 @@
       if (Stage.view.renderer.getContext().getError()) throw Error('Raijin rendering error');
     }
     report('Verified W+I at three planted kunai, nearest-blade I and unmarked W+L dash.');
+    clearControls();
+  }
+  function checkFlashDance() {
+    kind = 3;
+    clearControls();
+    battle = new Battle(3, 0, 1, true, 2);
+    battle.localSeat = battle.intro = 0;
+    battle.time = 235;
+    battle.netSeed = 313;
+    openScreen('fight');
+    const [minato, rival] = battle.p;
+    minato.x = minato.lastX = -400;
+    rival.x = rival.lastX = 400;
+    minato.energy = 100;
+    const step = () => battle.tick([readControls(keys[0], 0), { dir: 0 }]);
+    key('KeyW', true);
+    tap('KeyU');
+    key('KeyW', false);
+    for (let t = 0; t < 70; t++) step();
+    if (battle.anchors.length !== 4) throw Error('Missing fan landings');
+    const hp = rival.hp;
+    key('KeyW', true);
+    key('KeyI', true);
+    let swings = 0;
+    for (let i = 0; i < 88; i++) {
+      const before = rival.hp;
+      step();
+      if (battle.cut) throw Error('Unexpected cut in Flash Dance');
+      if (rival.hp < before) {
+        if (minato.slice !== swings++ || minato.energy !== 100 - 3 * swings)
+          throw Error('Flash Dance timing or price');
+        play();
+      }
+      if (minato.hidden && minato.t === 4) play();
+    }
+    key('KeyI', false);
+    key('KeyW', false);
+    play();
+    if (
+      swings !== 4 ||
+      rival.hp !== hp - 10 ||
+      battle.anchors.length ||
+      minato.dance ||
+      Stage.view.renderer.getContext().getError()
+    )
+      throw Error('Flash Dance failed');
+    report('Verified W+U into held W+I, four slashes, 12 Ki and 10 damage.');
     clearControls();
   }
   function checkForest() {
@@ -1031,6 +1080,7 @@
           checkCounter();
           checkRaijin();
           checkRaijinRoutes();
+          checkFlashDance();
           checkForest();
           checkKamui();
           report(

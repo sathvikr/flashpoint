@@ -967,9 +967,10 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
   c.translate(320, 23);
   if (!f.id) {
     const owner = b.p[index];
+    const dancing = f.dance && !f.broken;
     count = f.extraBlades || 0;
     for (const blade of b.anchors) if (blade.owner === owner) count++;
-    if (!combo) {
+    if (!combo && !dancing) {
       for (const blade of b.shots)
         if (blade.owner === owner && blade.id === 0 && !blade.assist) count++;
     }
@@ -977,14 +978,17 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
     const target = b.p[1 - index];
     const key = controls === 2 ? 'X' : controls === 1 ? '4' : 'U';
     const close = canTag(f, target);
-    stamp = target.mark || (human && close && !combo);
-    if (target.mark) {
+    stamp = target.mark || (human && close && !combo && !dancing);
+    if (dancing) {
+      label = target.mark ? 'MARKED' : 'DANCE';
+      if (target.mark) markedAction = 'DANCE';
+    } else if (target.mark) {
       label = 'MARKED';
       if (human && !(f.suppressed && close))
         markedAction = combo ? 'PLANTED' : key + (close ? ' SLASH' : ' KUNAI');
     } else if (combo) label = 'PLANTED';
     else label = human ? key + (close ? ' SEAL' : ' KUNAI') : 'UNMARKED';
-    accent = stamp ? black : combo ? icon : mutedInk;
+    accent = stamp ? black : dancing ? gold : combo ? icon : mutedInk;
     // Three prongs and a ring, turned diagonally like the weapon in hand.
     c.rotate(0.84);
     duelArc(3, 0, tau, icon, 1.55);
@@ -1306,7 +1310,7 @@ function duelSide(b, f, index, pulse) {
     c.restore();
   } else if (local && !b.ending && b.canBreakTsuku(f)) duelEscapePrompt(f, device, side);
   else if (combo && local && escape)
-    duelEscapePrompt(f, controls, side, !b.raijinRoutes || rival.mark);
+    duelEscapePrompt(f, controls, side, !b.raijinRoutes || (rival.mark && !f.dance));
   else if (!b.ending && rival.id === 3 && b.piercesGenjutsu(f)) {
     // The passive stays active even when Swap is on cooldown. Action prompts take priority.
     duelInk(405, 74, 142, 22, '#190e30ef', 81);

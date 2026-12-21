@@ -41,6 +41,8 @@ for (const seat of [0, 1]) {
   for (const press of ['selfSwap', 'rivalSwap']) {
     test(label + press + ' breaks a multi-hit barrage during hit-stop', () => {
       const { game, s, target, tick, until } = duel(seat, 0);
+      // In a 3.12 room a marked Yellow Flash leaves Minato's kunai in play.
+      game.flashDance = false;
       const near = blade(game, s, -390 * side);
       const far = blade(game, target, 1190 * side, -480);
       s.mark = true;

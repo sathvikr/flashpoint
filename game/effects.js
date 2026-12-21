@@ -439,7 +439,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
   // world depth, so the side-by-side and orbit cameras see different paths.
   function flashPath(e, p, to, time) {
     const age = max(0, time - e.born);
-    if (age > 15) return;
+    const dance = e.attack === 'dance';
+    if (age > (dance ? 8 : 15)) return;
     span.subVectors(to, p);
     const distance = span.length();
     if (distance < 0.06) span.set(1, 0, 0);
@@ -447,7 +448,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     pulseRing(p, span, age, e.seed, 0.72);
     pulseRing(to, span, age - 1.55, e.seed + 3.2, 0.93);
     const flash = 1 - ease(0.7, 3.7, age);
-    const fade = (1 - ease(1, 14, age)) ** 2;
+    const fade = (1 - ease(1, dance ? 8 : 14, age)) ** 2;
     lateral.crossVectors(span, up);
     if (lateral.lengthSq() < 0.001) lateral.set(1, 0, 0);
     lateral.normalize();
@@ -485,6 +486,24 @@ window.makeEffects3D = function (scene, camera, rigs) {
       light.position.copy(p).lerp(to, ease(0, 2.6, age));
       light.color.setHex(0xffce38);
       light.intensity = max(light.intensity, 0.75 * flash);
+    }
+    if (dance) {
+      // The remote end may pass behind the lens. Keep the world-space
+      // trail, but concentrate its bloom on the moving core and landing.
+      const heat = ease(0.8, 2.5, age) * (1 - ease(2.9, 4.9, age));
+      if (flash > 0.01)
+        sprites.push({
+          kind: 'light',
+          p: p.clone().lerp(to, ease(0, 2.6, age)),
+          size: 0.89,
+          color: '#ffcf17',
+          alpha: 0.78 * flash,
+        });
+      if (heat > 0.01) {
+        glint(to, 0.063, 0.97, lemon, heat);
+        sprites.push({ kind: 'light', p: to, size: 0.62, color: '#fff35d', alpha: 0.74 * heat });
+      }
+      return;
     }
     sprites.push({ kind: 'flashPath', p, to, age, flash, fade, seed: e.seed });
   }
@@ -586,6 +605,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
 
   const flashBeats = ['cross', 'kick', 'rise', 'finish'];
   function bladeMode(f) {
+    if (f.mode === 'dance') return ['cross', 'step', 'rise', 'heavy'][f.slice];
     if (f.id === 4 && ['cross', 'arc', 'absorb'].includes(f.mode)) return 'tag';
     if (f.id === 4 && ['wheel', 'dive'].includes(f.mode)) return 'kick';
     if (f.id === 3 && f.mode === 'jab') return 'tag';
@@ -676,7 +696,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
       while (points.length) trail.spare.push(points.pop());
     }
     trail.move = move;
-    const lifetime = weapon ? 4.65 : foot ? 3.75 : 2.94;
+    const dance = f.mode === 'dance';
+    const lifetime = dance ? 5.65 : weapon ? 4.65 : foot ? 3.75 : 2.94;
     while (points.length > 1 && points[1].time <= time - lifetime) trail.spare.push(points.shift());
     // Resampling a paused frame is idempotent. Retain at most four
     // intervals per tick while always using the exact current tip.
@@ -715,7 +736,9 @@ window.makeEffects3D = function (scene, camera, rigs) {
     const alpha = strength * ease(0.065, weapon ? 0.84 : 0.42, length);
     if (alpha < 0.01) return;
     const hue = f.id === 4 ? brass : f.id === 1 ? aqua : f.id ? lilac : lemon;
-    const width = (weapon ? (rig.kunai ? 0.166 : 0.255) : foot ? 0.152 : 0.088) * alpha;
+    const bladeWidth = dance ? (f.slice === 3 ? 0.31 : 0.226) : rig.kunai ? 0.166 : 0.255;
+    const width = (weapon ? bladeWidth : foot ? 0.152 : 0.088) * alpha;
+    if (dance) glint(edge, 0.022, 0.147, lemon, alpha);
     // Ink wash, an almost white cutting edge and one broken dry line.
     for (let layer = 0; layer < 3; layer++) {
       for (let i = 0; i < samples.length; i++) {
@@ -3857,7 +3880,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
         attacker !== hiddenCaster &&
         elapsed < 6 &&
         attacker.mode === e.attack &&
-        (e.attack !== 'barrage' || e.slice === attacker.slice)
+        (!['barrage', 'dance'].includes(e.attack) || e.slice === attacker.slice)
       ) {
         contactPoint(rigs[attacker.id], move, tip);
         if (!attacker.id && (move === 'super' || (move === 'finish' && e.attack === 'barrage')))
@@ -4905,7 +4928,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     }
     if (!captiveView(b) && (b.cut || b.stop || b.p.some((f) => f.hidden))) {
       const force = b.cut ? 0.51 * sin((pi * b.cut) / 38) : b.stop ? min(1, b.stop * 0.16) : 0.67;
-      rays(force, time);
+      rays(b.p.some((f) => f.mode === 'dance' && f.hidden) ? force * 0.54 : force, time);
     }
     for (const piece of sprites) {
       const pos = project(piece.p);

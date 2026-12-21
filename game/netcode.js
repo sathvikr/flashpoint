@@ -34,19 +34,34 @@ class NetMatch {
   static gravityStart = 72 * NetMatch.buttons.length + 1;
   // Appending to gravityButtons would renumber every existing swap packet.
   static breakStart = NetMatch.gravityStart + 72 * NetMatch.gravityButtons.length;
+  // Holding W+I can overlap a fresh branch button. Give Minato a parallel
+  // range of ordinary packets, without renumbering anything in older rooms.
+  static danceStart = NetMatch.breakStart + 72;
 
   // The low digit is a one-shot command. Predict only the held directions
   // and stances, never another press or an arbitrary move name from a peer.
-  static pack({ dir = 0, depth = 0, guard = false, walk = false, charge = false, press = '' }) {
+  static pack({
+    dir = 0,
+    depth = 0,
+    guard = false,
+    walk = false,
+    charge = false,
+    dance = false,
+    press = '',
+  }) {
     if (![-1, 0, 1].includes(dir) || ![-1, 0, 1].includes(depth)) return -1;
     const held = dir + 1 + 3 * (depth + 1) + (guard ? 9 : 0) + (walk ? 18 : 0) + (charge ? 36 : 0);
     const button = NetMatch.buttons.indexOf(press);
-    if (button >= 0) return held * NetMatch.buttons.length + button;
+    if (button >= 0)
+      return (dance ? NetMatch.danceStart : 0) + held * NetMatch.buttons.length + button;
+    if (dance) return -1;
     if (press === 'breakTsuku') return NetMatch.breakStart + held;
     const extra = NetMatch.gravityButtons.indexOf(press);
     return extra < 0 ? -1 : NetMatch.gravityStart + held * NetMatch.gravityButtons.length + extra;
   }
   static unpack(value) {
+    const dance = value >= NetMatch.danceStart;
+    if (dance) value -= NetMatch.danceStart;
     let held, press;
     if (value >= NetMatch.breakStart) {
       held = value - NetMatch.breakStart;
@@ -64,6 +79,7 @@ class NetMatch {
       guard: !!(Math.floor(held / 9) & 1),
       walk: !!(Math.floor(held / 18) & 1),
       charge: held >= 36,
+      ...(dance && { dance: true }),
       press,
     };
   }
@@ -79,6 +95,12 @@ class NetMatch {
   validInput(v, seat) {
     if (!Number.isInteger(v) || v < 0) return false;
     if (v < NetMatch.buttons.length * 72) return true;
+    if (v >= NetMatch.danceStart)
+      return (
+        this.battle.flashDance === true &&
+        this.battle.p[seat].id === 0 &&
+        v < NetMatch.danceStart + NetMatch.buttons.length * 72
+      );
     if (v >= NetMatch.breakStart) return v < NetMatch.breakStart + 72 && this.supportsBreak(seat);
     return this.battle.gravityKit && this.battle.p[seat].id === 2 && v >= NetMatch.gravityStart;
   }
@@ -340,13 +362,12 @@ class NetMatch {
     this.stalled = this.battle.done || this.frame >= this.nextRemote + NetMatch.prediction;
     if (this.stalled) return false;
     const n = this.frame + NetMatch.delay;
-    const input = readLocal();
-    // In mixed rooms keep the player's movement and omit unsupported Q.
-    const v = NetMatch.pack(
-      input.press === 'breakTsuku' && !this.supportsBreak(this.seat)
-        ? { ...input, press: '' }
-        : input,
-    );
+    let input = readLocal();
+    // Preserve movement and the original W+I edge in mixed rooms.
+    if (input.dance && !this.battle.flashDance) input = { ...input, dance: false };
+    if (input.press === 'breakTsuku' && !this.supportsBreak(this.seat))
+      input = { ...input, press: '' };
+    const v = NetMatch.pack(input);
     if (!this.validInput(v, this.seat)) {
       this.stop('Could not read the local controls.');
       return false;

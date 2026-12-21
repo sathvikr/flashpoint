@@ -156,6 +156,81 @@
       ],
     },
   };
+  // Flash Dance. Use the regular high and rising cuts between the two
+  // reversals. Anticipation, contact and the pivot all share the same
+  // sub-tick clock, including the two held frames on each light hit.
+  const backhand = {
+    body: [
+      [-7, 0.71, 0.17, 0.64, 0.42, -0.04, -0.05],
+      [-4, 0.59, 0.68, 1.32, 0.64, -0.26, -0.09],
+      [-2, 0.61, 0.6, 1.18, 0.67, -0.31, 0.02],
+      [0, 0.72, 0.21, 0.58, 0.42, -0.07, 0.12],
+      [2.8, 0.81, -0.49, -0.92, 0.22, 0.26, 0.07],
+      [8, 0.75, -0.24, -0.69, 0.27, 0.08, 0],
+    ],
+    arm: [
+      [-7, -1.24, -1.43, -0.58, -0.43],
+      [-3, -0.78, -1.67, 0.44, -1.23],
+      [0, -1.89, -0.19, -0.18, -0.21],
+      [2.7, -1.93, -0.38, -1.48, 0.41],
+      [7, -0.34, -1.33, -0.71, 0.23],
+    ],
+  };
+  const pivotCut = {
+    // Unwrapped hip and shoulder angles keep the pivot moving forward
+    // through contact. The trailing heel comes down after the blade.
+    body: [
+      [-7, 0.73, -0.47, -0.96, 0.34, 0.08, -0.06],
+      [-5, 0.63, 0.52, 0.17, 0.47, 0.31, -0.095],
+      [-3, 0.76, 2.85, 2.38, 0.27, 0.32, -0.04],
+      [-1.5, 0.798, 5.21, 4.63, 0.41, 0.19, 0.014],
+      [0.1, 0.7, 6.81, 6.92, 0.59, -0.14, 0.117],
+      [2.8, 0.579, 7.38, 8.04, 0.66, -0.34, 0.157],
+      [7, 0.739, 6.55, 6.84, 0.29, -0.08, 0.05],
+    ],
+    arm: [
+      [-7, 0.07, -1.18, -0.49, -0.36],
+      [-4, -0.65, -1.61, -0.66, 0.26],
+      [-1.8, -1.28, -0.62, -1.23, 0.31],
+      [0, -1.98, -0.16, -0.2, -0.45],
+      [2.6, -1.24, -0.66, 0.03, -1.06],
+      [8, 0.31, -1.23, -0.52, 0.09],
+    ],
+  };
+  function dancePose(p, f, t) {
+    const at = t - f.contactTick;
+    const spin = f.slice === 3,
+      reverse = f.slice === 1,
+      rise = f.slice === 2;
+    const cut = [cuts.cross, backhand, cuts.rise, pivotCut][f.slice];
+    const swing = ease(-2.5, 2.65, at);
+    const turn = spin ? 2 * PI * ease(-5.5, -0.45, at) : 0;
+    const lead = reverse ? -1 : 1;
+    [p.height, p.waist, p.turn, p.pitch, p.roll, p.drive] = sample(cut.body, at);
+    p.right = sample(cut.arm, at - 0.13);
+    p.left = [-1.04 + 1.98 * swing, -1.19 + 0.62 * swing, 0.34 + 0.67 * swing, 0.38 - 0.59 * swing];
+    // Resolve the completed revolution before blending back to idle.
+    const revolution = spin && at >= 0 ? 2 * PI : 0;
+    p.gaze = turn + 0.24 * (p.turn - turn) - revolution;
+    p.head = 0.04 - 0.2 * p.pitch;
+    const pivot = spin ? ease(-6, -3, at) * (1 - ease(0, 3.2, at)) : 0;
+    p.stepL = [0.34 - 0.3 * pivot, 0, 0.14 - 0.12 * pivot];
+    p.stepR = [-0.4 + 0.12 * pivot, 0.14 + 0.19 * pivot, -0.155];
+    if (f.airborne) {
+      p.legL = [-1.36 + 0.54 * swing, 1.81 - 0.52 * swing, 0.32, 0.25];
+      p.legR = [0.42, 0.78, -0.31, 0.32];
+    }
+    // The right wrist sweeps across the torso instead of pinning the hand
+    // to one point while the blade turns. Leave a hand's length for steel.
+    p.strike = ease(-2.4, -0.27, at) * (1 - ease(0.32, 2.8, at));
+    p.cutOffset = (swing - 0.5) * lead * (rise ? 0.29 : 1.06);
+    p.stampGap = 0.295;
+    p.heightTarget = rise ? 0.63 + swing : 1.13 + lead * (0.5 - swing) * (spin ? 0.17 : 0.53);
+    p.staff = PI / 2 + (rise ? 0.71 - swing * 1.69 : (swing - 0.5) * 1.06 * lead);
+    p.staffYaw = turn - revolution + (swing - 0.46) * (rise ? 0.53 : 2.45) * lead;
+    p.bank = -0.15 * lead;
+    p.recover = ease(3.2, 9, at);
+  }
   function comboPose(p, f, t) {
     const state = f.mode;
     const mode =
@@ -323,6 +398,8 @@
       wrist.set(0.037, pose.sealHeight ?? 0.072, 0.239);
       r.bones.chest.localToWorld(wrist);
     } else wrist.set(target.x / 143, target.y / 143 + pose.heightTarget, target.z / 143);
+    if (pose.cutOffset)
+      wrist.add(local.set(pose.cutOffset, 0, 0).applyQuaternion(r.root.quaternion));
     const fore = reachArm(
       r,
       left ? 'L' : 'R',
@@ -2129,6 +2206,10 @@
       chargePose(p, f, t);
       return p;
     }
+    if (state === 'dance' && f.move) {
+      dancePose(p, f, t);
+      return p;
+    }
     if (state === 'chain' && f.move) {
       chainPose(p, f, t);
       return p;
@@ -2224,9 +2305,15 @@
         p.height -= 0.014 * roll;
         p.left[0] -= 0.77 * roll;
         p.right[0] -= 0.73 * roll;
-        if (f.reaction?.attacker === 0 && ['barrage', 'super'].includes(f.reaction.attack)) {
-          const tuck = ease(2, 10, t) * (1 - ease(19, 28, t));
-          p.spin = -2 * PI * ease(2, 28, t);
+        if (
+          f.reaction?.attacker === 0 &&
+          ['barrage', 'dance', 'super'].includes(f.reaction.attack)
+        ) {
+          // A spinning blade launches lower than a Rasengan. Untuck before
+          // the earlier landing so the ankles clear the ground.
+          const age = f.reaction.attack === 'dance' ? t * 1.64 : t;
+          const tuck = ease(2, 10, age) * (1 - ease(19, 28, age));
+          p.spin = -2 * PI * ease(2, 28, age);
           p.height = lerp(p.height, 0.68, tuck);
           p.pitch = lerp(p.pitch, 0.42, tuck);
           p.head = lerp(p.head, 0.79, tuck);
@@ -2241,7 +2328,11 @@
       if (!down && f.reaction) {
         const hit = f.reaction,
           kind =
-            hit.attack === 'barrage' ? ['cross', 'kick', 'rise', 'finish'][hit.slice] : hit.attack;
+            hit.attack === 'dance'
+              ? ['cross', 'step', 'rise', 'heavy'][hit.slice]
+              : hit.attack === 'barrage'
+                ? ['cross', 'kick', 'rise', 'finish'][hit.slice]
+                : hit.attack;
         const side = kind === 'kick' || kind === 'cross' || kind === 'brand' ? -1 : 1;
         const fold = ['jab', 'step', 'air', 'dive'].includes(kind);
         const lift = ['rise', 'lift', 'wheel'].includes(kind);

@@ -589,11 +589,12 @@ test('a late rival dash changes S+U from a pursuit to an escape without spending
   }
 });
 
-test('a late input across the second W+I jump spends each kunai just once in either seat', () => {
+test('in 3.12 a late input across the second W+I jump spends each kunai just once in either seat', () => {
   for (const seat of [0, 1]) {
     const run = (late) => {
       const { battle, NetMatch } = page(seat, 1 - seat);
       const match = new NetMatch({ battle, seat, seed, send() {}, fail: assert.fail });
+      battle.flashDance = false;
       battle.intro = 0;
       const owner = battle.p[seat];
       for (const x of [-300, 0, 300]) battle.plant({ id: 0, owner, x, z: 560 });
@@ -616,6 +617,43 @@ test('a late input across the second W+I jump spends each kunai just once in eit
       return match.checksum();
     };
     assert.equal(run(true), run(false));
+  }
+});
+
+test('a late W+I release rolls back a predicted second pass without losing a blade or Ki', () => {
+  for (const seat of [0, 1]) {
+    const sign = seat ? -1 : 1;
+    const { battle, NetMatch } = page(seat ? 1 : 0, seat ? 0 : 1);
+    const match = new NetMatch({ battle, seed, seat: 1 - seat, send() {}, fail: assert.fail });
+    const m = battle.p[seat],
+      rival = battle.p[1 - seat];
+    battle.intro = 0;
+    m.x = -520 * sign;
+    rival.x = 520 * sign;
+    for (const x of [-1150, -825, 405]) battle.plant({ id: 0, owner: m, x: x * sign, z: 0 });
+    const receive = (input) =>
+      match.receive({ t: 'input', n: match.nextRemote, v: NetMatch.pack(input) });
+    for (let t = 0; t < 30 && rival.hp === 100; t++) {
+      receive({ walk: true, depth: -1, dance: true, press: t === 0 ? 'barrage' : '' });
+      match.tick(idle);
+    }
+    assert.equal(rival.hp, 98);
+    assert.equal(m.energy, 47);
+    // Lose sight of the remote player just after the first slash. The
+    // predicted hold has already spent a second blade when release arrives.
+    for (let t = 0; t < NetMatch.prediction && m.energy === 47; t++) match.tick(idle);
+    assert.equal(m.energy, 44);
+    assert.equal(battle.anchors.length, 1);
+    while (match.nextRemote <= match.frame) receive(idle());
+    match.tick(idle);
+    assert.equal(match.rollbacks, 1);
+    assert.equal(m.energy, 47);
+    assert.equal(rival.hp, 98);
+    assert.ok(m.dance.released);
+    assert.deepEqual(
+      Array.from(battle.anchors, (p) => p.x * sign),
+      [-825, 405],
+    );
   }
 });
 

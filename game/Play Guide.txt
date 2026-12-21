@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.12
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.13
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -46,6 +46,9 @@ The yellow section marks the active frames. The white line tracks time.
 T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
+
+Use 3.13 or later on both Macs for Flash Dance. In a 3.12 room,
+W+I keeps the previous Rasengan route and costs 50 Ki.
 
 Use 3.12 or later on both Macs for Obito's full-length Forest
 Eruption. Earlier rooms keep the slower, short-range version.
@@ -183,7 +186,8 @@ Throw five kunai         W+U               Up+4
 Warp to a blade          S+U               Down+4
 Dash / Warp              W+L               Up+3
 Rasengan                 I                 5
-Yellow Flash             W+I               Up+5
+Flash Dance              Hold W+I          Hold Up+5
+Yellow Flash (no blades) W+I               Up+5
 Rasengan Drop            S+I               Down+5
 
 Hold Guard to block. The orange bar drains as you defend. A heavy
@@ -205,14 +209,31 @@ I flashes to your planted kunai closest to the rival and strikes
 with Rasengan. With no planted kunai, Minato warps to a marked rival
 or lunges a short distance if the rival is unmarked.
 
-With no mark, W+I strikes once at each of your planted kunai, from
-farthest to nearest to the rival. Try W+U first and let the blades
-land. A distant Rasengan can miss. The final strike can knock down
-the rival. With no blades and no mark, W+I saves your Ki.
+FLASH DANCE    /    HOLD W+I
 
-With a mark, W+I chains four strikes and leaves your blades in place.
-S+I still requires a mark and hits from above. Each special costs
-50 Ki once, regardless of how many blades you visit.
+Throw W+U and let your kunai land. Hold W+I (Up+5 for Player 2,
+Up+Y on a controller). Each pass spends 3 Ki and one planted kunai.
+Minato flashes out to a distant blade and returns to slash from
+the blade closest to your rival. The return point updates as they
+move. A rival can leave the blades behind to get out of reach.
+
+Mark your rival first to return directly to them from any distance.
+The mark stays after the dance. Each slash deals 2 HP and the last
+blade delivers a spinning knockback for 4 HP. Four landed slashes
+cost 12 Ki and deal 10 HP before combo scaling. You are protected
+only during the flashes. Defenders can dodge or use a combo breaker.
+
+Tap W+I for one pass. Release either key to finish the current pass
+and save the remaining blades. During the dance you can also use
+
+J     Continue with a punch, even with W held.
+I     Tap I again for a close Rasengan. This costs 50 more Ki.
+S+U   Escape to another planted kunai. Aim left or right to choose.
+
+With a mark and no planted blades, W+I still chains four Yellow
+Flash strikes for 50 Ki. With neither a blade nor a mark, W+I costs
+nothing and does not activate. S+I still requires a mark and hits
+from above. Both Rasengan moves cost 50 Ki.
 
 Outside combos, the counter includes flying and planted blades.
 Plant as many kunai as you like. Each lasts 30 seconds of combat
@@ -670,6 +691,6 @@ If your rival is marked, skip the first U or 4 in either sequence.
 Five hits    Tap U to mark your rival. Tap U again as the seal lands.
              Start the four-hit chain with J as the slash connects.
 
-Seven hits   Tap U to mark your rival. Tap J three times, then hold W and
-             tap I as the third strike lands. Yellow Flash costs
-             50 Ki and finishes with four more strikes.
+Seven hits   With no blades on the ground, tap U to mark your rival.
+             Tap J three times, then W+I on the third hit. Yellow Flash
+             costs 50 Ki and finishes with four more strikes.

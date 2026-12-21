@@ -556,10 +556,21 @@ const guides = [
       ],
       ['Dash / Warp', 'W+L', '↑+3', 'Dash normally or warp behind a marked rival.'],
       ['Rasengan', 'I', '5', 'Flash to the planted kunai closest to your rival and strike.'],
-      ['Yellow Flash', 'W+I', '↑+5', 'Rasengan at each planted kunai. Four strikes on a mark.'],
+      [
+        'Flash Dance  ·  3 Ki per slash',
+        'W+I',
+        '↑+5',
+        'Hold to loop through kunai. Return to a mark or the nearest blade.',
+      ],
+      [
+        'Yellow Flash  ·  50 Ki',
+        'W+I',
+        '↑+5',
+        'With a mark and no planted blades, chain four strikes.',
+      ],
       ['Rasengan Drop', 'S+I', '↓+5', 'Warp above the mark and strike downward.'],
     ],
-    tip: 'Hold Guard to preview the gold target. During combos, only planted blades work. Each warp uses one.',
+    tip: 'During Flash Dance, tap J for melee, tap I again for Rasengan (50 Ki), or press S+U to escape. Release to stop.',
   },
   {
     heading: 'Whis',
@@ -763,7 +774,7 @@ const guides = [
         'Minato  ·  Yellow Flash',
         'U J J J W+I',
         '4 1 1 1 ↑+5',
-        'Seal up close. Spend 50 Ki on the third strike.',
+        'Seal up close with no blades planted. Spend 50 Ki on hit three.',
       ],
     ],
     tip: 'Tap in time with the hits. The three standard endings cost no energy. For a short paid finish, try I after the second hit.',
@@ -971,6 +982,8 @@ function play() {
           ? 'W+U  Pull    S+U  Swap    E+U/I  Objects'
           : 'S+U  Swap    S+I  Genjutsu';
       else if (fighter === 1) technique = 'U  Orb    S+U  Barrier';
+      else if (battle.p[0].dance && !battle.p[0].broken)
+        technique = 'J  Melee    I  Rasengan    S+U  Escape';
       else if (inCombo(battle.p[0], battle.p[1]))
         technique =
           battle.p[0].falseBlades?.length ||

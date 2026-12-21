@@ -46,6 +46,8 @@ const inCombo = (a, b) =>
       !!b.move &&
       (b.connected || ['kick', 'cross', 'finish', 'barrage'].includes(b.mode))));
 const BLINK_TICKS = 3;
+const DANCE_COST = 3;
+const danceTiming = [9, 10, 19, 217, 2, 0];
 const REWIND_COST = 90,
   REWIND_TICKS = 3 * 60,
   REWIND_DURATION = 24;
@@ -351,6 +353,7 @@ class Actor {
   }
   set(m, keepTravel = false) {
     if (this.raijinRoute) delete this.raijinRoute;
+    if (this.dance) delete this.dance;
     this.mode = m;
     if (this.id === 4) this.feint = false;
     if (this.nearUntil) delete this.nearUntil;
@@ -377,6 +380,7 @@ class Actor {
     return this.id === 0 && this.mode === 'dash' && !this.tagged && this.t >= 1 && this.t < 8;
   }
   get move() {
+    if (this.mode === 'dance') return danceTiming;
     if (this.mode === 'chain') return this.finisher ? endTiming : chainTiming;
     if (this.id === 4 && this.mode === 'nova' && this.focusPoint?.line) return forestMove;
     return kits[this.id][this.mode];
@@ -509,6 +513,7 @@ class Battle {
     this.smartRaijin = true;
     this.raijinRoutes = true;
     this.forestLine = true;
+    this.flashDance = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -604,7 +609,7 @@ class Battle {
       return (
         key === 'fan' || key === 'step' || (!this.realm && ['barrage', 'absorb'].includes(key))
       );
-    if (!f.id) return ['step', 'groundWarp', 'chase', 'barrage', 'nova'].includes(key);
+    if (!f.id) return ['step', 'groundWarp', 'chase', 'barrage', 'dance', 'nova'].includes(key);
     return f.id === 3 && ['step', 'eyeCounter', 'barrage'].includes(key);
   }
   trapInGenjutsu(a, b) {
@@ -813,6 +818,7 @@ class Battle {
     const pick = (n = 1) => (double ? this.roll(n) : random(n));
     let press = '';
     const neutral = { dir: 0, depth: 0, press: '' };
+    if (a.dance && !a.broken) return { ...neutral, dance: true };
     if (a.riftAxis || b.riftAxis) {
       if (a.energy < 85) return { ...neutral, charge: true };
       if (a.riftAxis && a.riftEscape < KAMUI_SOLO - 75) return { ...neutral, press: 'step' };
@@ -974,6 +980,14 @@ class Battle {
         press = 'nova';
       else if (a.id === 4 && d > 370 && a.energy >= riftCost(a, 'fan', this.realm) && r < 0.24)
         press = 'fan';
+      else if (
+        this.flashDance &&
+        !a.id &&
+        r < 0.32 &&
+        a.energy >= DANCE_COST &&
+        this.anchors.some((p) => p.owner === a && (b.mark || separation(p, b) < 350))
+      )
+        return { ...neutral, press: 'barrage', dance: true };
       else if (canTag(a, b) && !b.mark && r < 0.34 + 0.07 * lv) press = 'shot';
       else if (a.energy >= 50 && r < 0.21 + 0.096 * lv && (a.id || b.mark || d < 260)) {
         if (a.id === 1) press = pick() < 0.45 ? 'super' : 'barrage';
@@ -1060,6 +1074,19 @@ class Battle {
   buffer(a, input, combo) {
     if (a.mindPause || a.phantom || (this.rinneganBreak && a.tsuku)) return;
     if (a.riftAxis && input.press !== 'step') return;
+    if (a.dance && !a.broken) {
+      // A release during hit-stop still ends the loop. Preserve the
+      // current paid swing and accept follow-ups even with W held.
+      if (!input.dance && !a.dance.released && !(this.kind === 0 && a === this.p[1]))
+        a.dance = { ...a.dance, released: true };
+      if (input.press === 'rise') input = { ...input, press: 'jab' };
+      if (input.press === 'barrage') input = { ...input, press: 'super' };
+      if (input.press === 'step') {
+        a.cancelDir = input.dir || 0;
+        a.ttl = a.followUps.length = 0;
+        return;
+      }
+    }
     if (this.blockedPower(a, input.press)) return this.refuse(a, 'SUPPRESSED');
     if (
       a.id === 2 &&
@@ -1455,7 +1482,7 @@ class Battle {
     const foe = rival.riftOrigin || rival;
     // A buffered ground escape can reach the host just after hit stun.
     // Cancelling our own confirmed string is still an offensive warp.
-    const escaping = groundOnly && !a.link && rival.mode !== 'hit';
+    const escaping = groundOnly && (!!a.dance || (!a.link && rival.mode !== 'hit'));
     const retreat =
       escaping ||
       (!rival.riftAxis && this.swapPressure(a, rival)) ||
@@ -1692,7 +1719,99 @@ class Battle {
     b.face = -a.face;
     Sound.play('warp', this.pan(a.x));
   }
-  // Each pass in a barrage has its own contact window, recovery and damage.
+  // Re-evaluate both ends on each pass. The first blade wins a tie for
+  // the hub and the last wins for departure, including stacked landings.
+  danceBlades(a, b) {
+    let near,
+      far,
+      count = 0,
+      low = Infinity,
+      high = -1;
+    for (const p of this.anchors) {
+      if (p.owner !== a || p.shuriken || p.decoy) continue;
+      const d = separation(p, b);
+      if (d < low) {
+        near = p;
+        low = d;
+      }
+      if (d >= high) {
+        far = p;
+        high = d;
+      }
+      count++;
+    }
+    return { near, far, count };
+  }
+  danceBlink(a, b, p) {
+    this.blink(a, p.x, p.y || 0, p.z);
+    // Unlike a dash, a slash leaves him exposed the instant he appears.
+    a.inv = a.hidden;
+    this.orient();
+    a.aim = this.attackAxis(a);
+    a.face = this.direction(a, b);
+  }
+  startDancePass(a, b, held) {
+    const { far, count } = this.danceBlades(a, b);
+    if (!far || a.suppressed || vanished(b)) return false;
+    if (a.energy < DANCE_COST) {
+      this.refuse(a, 'NEED ' + DANCE_COST + ' KI');
+      return false;
+    }
+    const turn = a.dance ? a.dance.turn + 1 : 0;
+    a.set('dance');
+    a.dance = {
+      turn,
+      fromX: a.x,
+      fromZ: a.z,
+      marked: !!b.mark,
+      returning: count > 1 || !!b.mark,
+      released: !held,
+    };
+    a.slice = count === 1 ? 3 : turn % 3;
+    a.tagged = true;
+    a.energy -= DANCE_COST;
+    a.ttl = a.noticeTime = a.followUps.length = 0;
+    this.anchors.splice(this.anchors.indexOf(far), 1);
+    this.danceBlink(a, b, far);
+    return true;
+  }
+  advanceDance(a, b) {
+    const { returning, marked, turn } = a.dance;
+    if (a.suppressed || vanished(b)) return this.breakCombo(a);
+    if (a.t === 4 && returning) {
+      if (marked && b.mark) {
+        // Cross the rival's body relative to the previous strike, even
+        // when every planted blade is on the same side of the arena.
+        const dx = b.x - a.dance.fromX,
+          dz = b.z - a.dance.fromZ;
+        const d = Math.max(1, Math.hypot(dx, dz));
+        let x = onStage(b.x + (dx * 148) / d),
+          z = depthLimit(b.z + (dz * 148) / d);
+        if (Math.hypot(x - b.x, z - b.z) < 90) {
+          x = onStage(b.x - (dx * 148) / d);
+          z = depthLimit(b.z - (dz * 148) / d);
+        }
+        this.danceBlink(a, b, { x, y: b.y, z });
+      } else {
+        // The hub may have moved or expired during the outbound flash.
+        const { near } = this.danceBlades(a, b);
+        if (!near) return this.breakCombo(a);
+        this.danceBlink(a, b, near);
+      }
+    }
+    if (a.t === a.contactTick - 2) Sound.play('swing', this.pan(a.x));
+    if (a.t <= 4 || a.t > a.contactTick) {
+      a.vx = a.vz = 0;
+      return;
+    }
+    // Strike out of the landing in a short arc. No unmarked homing from
+    // across the field. A rival who leaves the blade behind can escape.
+    const gap = separation(a, b);
+    a.face = this.direction(a, b);
+    a.vx = a.face * clamp((gap - 108) / (a.contactTick + 1 - a.t), 0, 46);
+    const curve = turn % 2 ? -0.6 : 0.17;
+    a.vz = marked || gap > 340 || a.t === a.contactTick ? 0 : a.side * curve * Math.min(90, gap);
+  }
   rasenganRoute(a, b, all) {
     // Lock the order at cast time. A later throw cannot extend the route,
     // and even a stack of simultaneous landings has distinct destinations.
@@ -1744,6 +1863,7 @@ class Battle {
       a.vx = a.vz = 0;
       return;
     }
+    if (m === 'dance') return this.advanceDance(a, b);
     if (m === 'chain') this.strikeLink(a, b);
     if (a.id === 3) {
       if (m === 'super' && t === 12) {
@@ -2356,7 +2476,7 @@ class Battle {
     }
     if (hit) {
       a.stun = a.flash = 0;
-      if (!a.id || b.mode === 'pull') this.breakCombo(b);
+      if (!a.id || b.mode === 'pull' || b.dance) this.breakCombo(b);
       else b.combo = b.link = 0;
     }
     a.followUps.length = 0;
@@ -3129,7 +3249,18 @@ class Battle {
       this.refuse(a, 'NO TARGET');
       key = '';
     }
-    const cost = a.id === 4 ? riftCost(a, key, this.realm) : costOf(a.id, key);
+    // The exhibition is timed to the original four-hit Yellow Flash.
+    const dance =
+      this.flashDance &&
+      !this.film &&
+      !a.id &&
+      key === 'barrage' &&
+      this.anchors.some((p) => p.owner === a && !p.shuriken && !p.decoy);
+    if (this.flashDance && !a.id && key === 'barrage' && !dance && !b.mark) {
+      this.refuse(a, 'PLANT A KUNAI FIRST');
+      key = '';
+    }
+    const cost = dance ? DANCE_COST : a.id === 4 ? riftCost(a, key, this.realm) : costOf(a.id, key);
     if (cost && a.energy < cost) {
       const unit = a.id === 4 || (a.id === 3 && this.revealCast) ? ' CHAKRA' : ' KI';
       this.refuse(a, 'NEED ' + cost + unit);
@@ -3149,6 +3280,16 @@ class Battle {
     let comboWarp = false;
     if (move && a.t < move[2]) {
       this.advanceAttack(a, b);
+      if (
+        m === 'dance' &&
+        !a.broken &&
+        a.t === 13 &&
+        a.slice !== 3 &&
+        !a.dance.released &&
+        !key &&
+        this.startDancePass(a, b, true)
+      )
+        return;
       const linked = (a.connected || a.feint) && !a.broken && a.t > move[1];
       const pick = { jab: 'neutral', rise: 'up', heavy: 'down' }[key];
       if (linked && pick && (m === 'finish' || (m === 'cross' && a.id === 3))) {
@@ -3201,6 +3342,10 @@ class Battle {
         a.t >= 21 &&
         (pick || specials.includes(key) || key === 'amaterasu' || key === 'shot');
       const cancel =
+        (m === 'dance' &&
+          !a.broken &&
+          (a.t > move[1] || a.used) &&
+          (key === 'jab' || key === 'super' || (a.dance.released && (input.guard || key)))) ||
         (a.id === 4 &&
           ((m === 'fan' && a.t >= 7 && pick) ||
             (linked &&
@@ -3276,9 +3421,17 @@ class Battle {
         key = follow = '';
       }
     }
+    if (dance && follow === 'barrage') {
+      this.startDancePass(a, b, !!input.dance);
+      return;
+    }
+    // I out of a slash is a close-range finisher. Leave the other blades
+    // available for an escape instead of sending Minato back across the map.
+    const danceFinish = m === 'dance' && follow === 'super';
     let raijinRoute;
     if (
       this.raijinRoutes &&
+      !danceFinish &&
       !a.id &&
       !a.suppressed &&
       (follow === 'super' || (follow === 'barrage' && !b.mark))
@@ -3346,6 +3499,7 @@ class Battle {
         if (raijinRoute) a.raijinRoute = raijinRoute;
         a.tagged =
           !a.suppressed &&
+          !danceFinish &&
           (!!raijinRoute ||
             comboWarp ||
             (!vanished(b) && b.mark && ['step', 'super', 'barrage', 'nova'].includes(follow)));
@@ -3399,7 +3553,13 @@ class Battle {
         // A confirmed cancel keeps both combatants in view. The standalone
         // version retains the full charge close-up.
         this.cut =
-          this.mirror || a.id === 3 || b.tsuku || b.phantom || m === 'pull' || (a.link && a.combo)
+          this.mirror ||
+          a.id === 3 ||
+          b.tsuku ||
+          b.phantom ||
+          m === 'pull' ||
+          danceFinish ||
+          (a.link && a.combo)
             ? 0
             : 38;
         this.action = a;
@@ -3740,8 +3900,10 @@ class Battle {
       zone = mode === 'rift' || mode === 'blaze',
       smash =
         (mode === 'chain' && a.finisher) ||
+        (mode === 'dance' && a.slice === 3) ||
         ['heavy', 'dive', 'fireball', 'planet', 'burial'].includes(mode),
       flurry =
+        (mode === 'dance' && a.slice !== 3) ||
         (mode === 'super' && a.raijinRoute && a.raijinRoute.index < a.raijinRoute.points.length) ||
         (mode === 'nova' && a.id === 3 && !a.slice) ||
         (mode === 'barrage' && a.slice !== 3) ||
@@ -3918,9 +4080,16 @@ class Battle {
         : superHit || flurry
           ? 0.28
           : 0.22;
-    // The line's listed 15 is already in HP. Guard chip and the shared
-    // limits on extended combos still apply.
-    const base = move === forestMove && !guard ? power : power * scale;
+    // Flash Dance and Forest Eruption list damage in HP. Keep guard
+    // chip and the shared damage limits for long strings.
+    const base =
+      mode === 'dance' && !guard
+        ? smash
+          ? 4
+          : move[4]
+        : move === forestMove && !guard
+          ? power
+          : power * scale;
     const scaled = base * (a.combo >= 10 ? 0.75 : a.combo >= 6 ? 0.92 : 1);
     const extra = projected ? b.illusionExposure || 0 : 0;
     const limit = Math.min(22 - b.exposure - extra, b.tsuku ? 18 - b.captiveDamage - extra : 22);
@@ -3950,7 +4119,13 @@ class Battle {
     }
     b.lastHit = 24;
     const gain =
-      reflected || zone || superHit || flurry || b.tsuku || (a.veil && !this.duelUpdate)
+      reflected ||
+      zone ||
+      superHit ||
+      flurry ||
+      mode === 'dance' ||
+      b.tsuku ||
+      (a.veil && !this.duelUpdate)
         ? 0
         : Math.min(15 - a.gained, guard || shot ? 1.5 : 3.5);
     a.gained += gain;

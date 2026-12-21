@@ -33,6 +33,49 @@ test('short movement, strafe and guard taps survive until sampled exactly once',
     check(control);
   }
 });
+test('W+I holds one Flash Dance per seat and releases without repeating an attack', () => {
+  for (const seat of [0, 1]) {
+    const p = setup().controls[seat];
+    const [up, special, jab, down, blade] = seat
+      ? ['ArrowUp', 'Digit5', 'Digit1', 'ArrowDown', 'Digit4']
+      : ['KeyW', 'KeyI', 'KeyJ', 'KeyS', 'KeyU'];
+    const held = { depth: -1, dance: true };
+    p.down(up, 0);
+    check(p, { depth: -1 });
+    p.down(special, 0);
+    check(p, { ...held, press: 'barrage' });
+    check(p, held);
+    p.down(jab, 0);
+    check(p, { ...held, press: 'rise' });
+    p.up(jab);
+    p.up(special);
+    check(p, { depth: -1 });
+    p.down(special, 0);
+    check(p, { ...held, press: 'barrage' });
+    p.up(up);
+    check(p);
+    p.up(special);
+    p.down(special, 0);
+    check(p, { press: 'super' });
+    p.down(down, 0);
+    p.down(blade, 0);
+    check(p, { depth: 1, press: 'step' });
+    p.clear();
+    for (const id of [1, 2, 3, 4]) {
+      p.down(up, id);
+      p.down(special, id);
+      check(p, { depth: -1, press: 'barrage' });
+      check(p, { depth: -1 });
+      p.clear();
+    }
+    p.down(up, 0);
+    p.down(special, 0);
+    p.up(special);
+    p.up(up);
+    check(p, { press: 'barrage' });
+    check(p);
+  }
+});
 test('physical aliases release independently, with a live direction overriding a tap', () => {
   const {
     controls: [p],
@@ -178,6 +221,25 @@ function pad(index, buttons = [], x = 0, y = 0) {
     buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: buttons.includes(i) })),
   };
 }
+test('gamepad Up+Y sustains Flash Dance until the stick or button is released', () => {
+  const {
+    pads,
+    controls: [p],
+  } = setup();
+  const poll = (buttons, y) =>
+    pads.poll([pad(0, buttons, 0, y)], true, false, (k, src) => p.down(k, 0, src));
+  poll([3], -1);
+  check(p, { depth: -1, press: 'barrage', dance: true });
+  poll([3], -0.38);
+  check(p, { depth: -1, dance: true });
+  poll([3], 0);
+  check(p);
+  poll([], 0);
+  poll([12, 3], 0);
+  check(p, { depth: -1, press: 'barrage', dance: true });
+  pads.poll([], true, false, assert.fail);
+  check(p);
+});
 test('controller edges navigate menus once and confirm does not leak a jump into combat', () => {
   const { pads } = setup();
   const events = [];
@@ -299,6 +361,28 @@ test('all held states round-trip with each button and preserve protocol 8 packet
       assert.deepEqual({ ...NetMatch.unpack(v) }, input);
     }
   assert.equal(NetMatch.pack({ press: 'invented' }), -1);
+});
+test('Flash Dance packets carry held state plus one fresh button, only for a current Minato', () => {
+  const battle = { kind: 3, flashDance: true, p: [{ id: 1 }, { id: 0 }] };
+  const match = new NetMatch({ battle, seat: 0, seed: 1, fail: assert.fail });
+  for (let held = 0; held < 72; held++) {
+    for (const press of NetMatch.buttons) {
+      const input = { ...NetMatch.unpack(held * NetMatch.buttons.length), press, dance: true };
+      const value = NetMatch.pack(input);
+      assert.ok(match.validInput(value, 1));
+      assert.ok(!match.validInput(value, 0));
+      assert.deepEqual({ ...NetMatch.unpack(value) }, input);
+    }
+  }
+  assert.ok(!match.validInput(NetMatch.danceStart + 72 * NetMatch.buttons.length, 1));
+  const held = { ...neutral, dance: true, depth: -1 };
+  const v = NetMatch.pack({ ...held, press: 'barrage' });
+  match.receive({ t: 'input', n: match.nextRemote, v });
+  assert.deepEqual({ ...NetMatch.unpack(match.held) }, held);
+  match.receive({ t: 'input', n: match.nextRemote, v: NetMatch.pack(neutral) });
+  assert.deepEqual({ ...NetMatch.unpack(match.held) }, neutral);
+  battle.flashDance = false;
+  assert.ok(!match.validInput(v, 1));
 });
 test('only negotiated Sasuke seats can send new commands and prediction never repeats them', () => {
   for (const [gravityKit, id] of [

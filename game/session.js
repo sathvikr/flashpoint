@@ -153,6 +153,7 @@ class DuelSession {
       smartRaijin: true,
       raijinRoutes: true,
       forestLine: true,
+      flashDance: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -225,6 +226,8 @@ class DuelSession {
         this.raijinRoutes = this.smartRaijin && m.raijinRoutes === true;
         // Older peers pause for a cut-in and resolve S+I at a fixed point.
         this.forestLine = this.raijinRoutes && m.forestLine === true;
+        // Both clients must understand the held W+I packet and slash costs.
+        this.flashDance = this.forestLine && m.flashDance === true;
         this.lockOnSteering = m.lockOnSteering === true;
         this.gravityKit = m.gravityKit === true;
         this.instinctCounter = m.instinctCounter === true;
@@ -289,6 +292,7 @@ class DuelSession {
     game.smartRaijin = this.smartRaijin;
     game.raijinRoutes = this.raijinRoutes;
     game.forestLine = this.forestLine;
+    game.flashDance = this.flashDance;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,
