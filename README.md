@@ -1,10 +1,10 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.6.1 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.6.2 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke and Itachi. Play against the CPU, practice in Training or challenge a friend locally or online.
 
-## Cypress Falls playtest 3.6.1
+## Cypress Falls playtest 3.6.2
 
 Choose Cypress Falls or Fire Court in the Arena row. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -20,7 +20,9 @@ Whis automatically dodges and counters the fifth clean hit. Misses, dodges and b
 
 Hold **E** as Itachi to move while your double fights at Normal CPU skill. Its combos, shuriken and Amaterasu cause hit reactions and apparent HP loss on both screens. Release **E** to reveal your position and both fighters’ real HP. The double cannot score a KO or change the result on time. Attacks the real Itachi launched before the split still count.
 
-Both players need **3.6.1** online. A match with a 3.6 player keeps the older double’s slow jabs and real damage. Earlier builds can restore Sasuke’s automatic immunity or leave Itachi with a stationary double.
+Charge with **M** before hiding. Get the real Itachi in range with at least 50 chakra left, then tap **W+I** while holding **E** or as you release it. Even if Sasuke hits your double at that instant, the real Itachi can reveal himself and cast Tsukuyomi.
+
+Use **3.6.2** on both Macs to cast directly from the double. With older opponents, release **E** first. Sasuke keeps sight and the **Q** escape when both players have 3.6 or later. In a room with a pre-3.6 rival he loses those abilities, and Itachi can still use **E** and **W+I**. A 3.6 rival still gets the older double’s slow jabs and real damage.
 
 Sasuke’s **S+I** costs 50 Ki. Land it, then choose one follow-up within six seconds. **J** shows the victim a phantom Chidori and locks them for up to 1.2 seconds. **S+I** again fakes available energy, expired kunai and Whis’s counter readiness. **U** suppresses signature abilities for four seconds. The [playtest guide](game/Play%20Guide.txt) covers matchups and controls. Both players need this update for the new choices online.
 
@@ -36,7 +38,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.6.1 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.6.2 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -76,7 +78,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.6.1 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.6.2 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

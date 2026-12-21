@@ -28,7 +28,7 @@ function strafeSign(b, guard, current) {
     b.kind !== 1 &&
     f.id === 3 &&
     guard &&
-    !b.blocksIllusions(b.p[1 - seat]) &&
+    !f.suppressed &&
     !f.veil &&
     !f.guardLatch &&
     !f.flight &&

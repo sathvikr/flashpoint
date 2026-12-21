@@ -74,6 +74,7 @@ class DuelSession {
     this.onFail = onFail;
     this.id = 0;
     this.connected = false;
+    this.helloSent = false;
     this.closed = false;
     this.localReady = false;
     this.remoteReady = false;
@@ -115,20 +116,28 @@ class DuelSession {
         return this.fail('Your rival stopped sending inputs. Start a new match.');
       this.send({ t: 'ping', at: Math.floor(now) });
     }, 1000);
+    // Protocol 8 peers already understand ping. Older games send their
+    // capabilities immediately, so we can reply with compatible eye rules.
+    this.send({ t: 'ping', at: Math.floor(this.lastPacket), wantHello: true });
+  }
+  sendHello(rinneganSight) {
+    if (this.helloSent || !this.link) return;
+    this.helloSent = true;
     this.send({
       t: 'hello',
       v: DuelSession.protocol,
       guardSpacing: true,
       timedKunai: true,
-      rinneganSight: true,
+      rinneganSight,
       lockOnSteering: true,
       gravityKit: true,
       instinctCounter: true,
       instinctEvades: true,
       genjutsuKit: true,
       duelUpdate: true,
-      rinneganBreak: true,
+      rinneganBreak: rinneganSight,
       illusoryDouble: true,
+      revealCast: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -149,7 +158,10 @@ class DuelSession {
       const m = JSON.parse(text);
       this.lastPacket = performance.now();
       if (m.t === 'leave') return this.fail('Your rival left the match.');
-      if (m.t === 'ping' && Number.isSafeInteger(m.at)) return this.send({ t: 'pong', at: m.at });
+      if (m.t === 'ping' && Number.isSafeInteger(m.at)) {
+        if (m.wantHello === true) this.sendHello(true);
+        return this.send({ t: 'pong', at: m.at });
+      }
       if (m.t === 'pong' && Number.isSafeInteger(m.at)) {
         const sample = this.lastPacket - m.at;
         if (sample >= 0 && sample <= 15000)
@@ -167,6 +179,13 @@ class DuelSession {
           m.seed !== m.seed >>> 0
         )
           return this.fail('Both players need the same game version.');
+        // Sight alone meant automatic immunity to E and W+I. Enable it
+        // only when both games can show the double and let Sasuke tap Q.
+        this.duelUpdate = m.duelUpdate === true;
+        this.rinneganBreak = m.rinneganSight === true && this.duelUpdate && m.rinneganBreak === true;
+        this.rinneganSight = this.rinneganBreak;
+        this.sendHello(this.rinneganSight);
+        if (this.closed) return;
         if (this.seat) {
           this.fighter = m.fighter;
           this.rival = m.fighter === 0 ? 1 : 0;
@@ -174,19 +193,14 @@ class DuelSession {
         }
         this.guardSpacing = m.guardSpacing === true;
         this.timedKunai = m.timedKunai === true;
-        this.rinneganSight = m.rinneganSight === true;
         this.lockOnSteering = m.lockOnSteering === true;
         this.gravityKit = m.gravityKit === true;
         this.instinctCounter = m.instinctCounter === true;
         this.instinctEvades = this.instinctCounter && m.instinctEvades === true;
         this.genjutsuKit = m.genjutsuKit === true;
-        // An older peer keeps its own kunai and counter rules and a passive double.
-        this.duelUpdate = m.duelUpdate === true;
-        // The visible attack copy and manual escape need both players
-        // to simulate Rinnegan sight and the attacking double.
-        this.rinneganBreak = this.rinneganSight && this.duelUpdate && m.rinneganBreak === true;
         // Both peers must agree on the double's AI and which hits count toward a KO.
         this.illusoryDouble = this.rinneganBreak && m.illusoryDouble === true;
+        this.revealCast = m.revealCast === true;
         this.connected = true;
         this.onStatus('ready');
         return;
@@ -231,6 +245,7 @@ class DuelSession {
     game.duelUpdate = this.duelUpdate;
     game.rinneganBreak = this.rinneganBreak;
     game.illusoryDouble = this.illusoryDouble;
+    game.revealCast = this.revealCast;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

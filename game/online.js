@@ -309,14 +309,14 @@ const Online = (() => {
           363,
         );
       else if (canPick) line('Choose your fighter with ← and →.', 365, 18, '#bdd4f3');
-      if (!session.illusoryDouble) {
-        const rule = !session.duelUpdate
-          ? 'Itachi’s double stays still.'
-          : !session.rinneganBreak
-            ? 'Sasuke blocks Tsukuyomi.'
-            : 'Itachi’s double deals real damage.';
+      const itachi = id === 3 || theirId === 3;
+      if (itachi && (!session.revealCast || !session.illusoryDouble)) {
+        let rule = 'Release E before W+I.';
+        if (!session.rinneganBreak && (id === 2 || theirId === 2)) rule = 'No Rinnegan escape.';
+        else if (!session.duelUpdate) rule = 'Itachi’s double stays still.';
+        else if (!session.illusoryDouble) rule = 'Itachi’s double deals real damage.';
         line('Older rules  /  ' + rule, 405, 18, gold);
-        line('Both players need 3.6.1 for the new double.', 431, 16, '#bdd4f3');
+        line('Use 3.6.2 on both Macs for the full moveset.', 431, 16, '#bdd4f3');
       }
       if (session.localReady) heading('Waiting for rival…', 486, 31);
       else action(result ? 'Rematch' : 'Ready');

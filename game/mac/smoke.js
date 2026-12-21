@@ -201,10 +201,17 @@
     const [target, caster] = battle.p;
     target.x = -66;
     caster.x = 66;
-    for (let i = 0; i < 30 && !target.tsuku; i++)
-      battle.tick([{ dir: 0 }, { dir: 0, press: i === 0 ? 'barrage' : '' }]);
-    if (target.tsuku !== 180 || caster.energy !== 0)
-      throw Error('Tsukuyomi did not land on Sasuke');
+    caster.energy = 100;
+    for (let i = 0; i < 20 && !battle.stop; i++)
+      battle.tick([{ dir: 0, press: i === 0 ? 'jab' : '' }, { walk: true, dir: 0, guard: true }]);
+    if (!caster.veil || !battle.stop || caster.hp >= 100)
+      throw Error('Sasuke missed the double');
+    const chakra = caster.veil.energy;
+    for (let i = 0; i < 35 && !target.tsuku; i++)
+      battle.tick([{ dir: 0 }, { walk: true, dir: 0, guard: true, press: i === 0 ? 'barrage' : '' }]);
+    if (target.tsuku !== 180 || caster.veil || caster.energy !== chakra - 50 || caster.hp !== 100)
+      throw Error('Tsukuyomi did not land from the real Itachi after a hit on the double');
+    const beforeBreak = target.energy;
     for (const seat of [1, 0]) {
       battle.localSeat = seat;
       play();
@@ -217,7 +224,7 @@
       target.tsuku ||
       target.stun ||
       target.hp !== 100 ||
-      target.energy !== 50 ||
+      target.energy !== beforeBreak ||
       Stage.view.renderer.getContext().getError()
     )
       throw Error('Q did not break Tsukuyomi cleanly');

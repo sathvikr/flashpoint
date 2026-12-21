@@ -659,7 +659,7 @@ const guides = [
         'Tsukuyomi  ·  50 chakra',
         'W+I',
         '↑+5',
-        'Freeze a nearby rival for up to 3 seconds. Attack to deal damage.',
+        'Freeze a nearby rival for up to 3s. You can cast while holding E.',
       ],
       ['Susanoo  ·  75 chakra', 'S+I', '↓+5', 'Line up the Totsuka Blade’s sweep and thrust.'],
       [
@@ -900,15 +900,13 @@ function play() {
     if (kind === 2) return practice.draw();
     if (!battle.cut && !battle.impactSide && !battle.ending && battle.time < 357) {
       const fighter = battle.p[0].id;
-      const blocked = fighter === 3 && battle.blocksIllusions(battle.p[1]);
       const sealed = battle.p[0].suppressed;
       const defense = sealed
         ? 'Guard'
-        : ['Guard', 'Instinct', 'Guard', blocked ? 'Guard' : 'Genjutsu'][fighter];
+        : ['Guard', 'Instinct', 'Guard', 'Genjutsu'][fighter];
       let technique;
       if (sealed && !fighter) technique = 'U  Seal / Kunai    W+U  Spread';
       else if (sealed && fighter === 3) technique = 'U  Shuriken    S+I  Susanoo';
-      else if (blocked) technique = 'S+U  Crows    S+I  Susanoo';
       else if (fighter === 3)
         technique =
           canCounter(battle.p[0]) && !battle.piercesGenjutsu(battle.p[1])

@@ -3,7 +3,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
-const Battle = vm.runInNewContext(readFileSync(__dirname + '/battle.js', 'utf8') + '\nBattle', {
+const source = ['battle.js', 'controls.js'].map((f) => readFileSync(__dirname + '/' + f, 'utf8'));
+const { Battle, FightControls, keys } = vm.runInNewContext(source.join('\n') + '\n;({ Battle, FightControls, keys })', {
   Sound: { play() {} },
   Math: Object.assign(Object.create(Math), { random: () => 0.1 }),
 });
@@ -26,10 +27,10 @@ function duel(seat) {
 
 for (const seat of [0, 1]) {
   test(
-    'Legacy Itachi P' + (seat + 1) + ' guards in plain sight and takes lasting guard break damage',
+    'Suppressed Itachi P' + (seat + 1) + ' keeps ordinary guard until the seal expires',
     () => {
       const { game, tick, itachi } = duel(seat);
-      game.rinneganBreak = false;
+      itachi.suppressed = 80;
       for (let i = 0; i < 10; i++) tick({ guard: true, dir: 1 });
       assert.equal(itachi.mode, 'guard');
       assert.equal(itachi.veil, null);
@@ -41,8 +42,10 @@ for (const seat of [0, 1]) {
       assert.equal(itachi.mode, 'hit');
       assert.ok(itachi.hp < 100);
       const hp = itachi.hp;
-      for (let i = 0; i < 40; i++) tick();
+      for (let i = 0; i < 90; i++) tick();
       assert.equal(itachi.hp, hp);
+      tick({ guard: true });
+      assert.ok(itachi.veil);
     },
   );
 
@@ -67,24 +70,69 @@ for (const seat of [0, 1]) {
     },
   );
 
-  test(
-    'Legacy Sasuke sees through P' +
-      (seat + 1) +
-      ' Itachi’s Tsukuyomi without locking either fighter',
-    () => {
+  test('P' + (seat + 1) + ' can split and cast even if a room lacks the Q escape', () => {
+    const { game, itachi, sasuke, tick } = duel(seat);
+    game.rinneganBreak = false;
+    game.revealCast = false;
+    itachi.energy = 100;
+    tick({ guard: true });
+    assert.ok(itachi.veil);
+    tick();
+    tick({ press: 'barrage' });
+    for (let i = 0; i < 22 && !sasuke.tsuku; i++) tick();
+    assert.equal(sasuke.tsuku, 180);
+    assert.ok(!game.canBreakTsuku(sasuke));
+  });
+
+  for (const hold of [false, true]) {
+    test('online Itachi P' + (seat + 1) + ' can cast during a frozen jab with E ' +
+      (hold ? 'held' : 'released'), () => {
       const { game, itachi, sasuke, tick } = duel(seat);
-      game.rinneganBreak = false;
-      tick({ press: 'barrage' });
-      for (let i = 0; i < 22; i++) tick();
+      game.localSeat = seat;
+      itachi.energy = 99;
+      const pad = new FightControls(keys[0]);
+      pad.down('KeyE', itachi);
+      tick(pad.read(), { press: 'jab' });
+      for (let i = 0; i < 15 && !game.stop; i++) tick(pad.read());
+      assert.ok(itachi.veil && itachi.hp < 100 && game.stop > 1);
+      const { x, z, energy } = itachi.veil;
+      if (!hold) pad.up('KeyE');
+      pad.down('KeyW', itachi);
+      pad.down('KeyI', itachi);
+      pad.up('KeyI');
+      pad.up('KeyW');
+      tick(pad.read());
+      while (game.stop) tick(pad.read());
+      tick(pad.read());
+      assert.equal(itachi.veil, null);
+      assert.equal(itachi.mode, 'barrage');
+      assert.deepEqual([itachi.x, itachi.z, itachi.hp, itachi.energy], [x, z, 100, energy - 50]);
+      for (let i = 0; i < 30 && !sasuke.tsuku; i++) tick(pad.read());
+      assert.equal(sasuke.tsuku, 180);
+      tick(pad.read(), { press: 'breakTsuku' });
       assert.equal(sasuke.tsuku, 0);
-      assert.equal(itachi.energy, 50);
-      assert.equal(itachi.eyeCD, 0);
-      assert.match(itachi.notice, /RINNEGAN/);
-      tick({ press: 'fan' }, { press: 'jab' });
-      assert.equal(itachi.mode, 'fan');
-      assert.equal(sasuke.mode, 'jab');
-    },
-  );
+      assert.equal(itachi.veil, null);
+      pad.up('KeyE');
+      tick(pad.read());
+      pad.down('KeyE', itachi);
+      tick(pad.read());
+      assert.ok(itachi.veil, 'eye recovery must not disable E');
+    });
+  }
+
+  test('P' + (seat + 1) + ' an unavailable W+I keeps the active double while E is held', () => {
+    for (const eyeCD of [0, 120]) {
+      const { itachi, sasuke, tick } = duel(seat);
+      itachi.energy = eyeCD ? 99 : 50;
+      itachi.eyeCD = eyeCD;
+      tick({ guard: true });
+      tick({ guard: true, press: 'barrage' });
+      assert.ok(itachi.veil);
+      assert.equal(sasuke.tsuku, 0);
+      tick();
+      assert.equal(itachi.mode, 'idle');
+    }
+  });
 
   test(
     'P' + (seat + 1) + ' Itachi can escape Sasuke with crows, but a false pause has no effect',

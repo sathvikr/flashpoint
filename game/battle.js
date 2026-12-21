@@ -454,6 +454,7 @@ class Battle {
     this.genjutsuKit = true;
     this.duelUpdate = true;
     this.illusoryDouble = true;
+    this.revealCast = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -499,10 +500,6 @@ class Battle {
   }
   piercesGenjutsu(target) {
     return this.rinneganSight && target.id === 2;
-  }
-  // Older playtests disabled E and W+I entirely in this matchup.
-  blocksIllusions(target) {
-    return !this.rinneganBreak && this.piercesGenjutsu(target);
   }
   canBreakTsuku(f) {
     return this.rinneganBreak && this.piercesGenjutsu(f) && f.tsuku > 0 && f.hp > 0 && !this.ending;
@@ -651,7 +648,7 @@ class Battle {
     return (
       this.kind === 2 ||
       (this.kind !== 1 && this.p[this.localSeat ?? 0] === f) ||
-      (f.id === 3 && this.rinneganBreak && this.p.some((rival) => this.piercesGenjutsu(rival)))
+      (f.id === 3 && this.p.some((rival) => this.piercesGenjutsu(rival)))
     );
   }
   roll(n) {
@@ -778,7 +775,7 @@ class Battle {
       return { ...neutral, walk: true, depth: -1, guard: --caster.defend > 0 };
     }
     // A double can block and attack, but cannot cast a second genjutsu.
-    const canFool = !double && !this.blocksIllusions(b);
+    const canFool = !double;
     const useCounter = !this.piercesGenjutsu(b) && counterRange(a, b);
     if (
       canCounter(a) &&
@@ -949,6 +946,9 @@ class Battle {
     }
     if (a.veil) {
       if (!input.guard) a.pendingReveal = true;
+      // Hit-stop can span the entire W+I tap. Store it on the hidden
+      // fighter so it never becomes the double's next attack.
+      if (this.revealCast && input.press === 'barrage') this.queueMove(a.veil, input);
       if (input.press === 'step') a.cancelDir = 0;
       return;
     }
@@ -2309,9 +2309,19 @@ class Battle {
       }
       if (toggle && this.startFlight(a, b, input)) return;
       if (toggle) input = { ...input, press: '' };
-      if (a.veil && (!input.guard || a.pendingReveal || a.veil.energy < 0.025)) {
-        this.reveal(a, b);
-        a.guardLatch = !!input.guard;
+      if (a.veil) {
+        const real = a.veil;
+        const cast = this.revealCast &&
+          (input.press === 'barrage' || (real.ttl && real.queue === 'barrage'));
+        real.ttl = 0;
+        // With E held, only a paid cast should expose the real body. A
+        // deliberate release still reveals even if the cast is unavailable.
+        const ready = cast && real.energy >= costOf(3, 'barrage') && !real.eyeCD;
+        if (!input.guard || a.pendingReveal || real.energy < 0.025 || ready) {
+          this.reveal(a, b);
+          a.guardLatch = !!input.guard;
+          if (cast) input = { ...input, press: 'barrage' };
+        }
       }
     }
     if (a.id === 1 && !a.suppressed && a.energy < 0.02 && input.guard) a.guardLatch = true;
@@ -2332,7 +2342,7 @@ class Battle {
       input = { ...input, press: '' };
     // The visible copy still owns the hitboxes, even when Sasuke can
     // also see where the real Itachi is moving.
-    const canConceal = a.id === 3 && !a.suppressed && !this.blocksIllusions(b);
+    const canConceal = a.id === 3 && !a.suppressed;
     if (
       canConceal &&
       input.guard &&
@@ -2421,7 +2431,7 @@ class Battle {
     if (a.id && key === 'chase') key = 'dash';
     const dashCooling = key !== 'chase' && a.cd > 0;
     if (a.id === 3 && key === 'barrage' && (!canConceal || a.eyeCD)) {
-      this.refuse(a, canConceal ? 'EYE RECOVERING' : 'RINNEGAN');
+      this.refuse(a, a.suppressed ? 'SUPPRESSED' : 'EYE RECOVERING');
       key = '';
     }
     if (
@@ -2433,7 +2443,8 @@ class Battle {
       key = '';
     }
     if (costOf(a.id, key) && a.energy < costOf(a.id, key)) {
-      this.refuse(a, 'NEED ' + costOf(a.id, key) + ' KI');
+      const unit = a.id === 3 && this.revealCast ? ' CHAKRA' : ' KI';
+      this.refuse(a, 'NEED ' + costOf(a.id, key) + unit);
       if (a.falseSecurity && costOf(a.id, key) <= a.energy + 20) this.releaseSecurity(a);
       key = '';
     }

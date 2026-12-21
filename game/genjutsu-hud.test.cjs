@@ -188,7 +188,7 @@ test('Suppression identifies the sealed power for both seats and preserves norma
     for (const seat of [0, 1]) {
       const guarded = view(seat);
       assert.equal(guarded.guard, 96);
-      assert.ok(guarded.text.includes(['WARP', 'INSTINCT', '', 'CROWS'][id] + ' SEALED  4.0s'));
+      assert.ok(guarded.text.includes(['WARP', 'INSTINCT', '', 'JUTSU'][id] + ' SEALED  4.0s'));
       assert.doesNotMatch(guarded.text, /COUNTER/);
       if (id === 1) assert.match(guarded.text, /REWIND +90 KI GUARD/);
     }

@@ -661,36 +661,36 @@ test('rollback replays a delayed Q release and the visible attacking double in b
   }
 });
 
-test('legacy Rinnegan rooms replay immunity, an interrupted counter and a diagonal chase', () => {
+test('rollback keeps W+I through the double taking a hit, followed by a manual Q escape', () => {
   for (const seat of [0, 1]) {
+    let hit = false, captured = false, escaped = false;
     const { battle } = play(
       seat ? 2 : 3,
       (b) => {
-        b.illusoryDouble = false;
-        b.rinneganBreak = false;
         b.intro = 0;
         b.score = [1, 1];
-        b.clock = 320;
+        b.clock = 160;
         b.p[0].x = -65;
         b.p[1].x = 65;
-        b.p[1 - seat].energy = 100;
+        b.p[seat].energy = 100;
+        b.p[1 - seat].hp = 95;
       },
       (i, t) => ({
         walk: true,
-        guard: i === seat && t >= 154 && t < 210,
-        press:
-          (i === seat ? { 60: 'eyeCounter', 220: 'barrage' } : { 0: 'barrage', 163: 'step' })[t] ||
-          '',
-        dir: t >= 178 && t < 202 ? -1 : 0,
-        depth: t > 187 && t < 212 ? -1 : 0,
+        guard: i === seat && (t < 7 || (seat === 1 && t < 29)),
+        press: (i === seat ? { 7: 'barrage' } : { 0: 'jab', 45: 'breakTsuku' })[t] || '',
       }),
       seat ? 3 : 2,
+      (b) => {
+        const itachi = b.p[seat], sasuke = b.p[1 - seat];
+        if (itachi.veil && itachi.hp < 100 && b.stop > 0) hit = true;
+        if (sasuke.tsuku) captured = true;
+        if (captured && !sasuke.tsuku && b.time < 60) escaped = true;
+      },
     );
-    const itachi = battle.p[seat];
-    assert.ok(itachi.hp < 96.64);
-    assert.equal(itachi.eyeCD, 0);
-    assert.ok(itachi.energy >= 50, 'a resisted illusion spent chakra');
-    assert.equal(battle.p[1 - seat].mindPause, 0);
+    assert.ok(hit && captured && escaped);
+    assert.equal(battle.p[seat].hp, 100);
+    assert.ok(battle.p[seat].energy < 50 && battle.p[seat].energy > 49);
   }
 });
 

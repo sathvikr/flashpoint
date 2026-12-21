@@ -403,7 +403,7 @@ function duelPerception(b, f) {
   };
 }
 
-function duelMeters(b, f, pulse, veil, blocked) {
+function duelMeters(b, f, pulse, veil) {
   const { hp, energy } = veil || f;
   const life = clamp(hp / 100, 0, 1);
   const power = clamp(energy / 100, 0, 1);
@@ -482,7 +482,7 @@ function duelMeters(b, f, pulse, veil, blocked) {
   }
   // Suppression restores normal guard fatigue in place of the shield meter.
   const shield = whis && !f.suppressed;
-  const eyeMeter = f.id === 3 && !blocked && !f.suppressed;
+  const eyeMeter = f.id === 3 && !f.suppressed;
   const guard = clamp(
     eyeMeter
       ? 1 - f.eyeCD / 360
@@ -710,7 +710,9 @@ function duelEye(f, side, pulse, controls, rival) {
   // body here would give away a double the first time the rival hits it.
   const counter = controls !== null && f.mode === 'hit' && f.stun > 0 && f.hp > 0;
   const near = counter && counterRange(f, rival);
-  const ready = counter ? near && f.energy >= COUNTER_COST : f.energy >= 50 && !f.eyeCD;
+  const cost = costOf(3, 'barrage');
+  const distant = controls !== null && separation(f, rival) > EYE_RANGE;
+  const ready = counter ? near && f.energy >= COUNTER_COST : f.energy >= cost && !f.eyeCD && !distant;
   const chord = counter ? ['W+U', '↑+4', '↑+X'] : ['W+I', '↑+5', '↑+Y'];
   const key = controls === null ? '' : chord[controls] + '  ';
   const cooldown = f.eyeCD ? '  ' + (Math.ceil(f.eyeCD / 6) / 10).toFixed(1) + 's' : '';
@@ -731,7 +733,11 @@ function duelEye(f, side, pulse, controls, rival) {
           : 'NEED ' + COUNTER_COST + ' CHAKRA'
       : cooldown
         ? 'EYE RECOVERY' + cooldown
-        : (ready ? key : '') + 'TSUKUYOMI',
+        : controls !== null && f.energy < cost
+          ? 'TSUKUYOMI  ' + Math.floor(f.energy) + '/' + cost
+          : distant
+            ? 'MOVE CLOSER'
+            : key + 'TSUKUYOMI',
     392 * side,
     22,
     16,
@@ -1042,16 +1048,15 @@ function duelSide(b, f, index, pulse) {
   duelInk(446, 56, 117, 17, '#0a0b13e8', 11);
   duelInk(278, 69, 95, 17, '#10101af0', 41);
   const rival = b.p[1 - index];
-  const blocked = f.id === 3 && b.blocksIllusions(rival);
   const choice = f.id === 2 && controls !== null && !b.ending && rival.genjutsu;
-  duelMeters(b, perceived, pulse, veil, blocked);
+  duelMeters(b, perceived, pulse, veil);
   const combo = !b.ending && !f.tsuku && !f.mindPause && inCombo(f, rival);
   let escape, preview;
   if (f.id === 3) {
     escape = !f.suppressed && shown.energy >= FLIGHT_COST && !f.flight;
     // Sasuke can still resist the false pause. Keep the eye recovery meter
     // and crow escape, but never suggest a W+U counter against him.
-    if (blocked || f.suppressed) duelGuard(f, side, controls);
+    if (f.suppressed) duelGuard(f, side, controls);
     else {
       const immune = shown.stun && b.piercesGenjutsu(rival);
       duelEye(shown, side, pulse, immune ? null : controls, rival);
@@ -1089,7 +1094,7 @@ function duelSide(b, f, index, pulse) {
     (rival.phantom || rival.falseSecurity) &&
     !b.seesDeception(rival);
   if (f.suppressed && !b.ending) {
-    const sealed = ['WARP', 'INSTINCT', '', 'CROWS'][f.id] + ' SEALED';
+    const sealed = ['WARP', 'INSTINCT', '', 'JUTSU'][f.id] + ' SEALED';
     duelGenjutsuTimer(side, sealed, f.suppressed, SUPPRESSION_TICKS);
   } else if (privateTimer) {
     // Keep the name of the deception off the victim’s screen.

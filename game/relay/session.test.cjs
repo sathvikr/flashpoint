@@ -128,6 +128,7 @@ async function start(peers, id) {
     assert.equal(games.at(-1).duelUpdate, true);
     assert.equal(games.at(-1).rinneganBreak, true);
     assert.equal(games.at(-1).illusoryDouble, true);
+    assert.equal(games.at(-1).revealCast, true);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
 }
@@ -269,7 +270,7 @@ test('an older timed-kunai peer negotiates the original Sasuke matchup and steer
   host.session.close(false);
 });
 
-test('a prior Rinnegan peer keeps its original moves and cannot send object swaps', () => {
+test('a sight-only peer drops automatic immunity and cannot send object swaps', () => {
   const host = client('ws://127.0.0.1', 0, 0);
   const hello = {
     t: 'hello',
@@ -286,7 +287,7 @@ test('a prior Rinnegan peer keeps its original moves and cannot send object swap
   host.session.localReady = true;
   host.session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 2 }));
   const game = host.games[0];
-  assert.equal(game.rinneganSight, true);
+  assert.equal(game.rinneganSight, false);
   assert.equal(game.gravityKit, false);
   const NetMatch = host.session.match.constructor;
   const swap = NetMatch.pack({ press: 'rivalSwap', guard: true, walk: true });
@@ -328,18 +329,71 @@ test('the illusory double requires explicit support and manual Rinnegan escape',
   }
 });
 
-test('previous attacking-double clients retain Rinnegan immunity and never receive Q', () => {
+function captureHello(t, seat, fighter) {
+  const peer = client('ws://127.0.0.1', seat, fighter);
+  const { session } = peer;
+  const sent = [];
+  session.link = { send: (text) => sent.push(JSON.parse(text)), close() {} };
+  t.after(() => session.close(false));
+  session.open();
+  peer.sent = sent;
+  return peer;
+}
+
+test('a marked ping sends one full hello, even on repeated requests', (t) => {
+  const peer = captureHello(t, 0, 3);
+  const { session, sent } = peer;
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].t, 'ping');
+  assert.equal(sent[0].wantHello, true);
+  session.receive(JSON.stringify({ t: 'ping', at: 1 }));
+  assert.equal(sent[1].t, 'pong');
+  const ping = JSON.stringify({ t: 'ping', at: 2, wantHello: true });
+  session.receive(ping);
+  const hello = sent.find((m) => m.t === 'hello');
+  assert.ok(hello.rinneganSight && hello.rinneganBreak && hello.revealCast);
+  session.receive(ping);
+  session.receive(JSON.stringify({ ...hello, seat: 1, fighter: 2 }));
+  session.receive(ping);
+  assert.equal(peer.status, 'ready');
+  assert.equal(sent.filter((m) => m.t === 'hello').length, 1);
+  assert.deepEqual(peer.failures, []);
+});
+
+test('responding to a 3.6 or 3.6.1 hello preserves sight and Q in both seats', (t) => {
+  for (const seat of [0, 1])
+    for (const illusoryDouble of [false, true]) {
+      const { session, games, failures, sent } = captureHello(t, seat, 3);
+      session.receive(
+        JSON.stringify({
+          t: 'hello',
+          v: 8,
+          seat: 1 - seat,
+          fighter: 2,
+          seed: 28,
+          duelUpdate: true,
+          rinneganSight: true,
+          rinneganBreak: true,
+          ...(illusoryDouble ? { illusoryDouble } : {}),
+        }),
+      );
+      const response = sent.find((m) => m.t === 'hello');
+      assert.ok(response.rinneganSight && response.rinneganBreak);
+      if (seat) session.rival = 3;
+      session.ready();
+      session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 2 }));
+      assert.deepEqual(failures, []);
+      assert.ok(games[0].rinneganSight && games[0].rinneganBreak);
+      assert.equal(games[0].illusoryDouble, illusoryDouble);
+      assert.equal(games[0].revealCast, false);
+    }
+});
+
+test('pre-3.6 sight cannot disable the double or Tsukuyomi in either seat', (t) => {
   for (const seat of [0, 1]) {
-    // Place the updated Sasuke on both sides of the handshake.
-    const peer = client('ws://127.0.0.1', seat, 2);
-    const { session } = peer,
-      sent = [];
-    session.link = {
-      send(text) {
-        sent.push(JSON.parse(text));
-      },
-      close() {},
-    };
+    const peer = captureHello(t, seat, 2);
+    const { session, sent } = peer;
+    assert.ok(!sent.some((m) => m.t === 'hello'));
     session.receive(
       JSON.stringify({
         t: 'hello',
@@ -358,14 +412,20 @@ test('previous attacking-double clients retain Rinnegan immunity and never recei
         duelUpdate: true,
       }),
     );
+    const response = sent.find((m) => m.t === 'hello');
+    assert.equal(response.rinneganSight, false);
     if (seat) session.rival = 2;
     session.ready();
     session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 3 }));
     const game = peer.games[0];
-    assert.ok(game.duelUpdate && game.rinneganSight);
+    assert.ok(game.duelUpdate && !game.rinneganSight);
     assert.equal(game.rinneganBreak, false);
+    assert.equal(game.revealCast, false);
     game.intro = 0;
+    game.p[0].x = -65;
+    game.p[1].x = 65;
     const itachi = game.p[1 - seat];
+    itachi.energy = 100;
     const attack = (press, guard = false) => {
       const pair = [
         { dir: 0, walk: true },
@@ -374,16 +434,15 @@ test('previous attacking-double clients retain Rinnegan immunity and never recei
       game.tick(seat ? pair.reverse() : pair);
     };
     attack('', true);
-    assert.equal(itachi.mode, 'guard');
-    assert.equal(itachi.veil, null);
+    assert.ok(itachi.veil);
     attack('');
     attack('barrage');
-    assert.equal(itachi.notice, 'RINNEGAN');
+    for (let n = 0; n < 30 && !game.p[seat].tsuku; n++) attack('');
+    assert.equal(game.p[seat].tsuku, 180);
     session.tick(() => ({ press: 'breakTsuku', dir: 1, walk: true }));
     assert.deepEqual(peer.failures, []);
     const NetMatch = session.match.constructor;
     assert.equal(sent.at(-1).v, NetMatch.pack({ dir: 1, walk: true }));
-    session.close(false);
   }
 });
 
@@ -592,7 +651,7 @@ for (const sasuke of [0, 1]) {
   test(
     'Sasuke ' +
       (sasuke ? 'guest' : 'host') +
-      ' breaks Tsukuyomi and sees both bodies during the attack',
+      ' sees both bodies and can break Tsukuyomi cast from concealment',
     async (t) => {
       const peers = await pair(t, sasuke ? 3 : 2, doubleRuntime);
       peers[1].session.rival = sasuke ? 2 : 3;
@@ -604,20 +663,22 @@ for (const sasuke of [0, 1]) {
         b.p[1].x = 70;
         b.p[1 - sasuke].energy = 100;
       }
-      let sawTrap = false;
+      let sawDouble = false,
+        sawTrap = false;
       await throughSecondCheckpoint(peers, (seat, frame) => {
         if (seat === sasuke) {
           if (peers[seat].games[0].p[seat].tsuku) sawTrap = true;
           return { walk: true, press: frame === 45 ? 'breakTsuku' : '' };
         }
+        if (frame === 6) sawDouble = !!peers[seat].games[0].p[seat].veil;
         return {
           walk: true,
-          press: frame === 0 ? 'barrage' : '',
-          guard: frame >= 65,
+          press: frame === 6 ? 'barrage' : '',
+          guard: frame < 12 || frame >= 65,
           depth: frame >= 65 ? 1 : 0,
         };
       });
-      assert.ok(sawTrap);
+      assert.ok(sawDouble && sawTrap);
       for (const { games } of peers) {
         const game = games[0],
           itachi = game.p[1 - sasuke],

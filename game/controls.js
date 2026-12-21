@@ -144,7 +144,8 @@ class FightControls {
       this.held & 1024 &&
       press !== 'step' &&
       !(fighter === 0 && press === 'chase') &&
-      !(fighter === 1 && press === 'nova')
+      !(fighter === 1 && press === 'nova') &&
+      !(fighter === 3 && actor.veil && press === 'barrage')
     )
       return;
     let dir;

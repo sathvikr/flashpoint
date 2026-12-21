@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.6.1
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.6.2
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -47,12 +47,12 @@ T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
 
-Use 3.6.1 on both computers for Itachi's new double. With a 3.6
-player, the double still uses slow single jabs that deal real damage.
-From 3.6 onward Sasuke sees both bodies and can break Tsukuyomi with Q.
-If one player has an older build with Rinnegan sight, Sasuke
-automatically blocks both techniques. Earlier builds without
-Rinnegan sight treat Sasuke like any other fighter.
+Use 3.6.2 on both computers to cast Tsukuyomi while holding E.
+With an older rival, release E before pressing W+I. A 3.6 player
+still gets a double with slow single jabs that deal real damage.
+If both games are 3.6 or newer, Sasuke sees both bodies and can
+break Tsukuyomi with Q. Against a pre-3.6 build, Itachi keeps E and
+W+I while Sasuke loses Rinnegan sight and the Q escape.
 
 Mixed rooms use the rules both players support. Older builds may
 have a stationary double, seven-second kunai or a faster Whis
@@ -408,6 +408,12 @@ Hold E+S to back away or E+W to pass through your rival. S alone
 is a visible backstep. Release E to attack in person, or press S+U
 to shatter the double and escape as a flock. A fresh press of E
 creates another double. You cannot hide while being hit.
+
+Charge with M before hiding. Keep at least 50 chakra for Tsukuyomi.
+When the real Itachi is close enough, tap W+I while holding E or as
+you release it. You can even tap it as your double takes a hit.
+The double disappears and the real Itachi casts from his position.
+Release E and press it again to create another double.
 
 Genjutsu costs 1.5 chakra per second. Release E or run out of chakra
 to reveal your position. Your real HP is unchanged. A seal placed on

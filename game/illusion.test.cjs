@@ -42,7 +42,7 @@ function match(owner, opponent = 0, gamepad = false, swapPreview) {
   const itachi = b.p[owner];
   function hud(seat, kind = 3, index = owner) {
     const view = Object.assign(Object.create(b), { localSeat: seat, kind });
-    const both = opponent === 2 && b.rinneganSight && b.rinneganBreak;
+    const both = opponent === 2 && b.rinneganSight;
     assert.equal(view.showTruth(itachi), both || (kind === 3 && owner === seat));
     labels.length = 0;
     runtime.duelSide(view, b.p[index], index, 0.5);
@@ -192,22 +192,24 @@ test('Rinnegan shows true HP, the double and Tsukuyomi recovery to both sides', 
   }
 });
 
-test('Older Rinnegan rooms replace Itachi’s illusion prompts and cooldown with guard', () => {
+test('Sasuke never replaces the eye meter with guard and Itachi sees the actual cast requirements', () => {
   for (const owner of [0, 1]) {
     const sasuke = 1 - owner;
     const { b, itachi, rival, hud, guardWidth } = match(owner, 2);
     b.rinneganBreak = false;
     itachi.guard = 15;
-    assert.match(hud(owner).join(' '), /E\s+GUARD/);
-    assert.equal(guardWidth(), 96);
-    assert.ok(hud(owner, 1).includes((owner ? '0' : 'E') + '  GUARD'));
-    assert.ok(hud(sasuke).includes('GUARD'));
+    assert.match(hud(owner).join(' '), /W\+I +TSUKUYOMI/);
+    assert.equal(guardWidth(), 128);
+    assert.ok(hud(owner, 1).includes((owner ? '↑+5' : 'W+I') + '  TSUKUYOMI'));
     assert.ok(hud(sasuke, 3, sasuke).includes('RINNEGAN'));
-    assert.ok(hud(owner, 1, sasuke).includes('RINNEGAN'));
-    assert.doesNotMatch(hud(owner).join(' '), /TSUKUYOMI|DOUBLE/);
-    const oldPad = match(owner, 2, true);
-    oldPad.b.rinneganBreak = false;
-    assert.match(oldPad.hud(owner).join(' '), /RT\s+GUARD/);
+    const pad = match(owner, 2, true);
+    assert.match(pad.hud(owner).join(' '), /↑\+Y +TSUKUYOMI/);
+    rival.x *= 14;
+    assert.ok(hud(owner).includes('MOVE CLOSER'));
+    rival.x /= 14;
+    itachi.energy = 49.975;
+    assert.ok(hud(owner).includes('TSUKUYOMI  49/50'));
+    itachi.energy = 50;
     itachi.set('hit');
     itachi.stun = 10;
     assert.doesNotMatch(hud(owner).join(' '), /COUNTER|E\s+GUARD/);
