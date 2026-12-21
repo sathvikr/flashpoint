@@ -124,6 +124,7 @@ async function start(peers, id) {
     assert.equal(games.at(-1).gravityKit, true);
     assert.equal(games.at(-1).instinctCounter, true);
     assert.equal(games.at(-1).instinctEvades, true);
+    assert.equal(games.at(-1).genjutsuKit, true);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
 }
@@ -349,18 +350,44 @@ test('a peer with the first Whis counter counts only the clean hit after five do
   session.close(false);
 });
 
-async function whisGuestReplay(t, controls) {
-  const peers = await pair(t, 0);
-  await start(peers, 1);
-  for (const { games } of peers) {
-    const game = games[0];
-    game.intro = 0;
-    game.p[0].x = -65;
-    game.p[1].x = 65;
-  }
+test('a peer from the Whis update keeps the original three-second Sasuke illusion', () => {
+  const host = client('ws://127.0.0.1', 0, 2);
+  const hello = {
+    t: 'hello',
+    v: 8,
+    seat: 1,
+    fighter: 0,
+    seed: 31,
+    guardSpacing: true,
+    timedKunai: true,
+    rinneganSight: true,
+    lockOnSteering: true,
+    gravityKit: true,
+    instinctCounter: true,
+    instinctEvades: true,
+  };
+  host.session.receive(JSON.stringify(hello));
+  host.session.localReady = true;
+  host.session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+  const game = host.games[0];
+  assert.equal(game.instinctEvades, true);
+  assert.equal(game.genjutsuKit, false);
+  game.intro = 0;
+  const [sasuke, minato] = game.p;
+  sasuke.x = -200;
+  minato.x = 200;
+  for (let n = 0; n < 90 && !minato.illusion; n++)
+    game.tick([{ dir: 0, press: n ? '' : 'nova' }, { dir: 0 }]);
+  assert.equal(minato.hp, 97.2);
+  assert.equal(minato.illusion, 180);
+  assert.ok(!('genjutsu' in minato));
+  host.session.close(false);
+});
+
+async function throughSecondCheckpoint(peers, controls) {
   await until(
     peers,
-    'Whis counter and second checkpoint',
+    'second combat checkpoint',
     () => peers.every(({ session: s }) => s.match.frame === 130 && s.match.lastCheck >= 120),
     () => {
       for (const { session: s } of peers) {
@@ -370,6 +397,18 @@ async function whisGuestReplay(t, controls) {
     },
   );
   sameGame(peers);
+}
+
+async function whisGuestReplay(t, controls) {
+  const peers = await pair(t, 0);
+  await start(peers, 1);
+  for (const { games } of peers) {
+    const game = games[0];
+    game.intro = 0;
+    game.p[0].x = -65;
+    game.p[1].x = 65;
+  }
+  await throughSecondCheckpoint(peers, controls);
   return peers[0].games[0].p;
 }
 
@@ -394,6 +433,31 @@ test('a Whis guest holding guard counters the fifth dodge on both peers', async 
   assert.equal(whis.instinctHits, 0);
   assert.ok(minato.hp < 100);
 });
+
+for (const sasuke of [0, 1]) {
+  test('only the rival sees a Sasuke ' + (sasuke ? 'guest' : 'host') + ' phantom', async (t) => {
+    const peers = await pair(t, sasuke ? 0 : 2);
+    peers[1].session.rival = sasuke ? 2 : 0;
+    await start(peers, 1);
+    for (const { games } of peers) {
+      const game = games[0];
+      game.intro = 0;
+      game.p[0].x = -180;
+      game.p[1].x = 180;
+    }
+    await throughSecondCheckpoint(peers, (seat, frame) => ({
+      walk: true,
+      press: seat === sasuke ? { 0: 'nova', 99: 'jab' }[frame] || '' : '',
+    }));
+    for (const { games } of peers) {
+      const game = games[0];
+      const victim = game.p[1 - sasuke];
+      assert.ok(victim.phantom > 0);
+      assert.equal(victim.hp, 100);
+      assert.equal(game.seesDeception(victim), game.localSeat !== sasuke);
+    }
+  });
+}
 
 test('a Sasuke room transmits both object swaps and Kirin with their held inputs', async (t) => {
   const peers = await pair(t, 2);

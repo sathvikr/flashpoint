@@ -376,6 +376,30 @@ function duelRibbon(x, y, width, height, taper, color) {
   poly(color, x, y, end, y, end - Math.min(width, taper), y + height, x, y + height);
 }
 
+// Project the victim’s view without touching either actor, even on rollback.
+// Use it for prices and prompts as well as for the numeric labels and bars.
+function duelPerception(b, f) {
+  if (b.ending || !(f.phantom || f.falseSecurity) || !b.seesDeception(f)) return f;
+  if (f.phantom) {
+    // Match the Chidori thrust on frame 16. Let the red damage trace
+    // follow the health bar down as the victim falls to the ground.
+    const age = PHANTOM_TICKS - f.phantom;
+    const low = Math.min(1, f.hp);
+    return {
+      ...f,
+      hp: lerp(f.hp, low, easeUnit((age - 16) / 14)),
+      red: lerp(f.red, low, easeUnit((age - 29) / 25)),
+      flash: age >= 16 && age < 22 ? 1 : f.flash,
+    };
+  }
+  return {
+    ...f,
+    energy: Math.min(100, f.energy + 20),
+    instinctHits: (f.instinctHits || 0) + 1,
+    extraBlades: f.falseBlades?.length || 0,
+  };
+}
+
 function duelMeters(b, f, pulse, veil, pierced) {
   const { hp, energy } = veil || f;
   const life = clamp(hp / 100, 0, 1);
@@ -444,7 +468,7 @@ function duelMeters(b, f, pulse, veil, pierced) {
         );
     }
   }
-  if (f.id !== 0) {
+  if (f.id !== 0 && !(f.id === 3 && f.suppressed)) {
     const cost = whis ? REWIND_COST : f.id === 3 ? FLIGHT_COST : b.swapCost();
     const x = 94 + 3.57 * cost;
     const lit = energy >= cost;
@@ -453,13 +477,13 @@ function duelMeters(b, f, pulse, veil, pierced) {
     poly(lit ? '#d16bff' : '#322948', x, 59, x + 3, 63, x, 67, x - 3, 63);
     if (lit) glow(x, 63, 21, '#d79bff', 0.4 + 0.32 * pulse, 12);
   }
-  // Whis has no guard fatigue. His shield occupies that same position,
-  // draining while cast and filling again as the cooldown expires.
-  const eyeMeter = f.id === 3 && !pierced;
+  // Suppression restores normal guard fatigue in place of the shield meter.
+  const shield = whis && !f.suppressed;
+  const eyeMeter = f.id === 3 && !pierced && !f.suppressed;
   const guard = clamp(
     eyeMeter
       ? 1 - f.eyeCD / 360
-      : whis
+      : shield
         ? f.barrier > 0
           ? f.barrier / 120
           : 1 - (f.barrierCD || 0) / 360
@@ -469,14 +493,14 @@ function duelMeters(b, f, pulse, veil, pierced) {
   );
   const defensive = eyeMeter
     ? ['#ffd1a8', '#ff6b4c', '#bd002d']
-    : !whis
+    : !shield
       ? ['#ffea83', '#ff9d27', '#ec5614']
       : f.barrier > 0
         ? ['#fffefb', '#89fbff', '#17cfeb']
         : ['#e5dcff', '#bb8bff', '#7c4ff2'];
   const dash = clamp(1 - f.cd / 28, 0, 1);
   duelRibbon(86, 71, 134, 10, 8, black);
-  duelRibbon(86, 73, 128, 6, 5, whis ? '#302848' : '#60351e');
+  duelRibbon(86, 73, 128, 6, 5, shield ? '#302848' : '#60351e');
   duelRibbon(86, 73, 128 * guard, 6, 5, shade(0, 73, 0, 79, defensive));
   for (let i = 0; i < 4; i++) {
     const x = 113 + i * 24;
@@ -550,7 +574,7 @@ function duelFlourish() {
 
 // The violet eye tracks Amenotejikara. The red half of the pair lights up
 // at 50 Ki. Key hints only appear on the human player's own side.
-function duelRinnegan(b, f, side, pulse, controls, combo, swapReady, cast) {
+function duelRinnegan(b, f, side, pulse, controls, combo, swapReady, cast, choice) {
   const cost = b.swapCost();
   const human = controls !== null;
   // During combos the swap input moves below the energy meter.
@@ -607,7 +631,10 @@ function duelRinnegan(b, f, side, pulse, controls, combo, swapReady, cast) {
   let label = 'GENJUTSU',
     key = ['S+I', '↓+5', '↓+Y'],
     accent = crimson;
-  if (storm) {
+  if (choice) {
+    label = 'GENJUTSU  ' + (Math.ceil(choice / 6) / 10).toFixed(1) + 's';
+    accent = '#f1d6ff';
+  } else if (storm) {
     label = 'KIRIN ' + Math.ceil(f.storm / 60) + 's';
     key = b.gravityKit ? ['E+O', '0+6', 'RT+RB'] : ['W+U', '↑+4', '↑+X'];
     accent = '#79f4ff';
@@ -624,14 +651,14 @@ function duelRinnegan(b, f, side, pulse, controls, combo, swapReady, cast) {
     key = ['W+U', '↑+4', '↑+X'];
     accent = '#d9bcff';
   }
-  const showKey = human && (cast || (!storm && (fire || pull) && !f.stun));
+  const showKey = !choice && human && (cast || (!storm && (fire || pull) && !f.stun));
   if (showKey)
     txt(key[controls], 416 * side, 22, controls === 2 ? 11 : 14, accent, 'center', plain);
   txt(
     label,
     (showKey ? 466 : 445) * side,
     22,
-    fire && !storm ? 13 : 15,
+    choice || (fire && !storm) ? 13 : 15,
     accent,
     'center',
     display,
@@ -639,7 +666,8 @@ function duelRinnegan(b, f, side, pulse, controls, combo, swapReady, cast) {
     0.09,
   );
   c.restore();
-  if (storm) duelRibbon(391, 33, (107 * f.storm) / KIRIN_TICKS, 2, 2, '#64ecff');
+  if (choice) duelRibbon(391, 33, (107 * choice) / GENJUTSU_TICKS, 2, 2, '#f3b6ff');
+  else if (storm) duelRibbon(391, 33, (107 * f.storm) / KIRIN_TICKS, 2, 2, '#64ecff');
 }
 
 function sharingan(ready) {
@@ -795,11 +823,12 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
   c.save();
   c.translate(320, 23);
   if (!f.id) {
-    count = 0;
-    for (const blade of b.anchors) if (blade.owner === f) count++;
+    const owner = b.p[index];
+    count = f.extraBlades || 0;
+    for (const blade of b.anchors) if (blade.owner === owner) count++;
     if (!combo) {
       for (const blade of b.shots)
-        if (blade.owner === f && blade.id === 0 && !blade.assist) count++;
+        if (blade.owner === owner && blade.id === 0 && !blade.assist) count++;
     }
     icon = count ? gold : mutedInk;
     const target = b.p[1 - index];
@@ -808,7 +837,8 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
     stamp = target.mark || (human && close && !combo);
     if (target.mark) {
       label = 'MARKED';
-      if (human) markedAction = combo ? 'PLANTED' : key + (close ? ' SLASH' : ' KUNAI');
+      if (human && !(f.suppressed && close))
+        markedAction = combo ? 'PLANTED' : key + (close ? ' SLASH' : ' KUNAI');
     } else if (combo) label = 'PLANTED';
     else label = human ? key + (close ? ' SEAL' : ' KUNAI') : 'UNMARKED';
     accent = stamp ? black : combo ? icon : mutedInk;
@@ -825,16 +855,19 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
         ? `REWIND  ${REWIND_COST} KI`
         : `REWIND  ${Math.floor(f.energy)}/${REWIND_COST}`;
     icon = rewind ? '#f6dcff' : '#c2b5dd';
-    const dodging = f.mode === 'guard' || f.dodge > 0;
+    const dodging = !f.suppressed && (f.mode === 'guard' || f.dodge > 0);
     const live = f.barrier > 0;
     const waiting = !live && f.barrierCD > 0;
-    label = dodging
-      ? 'INSTINCT'
-      : live
-        ? 'SHIELD'
-        : waiting
-          ? 'BARRIER ' + Math.ceil(f.barrierCD / 60) + 's'
-          : 'BARRIER';
+    label =
+      f.suppressed && f.mode === 'guard'
+        ? 'GUARD'
+        : dodging
+          ? 'INSTINCT'
+          : live
+            ? 'SHIELD'
+            : waiting
+              ? 'BARRIER ' + Math.ceil(f.barrierCD / 60) + 's'
+              : 'BARRIER';
     accent = dodging || live ? '#e3ffff' : waiting ? mutedInk : colors[1];
     amount = live ? f.barrier / 120 : waiting ? 1 - f.barrierCD / 360 : 1;
     c.translate(-75, -1);
@@ -943,10 +976,43 @@ function duelSwapTargets(preview, controls, side) {
   c.restore();
 }
 
-function duelNotice(f, index) {
+// The caster chooses on the next button edge. Keep the row in reading
+// order for both seats, mirroring only its location under the Ki meter.
+function duelGenjutsuChoices(controls, side) {
+  const keys = [
+    ['J', 'S+I', 'U'],
+    ['1', '↓+5', '4'],
+    ['B', '↓+Y', 'X'],
+  ][controls];
+  c.save();
+  c.translate(334, 99);
+  c.scale(side, 1);
+  duelInk(-227, -12, 464, 25, '#150b28f5', 48);
+  const option = (x, width, key, label, hue) => {
+    poly(hue, x, -8, x + width, -9, x + width - 4, 9, x - 4, 9);
+    txt(key, x + width / 2 - 2, 1, 14, black, 'center', plain);
+    txt(label, x + width + 4, 1, 15, paper, 'left', display, 2, 0.09);
+  };
+  option(-215, 25, keys[0], 'PHANTOM CHIDORI', '#99ecff');
+  option(-66, 41, keys[1], 'FALSE SECURITY', '#ffd2dc');
+  option(90, 25, keys[2], 'SUPPRESSION', '#d9baff');
+  c.restore();
+}
+
+function duelGenjutsuTimer(side, label, left, duration) {
+  const time = (Math.ceil(left / 6) / 10).toFixed(1) + 's';
+  duelInk(112, 87, 171, 24, '#190e26ee', 83);
+  duelRibbon(114, 108, (152 * left) / duration, 3, 3, '#c791ff');
+  c.save();
+  c.scale(side, 1);
+  txt(label + '  ' + time, 191 * side, 98, 15, '#f1d6ff', 'center', display, 2, 0.08);
+  c.restore();
+}
+
+function duelNotice(f, index, below) {
   c.save();
   c.globalAlpha = clamp(f.noticeTime / 9, 0, 1);
-  c.translate(index ? 897 : 383, 132);
+  c.translate(index ? 897 : 383, below ? 155 : 132);
   c.rotate(-0.039);
   c.font = '18px ' + brushTitle;
   const width = Math.min(256, Math.ceil(c.measureText(f.notice).width) + 40);
@@ -972,7 +1038,8 @@ function duelSide(b, f, index, pulse) {
   // On a shared screen even the controlling player sees the decoy's meter.
   // Derive every warning, price marker and prompt from the same view.
   const veil = f.veil && b.showTruth(f) ? f.veil : null;
-  const shown = veil || f;
+  const perceived = duelPerception(b, f);
+  const shown = veil || perceived;
   c.save();
   c.translate(index * 1280 + side * 16, 25);
   c.scale(side * 0.91, 0.94);
@@ -983,12 +1050,13 @@ function duelSide(b, f, index, pulse) {
   duelInk(278, 69, 95, 17, '#10101af0', 41);
   const rival = b.p[1 - index];
   const pierced = f.id === 3 && b.piercesGenjutsu(rival);
-  duelMeters(b, f, pulse, veil, pierced);
+  const choice = f.id === 2 && local && !b.ending && rival.genjutsu;
+  duelMeters(b, perceived, pulse, veil, pierced);
   const combo = !b.ending && !f.tsuku && !f.mindPause && inCombo(f, rival);
   let escape, preview;
   if (f.id === 3) {
-    escape = shown.energy >= FLIGHT_COST && !f.flight;
-    if (pierced) duelGuard(f, side, controls);
+    escape = !f.suppressed && shown.energy >= FLIGHT_COST && !f.flight;
+    if (pierced || f.suppressed) duelGuard(f, side, controls);
     else duelEye(shown, side, pulse, controls, rival);
   } else if (f.id === 2) {
     const available = !b.ending && f.hp > 0 && f.mode !== 'down';
@@ -997,19 +1065,37 @@ function duelSide(b, f, index, pulse) {
     if (b.gravityKit && controls !== null && swapReady && typeof swapPreview === 'function')
       preview = swapPreview(b);
     escape = swapReady && !rival.flight;
-    const cast = available && f.energy >= 50 && !f.stun;
-    duelRinnegan(b, f, side, pulse, controls, combo, escape, cast);
+    const cast = available && (choice || f.energy >= 50) && !f.stun;
+    duelRinnegan(b, f, side, pulse, controls, combo, escape, cast, choice);
   } else {
-    duelTechnique(b, f, index, side, pulse, combo, controls);
-    escape = f.id === 1 ? !f.barrierCD : b.anchors.some((blade) => blade.owner === f);
+    duelTechnique(b, perceived, index, side, pulse, combo, controls);
+    escape =
+      f.id === 1
+        ? !f.barrierCD
+        : !f.suppressed && (perceived.extraBlades || b.anchors.some((blade) => blade.owner === f));
   }
-  const instinct = f.id === 1 && b.instinctCounter && !b.ending && !f.tsuku && !f.mindPause;
-  if (instinct) duelInstinct(f, side, pulse);
+  const instinct =
+    f.id === 1 && !f.suppressed && b.instinctCounter && !b.ending && !f.tsuku && !f.mindPause;
+  if (instinct) duelInstinct(perceived, side, pulse);
   if (shown.illusion && !b.ending && !f.tsuku) {
     c.save();
     if (instinct) c.translate(124, 3);
     duelIllusion(shown, side);
     c.restore();
+  }
+  const privateTimer =
+    f.id === 2 &&
+    local &&
+    !b.ending &&
+    (rival.phantom || rival.falseSecurity) &&
+    !b.seesDeception(rival);
+  if (f.suppressed && !b.ending) {
+    const sealed = ['WARP', 'INSTINCT', '', 'CROWS'][f.id] + ' SEALED';
+    duelGenjutsuTimer(side, sealed, f.suppressed, SUPPRESSION_TICKS);
+  } else if (privateTimer) {
+    // Keep the name of the deception off the victim’s screen.
+    if (rival.phantom) duelGenjutsuTimer(side, 'PHANTOM', rival.phantom, PHANTOM_TICKS);
+    else duelGenjutsuTimer(side, 'FALSE SECURITY', rival.falseSecurity, FALSE_SECURITY_TICKS);
   }
   if (veil) {
     duelInk(386, 74, 177, 22, '#310e24ef', 49);
@@ -1045,6 +1131,8 @@ function duelSide(b, f, index, pulse) {
     c.restore();
   } else if (preview?.self || preview?.rival) {
     duelSwapTargets(preview, controls, side);
+  } else if (choice && controls !== null && !f.stun && f.mode !== 'guard') {
+    duelGenjutsuChoices(controls, side);
   } else if (
     controls !== null &&
     f.id === 2 &&
@@ -1076,7 +1164,7 @@ function duelSide(b, f, index, pulse) {
     txt('RINNEGAN', 471 * side, 85, 16, '#e1caff', 'center', display, 2, 0.09);
     c.restore();
   }
-  duelMedallion(f, side, pulse);
+  duelMedallion(perceived, side, pulse);
   // Only the caster gets a countdown. The victim sees an ordinary pause.
   if ((f.tsuku || (f.mindPause && !local)) && !b.ending) duelCaptive(f, side);
   for (let i = 0; i < 2; i++) duelGem(551 + i * 22, b.score[index] > i);
@@ -1120,7 +1208,8 @@ function duelSide(b, f, index, pulse) {
   );
   txt(Math.ceil(shown.hp) + ' HP', side * 111, 48, 14, paper, align, plain, 3.5);
   c.restore();
-  if (f.combo > 1 && f.link > 0) duelCombo(f, index);
+  const extraRow = choice || f.suppressed || privateTimer;
+  if (f.combo > 1 && f.link > 0) duelCombo(f, index, extraRow);
   if (
     !(f.veil && !veil) &&
     f.noticeTime > 0 &&
@@ -1128,7 +1217,7 @@ function duelSide(b, f, index, pulse) {
     (local || f.notice.endsWith('CLEARED') || f.notice === 'TIME REWOUND') &&
     !b.ending
   )
-    duelNotice(f, index);
+    duelNotice(f, index, extraRow);
 }
 
 function duelClock(b, pulse) {
@@ -1184,12 +1273,12 @@ function duelClock(b, pulse) {
   c.restore();
 }
 
-function duelCombo(f, index) {
+function duelCombo(f, index, below) {
   const pop = clamp((f.link - 33) / 8, 0, 1);
   const number = String(f.combo);
   c.save();
   c.globalAlpha = clamp(f.link / 9, 0, 1);
-  c.translate(index ? 1149 : 131, 163);
+  c.translate(index ? 1149 : 131, below ? 171 : 163);
   c.rotate(-0.116);
   c.scale(1 + 0.13 * pop, 1 + 0.13 * pop);
   const x = number.length > 1 ? -89 : -64;

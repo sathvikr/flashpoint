@@ -342,7 +342,7 @@ window.makeCelLighting = (renderer, scene, matte) => {
         t = angel.t + (b.cut || b.stop ? 0 : time - b.time);
       const smooth = T.MathUtils.smoothstep;
       const surge = angel.dodge ? smooth(angel.dodge, 0, 7) : 0;
-      const guard = m === 'guard' ? 0.42 + 0.07 * Math.sin(time * 0.13) : 0;
+      const guard = m === 'guard' && !angel.suppressed ? 0.42 + 0.07 * Math.sin(time * 0.13) : 0;
       const barrier = angel.barrier ? 0.21 * smooth(angel.barrier, 0, 18) : 0;
       const charge = b.cut ? smooth(38 - b.cut, 0, 26) : 1;
       const rewind = m === 'nova' ? charge * (1 - smooth(t, 18, 34)) : 0;

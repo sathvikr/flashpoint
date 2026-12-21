@@ -609,7 +609,12 @@ const guides = [
       ],
       ['Chidori  ·  50 Ki', 'I', '5', 'Drive through the gap with lightning in your left hand.'],
       ['Rinnegan Barrage  ·  50 Ki', 'W+I', '↑+5', 'Trade places between four successive strikes.'],
-      ['Genjutsu  ·  50 Ki', 'S+I', '↓+5', 'Distort your opponent’s vision for three seconds.'],
+      [
+        'Genjutsu  ·  50 Ki',
+        'S+I',
+        '↓+5',
+        'Land the gaze, then pick one illusion within six seconds.',
+      ],
       ['Susanoo  ·  75 Ki', 'W+O', '↑+6', 'Summon the armored guardian for two crushing blows.'],
       [
         'Kirin  ·  50 Ki',
@@ -618,7 +623,7 @@ const guides = [
         'Land Great Fire Assault first. Call lightning within six seconds.',
       ],
     ],
-    tip: 'Hold Guard to preview. Aim left or right to override. Swaps share a 1.5s recharge. A failed swap costs nothing.',
+    tip: 'After Genjutsu, use J / 1 for Phantom Chidori, S+I / ↓+5 for False Security or U / 4 for four seconds of Suppression.',
   },
   {
     heading: 'Itachi Uchiha',
@@ -878,9 +883,14 @@ function play() {
     if (!battle.cut && !battle.impactSide && !battle.ending && battle.time < 357) {
       const fighter = battle.p[0].id;
       const pierced = fighter === 3 && battle.piercesGenjutsu(battle.p[1]);
-      const defense = ['Guard', 'Instinct', 'Guard', pierced ? 'Guard' : 'Genjutsu'][fighter];
+      const sealed = battle.p[0].suppressed;
+      const defense = sealed
+        ? 'Guard'
+        : ['Guard', 'Instinct', 'Guard', pierced ? 'Guard' : 'Genjutsu'][fighter];
       let technique;
-      if (pierced) technique = 'S+U  Crows    S+I  Susanoo';
+      if (sealed && !fighter) technique = 'U  Seal / Kunai    W+U  Spread';
+      else if (sealed && fighter === 3) technique = 'U  Shuriken    S+I  Susanoo';
+      else if (pierced) technique = 'S+U  Crows    S+I  Susanoo';
       else if (fighter === 3)
         technique = canCounter(battle.p[0])
           ? 'W+U  Counter    S+U  Crows'
@@ -891,9 +901,11 @@ function play() {
           : 'S+U  Swap    S+I  Genjutsu';
       else if (fighter === 1) technique = 'U  Orb    S+U  Barrier';
       else if (inCombo(battle.p[0], battle.p[1]))
-        technique = battle.anchors.some((blade) => blade.owner === battle.p[0])
-          ? 'W+L / S+U  Planted kunai'
-          : 'No planted kunai';
+        technique =
+          battle.p[0].falseBlades?.length ||
+          battle.anchors.some((blade) => blade.owner === battle.p[0])
+            ? 'W+L / S+U  Planted kunai'
+            : 'No planted kunai';
       else
         technique = battle.p[1].mark
           ? 'U  Slash / Kunai    W+L  Warp'

@@ -9,6 +9,55 @@ function captiveView(b) {
   const target = shared ? b.p.find((f) => f.tsuku > 0) : b.p[b.localSeat ?? 0];
   return target?.tsuku > 0 ? target : null;
 }
+// Recreate both bodies from the captured attack line. Never move the live
+// combatants or let Sasuke's follow-up change what the victim is watching.
+function phantomView(b, sub = 0) {
+  if (b.portrait || b.film || b.cut || b.ending) return b;
+  const target = b.p.find((f) => f.phantom > 0 && b.seesDeception(f));
+  if (!target) return b;
+  const age = PHANTOM_TICKS - target.phantom + (b.stop ? 0 : sub);
+  const curve = (lo, hi) => THREE.MathUtils.smoothstep(age, lo, hi);
+  const axis = target.phantomAxis;
+  // Cut inward at the perimeter to keep the closing camera off the walls.
+  const x = clamp(target.x, -STAGE_HALF + 450, STAGE_HALF - 450);
+  const z = clamp(target.z, -STAGE_DEPTH + 450, STAGE_DEPTH - 450);
+  const rush = curve(3, 16),
+    withdraw = curve(30, 49),
+    fall = curve(35, 56);
+  const impact = curve(15, 18);
+  const gap = 457 - 365 * rush - 7 * impact + 91 * withdraw;
+  const recoil = 9 * impact + 93 * fall;
+  const sasuke = new Actor(2, x - gap * axis.x, 1);
+  sasuke.z = z - gap * axis.z;
+  sasuke.mode = 'super';
+  sasuke.t = 15 * curve(0, 16) + 5 * curve(16, 30) + 23 * curve(30, 54);
+  const victim = new Actor(target.id, x + recoil * axis.x, -1);
+  victim.z = z + recoil * axis.z;
+  if (age >= 16) {
+    victim.mode = age < 34 ? 'hit' : 'down';
+    victim.t = age < 34 ? (age - 16) * 0.28 : Math.min(age - 34, 27);
+    victim.flash = Math.max(0, 21 - age);
+    victim.reaction = { ...axis, attacker: 2, attack: 'super' };
+  }
+  return Object.assign(Object.create(b), {
+    phantomAge: age,
+    axis,
+    p: b.p[0] === target ? [victim, sasuke] : [sasuke, victim],
+    // These poses already include sub-frame interpolation.
+    time: b.time + sub,
+    action: sasuke,
+    beat: null,
+    stop: 0,
+    shake: 0,
+    impactSide: 0,
+    rewind: null,
+    gravityKit: false,
+    fx: [],
+    shots: [],
+    zones: [],
+    anchors: [],
+  });
+}
 const Stage = (() => {
   const T = THREE,
     unit = 1 / 143;
@@ -27,7 +76,8 @@ const Stage = (() => {
 
   const sole = new T.Vector3(),
     shine = new T.Vector3();
-  let lastExtra = null;
+  let lastExtra = null,
+    wasPhantom = false;
   function shadows(model) {
     // Project the actual skinned silhouette onto the courtyard. Stencil rejects
     // overlapping triangles so a hand never casts a darker patch on the torso.
@@ -175,10 +225,14 @@ const Stage = (() => {
       return;
     }
     const time = b.time + sub;
-    const reset = previous !== b.p || time + 1 < lastFrame;
+    const view = phantomView(b, sub);
+    const phantom = view !== b;
+    const reset = previous !== b.p || time + 1 < lastFrame || wasPhantom !== phantom;
     const dt = reset ? 1 : clamp(time - lastFrame, 0, 5);
     lastFrame = time;
     previous = b.p;
+    wasPhantom = phantom;
+    if (phantom) b = action = view;
     c.clearRect(0, 0, 1280, 720);
     renderer.domElement.hidden = false;
     for (const rig of rigs) {

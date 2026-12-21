@@ -386,6 +386,10 @@ window.makeComposite = (renderer, matte) => {
               ? T.MathUtils.smoothstep(sky.t, 0, 9)
               : 1) *
           (1 - T.MathUtils.smoothstep(sky.t, sky.move[1], sky.move[2]));
+    const phantom = b.phantomAge;
+    if (phantom != null)
+      print.material.uniforms.storm.value =
+        0.89 * (1 - T.MathUtils.smoothstep(phantom, 58, PHANTOM_TICKS));
     const victim = b.p[b.localSeat ?? 0];
     print.material.uniforms.captivity.value = !captiveView(b) ? 0 : b.kind === 1 || b.film ? 1 : 2;
     const remaining = !portrait && !b.cut && !b.ending && b.kind !== 1 ? victim.illusion || 0 : 0;
@@ -401,7 +405,12 @@ window.makeComposite = (renderer, matte) => {
       : Math.max(camera.position.distanceTo(a), camera.position.distanceTo(d));
     nearFar.set(camera.near, camera.far);
     focus.set(distance, portrait ? 0.59 : close ? 1 : 0.08);
-    const pulse = b.beat && !b.beat.guard ? 1 - T.MathUtils.smoothstep(time - b.beat.at, 0, 8) : 0;
+    const pulse =
+      phantom != null
+        ? 1 - T.MathUtils.smoothstep(Math.abs(phantom - 17), 0, 5)
+        : b.beat && !b.beat.guard
+          ? 1 - T.MathUtils.smoothstep(time - b.beat.at, 0, 8)
+          : 0;
     light.copy(a).lerp(d, 0.5);
     light.y += 1.1;
     light.project(camera);

@@ -40,9 +40,14 @@ function generator(start) {
 
 // Deliver reliable packets in order, with different jitter in each direction,
 // one longer traffic pause and occasional missed display frames on one side.
-function play(choice, prepare, controls, rival) {
-  const reference = page(choice, rival);
+function play(choice, prepare, controls, rival, observe) {
+  // A private illusion can sound different to the two players. Compare
+  // each seat to its own offline audio, but require identical combat state.
+  const reference = page(choice, rival),
+    guest = page(choice, rival);
   prepare(reference.battle);
+  prepare(guest.battle);
+  guest.battle.localSeat = 1;
   const delay = reference.NetMatch.delay;
   const queues = [[], []],
     random = generator(9901);
@@ -73,7 +78,10 @@ function play(choice, prepare, controls, rival) {
   while (!reference.battle.done && length < 4000) {
     const b = reference.battle;
     const wasRewinding = !!b.rewind;
-    b.tick([0, 1].map((seat) => (length < delay ? idle() : sample(seat, length - delay))));
+    const inputs = [0, 1].map((seat) => (length < delay ? idle() : sample(seat, length - delay)));
+    guest.battle.tick(inputs.map((input) => ({ ...input })));
+    b.tick(inputs);
+    observe?.(b);
     if (b.p.some((f) => f.hidden === 3) && !b.stop) warps++;
     if (b.rewind && !wasRewinding) rewinds++;
     length++;
@@ -108,7 +116,8 @@ function play(choice, prepare, controls, rival) {
     assert.equal(p.reads, length);
     assert.ok(p.match.rollbacks > 0);
     assert.equal(p.match.frames.size, 0);
-    assert.deepEqual(p.audio, reference.audio, 'a predicted sound was lost or played twice');
+    const expected = p.match.seat ? guest.audio : reference.audio;
+    assert.deepEqual(p.audio, expected, 'a predicted sound was lost or played twice');
     const { localSeat, ...state } = p.battle;
     assert.equal(localSeat, p.match.seat);
     assert.deepEqual(
@@ -117,7 +126,13 @@ function play(choice, prepare, controls, rival) {
     );
   }
   assert.ok(stalls > 0);
-  return { warps, rewinds, replayedRewind, battle: reference.battle };
+  return {
+    warps,
+    rewinds,
+    replayedRewind,
+    battle: reference.battle,
+    audio: peers.map((p) => p.audio),
+  };
 }
 
 for (const choice of [0, 1]) {
@@ -172,11 +187,12 @@ for (const choice of [0, 1]) {
   );
 }
 
-test('Sasuke swaps and genjutsu replay against Whis in either seat', () => {
+test('legacy rooms: Sasuke swaps and genjutsu replay against Whis in either seat', () => {
   for (const sasuke of [0, 1]) {
     const result = play(
       sasuke ? 1 : 2,
       (b) => {
+        b.genjutsuKit = false;
         b.intro = 0;
         b.clock = 365;
         b.score = [1, 1];
@@ -199,6 +215,69 @@ test('Sasuke swaps and genjutsu replay against Whis in either seat', () => {
     assert.ok(result.battle.p[1 - sasuke].hp <= 97.2);
   }
 });
+
+for (const [press, effect] of [
+  ['jab', 'phantom'],
+  ['nova', 'falseSecurity'],
+  ['shot', 'suppressed'],
+]) {
+  test('Sasuke replays ' + effect + ' through delayed inputs in both seats', () => {
+    for (const sasuke of [0, 1]) {
+      // Minato tries to warp during the lock or, for False Security,
+      // after the blade has expired and only its illusion remains.
+      const warp = effect === 'falseSecurity' ? 179 : 113;
+      let primed = false,
+        active = false,
+        decoy = false,
+        broken = false;
+      const { audio } = play(
+        sasuke ? 0 : 2,
+        (b) => {
+          b.intro = 0;
+          b.clock = 210;
+          b.score = [1, 1];
+          b.p[0].x = -230;
+          b.p[1].x = 230;
+          b.p[sasuke].energy = 50;
+          const minato = b.p[1 - sasuke];
+          minato.hp = 99;
+          b.anchors.push({ owner: minato, x: -366, z: 135, life: 121, born: 0 });
+        },
+        (seat, t) =>
+          seat === sasuke
+            ? { walk: true, press: t === 0 ? 'nova' : t === 99 ? press : '' }
+            : {
+                walk: true,
+                // Movement packets land while a blade expires. Both sides
+                // must replay the choice without planting a real replacement.
+                dir: t >= 113 && t < 185 ? (t % 4 < 2 ? -1 : 1) : 0,
+                press: t === warp ? 'step' : '',
+              },
+        sasuke ? 2 : 0,
+        (b) => {
+          const victim = b.p[1 - sasuke];
+          primed ||= victim.genjutsu > 0;
+          active ||= victim[effect] > 0;
+          decoy ||= victim.falseBlades?.length > 0 && !b.anchors.length;
+          broken ||= decoy && !victim.falseSecurity && !b.ending;
+          assert.equal(victim.hp, 99);
+          assert.ok(!victim.tagged, 'an unavailable warp must never move Minato');
+        },
+      );
+      assert.ok(primed && active);
+      assert.equal(decoy, effect === 'falseSecurity');
+      assert.equal(broken, effect === 'falseSecurity');
+      if (effect === 'phantom') {
+        const blasts = audio.map((events) => events.filter(([sound]) => sound === 'blast').length);
+        assert.equal(
+          blasts[1 - sasuke],
+          blasts[sasuke] + 1,
+          'only the victim hears the false impact',
+        );
+      }
+    }
+  });
+}
 
 test('both peers confirm the same final frame after a round reset', () => {
   const result = play(

@@ -489,6 +489,19 @@
       p.right = guard ? [0.43, -1.1, -0.14, 1.42] : [0.31, -0.61, -0.15, 0.38];
       p.staff = 0.055 * sin(phase - 0.51);
       p.bank = guard ? -0.34 : -0.055;
+      if (guard && f.suppressed) {
+        // Without Instinct, brace the staff across the body and give ground
+        // through the knees on each block. Footwork still tracks movement.
+        const brace = ease(0, 9, f.stun);
+        p.height -= 0.09 + 0.06 * brace;
+        p.pitch = 0.16 + 0.12 * brace;
+        p.turn = -0.32;
+        p.right = [-0.85 + 0.22 * brace, -1.21, -0.31, 0.22];
+        p.left = [-0.71, -1.78, 0.24, -0.44];
+        p.staff = 0.09;
+        p.bank = -0.93 + 0.16 * brace;
+        return true;
+      }
       if (b.portrait) {
         // A teasing raised finger. The staff slopes past the far shoulder
         // and the wrist responds half a beat after the head tilts.
@@ -1093,6 +1106,13 @@
       p.height = 0.74 - 0.12 * rush + 0.085 * spear;
       p.stepL = [0.36, 0, 0.12];
       p.stepR = [-0.47, 0, -0.12];
+      if (b.phantomAge != null) {
+        // Tie the thrust to the victim's sternum through the held impact.
+        p.leftHit = true;
+        p.strike = ease(10, 15, t) * (1 - ease(20, 27, t));
+        p.stampGap = -0.04;
+        p.heightTarget = b.p.some((o) => o.id === 1) ? 1.24 : 1.07;
+      }
       if (rush > 0.12) {
         p.legL = [-1.03, 1.43, 0.23, 0.16];
         p.legR = [0.65, 0.3, -0.15, 0.67];

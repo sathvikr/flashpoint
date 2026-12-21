@@ -16,7 +16,9 @@ Sasuke’s **W+U** spends 15 Ki on Universal Pull. Release **W** and tap **J** a
 
 Whis counters every fifth attack. Hits, Ultra Instinct dodges and near misses all count. Hold **S** (Player 2 uses **Down**) to counter every third attack, even mid-combo. Try **E+S** to dodge and strike back in one motion. The silver star below the barrier meter lights up when the next attack can trigger a counter. Both players need this playtest for dodges and near misses to count online.
 
-In Training, use **G** to cycle through half, quarter and full speed. **Space** freezes or resumes, **.** steps one frame, **H** toggles the HUD and **V** resets the fighters. The [playtest guide](game/Play%20Guide.txt) covers controllers and combos.
+Sasuke’s **S+I** costs 50 Ki. Land it, then choose one follow-up within six seconds. **J** shows the victim a phantom Chidori and locks them for up to 1.2 seconds. **S+I** again fakes available energy, expired kunai and Whis’s counter readiness. **U** suppresses signature abilities for four seconds. The [playtest guide](game/Play%20Guide.txt) covers matchups and controls. Both players need this update for the new choices online.
+
+In Training, use **G** to cycle through half, quarter and full speed. **Space** freezes or resumes, **.** steps one frame, **H** toggles the HUD and **V** resets the fighters. The guide also covers controllers and combos.
 
 ## What’s new in 3.5
 

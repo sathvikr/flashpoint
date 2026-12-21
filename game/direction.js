@@ -101,7 +101,29 @@ window.makeDirector = function (camera) {
   let shoulder = 0,
     mirror = 1,
     wasPrivate = false;
+  // Locked to Sasuke's free-hand side. Move in with the thrust, hang
+  // beside the two faces for a beat, then widen to follow the collapse.
+  function phantomShot(b, rigs) {
+    const t = b.phantomAge;
+    const lunge = curve(1, 16, t);
+    const arc = curve(5, 37, t);
+    const fall = curve(31, 57, t);
+    const hit = curve(15, 17, t) * (1 - curve(17, 24, t));
+    const victim = b.p.find((f) => f.id !== 2);
+    const angle = Math.atan2(b.axis.x, b.axis.z) + 1.28 - 0.5 * arc + 0.63 * fall;
+    front.set(sin(angle), 0, cos(angle));
+    look.copy(rigs[2].root.position).lerp(rigs[victim.id].root.position, 0.43 + 0.21 * fall);
+    look.y = 1.01 + 0.33 * lunge + (victim.id === 1 ? 0.12 : 0) - 0.59 * fall;
+    camera.position.copy(look).addScaledVector(front, 4.1 - 2.19 * lunge - 0.1 * hit + 1.92 * fall);
+    camera.position.y += 0.68 - 0.96 * lunge + 1.45 * fall + 0.043 * hit * sin(3.2 * t);
+    camera.fov = 42 - 2 * arc + 2 * hit;
+    camera.updateProjectionMatrix();
+    camera.lookAt(look);
+    camera.rotateZ(-0.12 + 0.18 * arc + 0.035 * hit);
+    camera.updateMatrixWorld();
+  }
   function frame(b, rigs, clock, dt, reset, portrait) {
+    if (b.phantomAge != null) return phantomShot(b, rigs);
     const [a, b2] = b.p;
     // Only the owner's private view follows the live body. For every other
     // camera the public fighter is the sole source of position and motion.

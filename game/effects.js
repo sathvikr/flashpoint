@@ -2162,7 +2162,10 @@ window.makeEffects3D = function (scene, camera, rigs) {
     }
     const cast = b.cut && b.action === f;
     const power = cast ? ease(0, 27, 38 - b.cut) : 1;
-    const contact = b.stop && b.beat?.attacker === 2;
+    const contact =
+      b.phantomAge != null
+        ? b.phantomAge >= 16 && b.phantomAge < 23
+        : b.stop && b.beat?.attacker === 2;
     if (f.mode === 'super') {
       hand.set(0, -0.114, 0.041).applyMatrix4(rig.bones.handL.matrixWorld);
       const heat = power * (1 - ease(20, 37, t));
@@ -2584,7 +2587,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     }
     if (f.id === 1) {
       if (f.barrier > 0 && !b.cut) divineShell(root.position, f.barrier, time);
-      if (f.dodge > 0 || f.mode === 'guard') instinct(root, f, time);
+      if (!f.suppressed && (f.dodge > 0 || f.mode === 'guard')) instinct(root, f, time);
       if (f.mode === 'riposte' && !b.cut && !b.rewind) instinctPalm(f, rig, b, t);
       if (cast) staffCast(f, rig, b, t, time);
     }
@@ -2669,7 +2672,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
           u,
         });
       }
-    } else if (f.id !== 1 && f.mode === 'guard') {
+    } else if ((f.id !== 1 || f.suppressed) && f.mode === 'guard') {
       const bubble = shield(root.position, 0.81, 0.98, 0x28d8ff);
       bubble.position.y += 1;
       bubble.scale.y = 1.04;
@@ -3263,10 +3266,42 @@ window.makeEffects3D = function (scene, camera, rigs) {
     }
     if (e.type.endsWith('Burst')) return jutsuBurst(e, p, u, time);
     if (e.type === 'swap') return exchangeGate(p, e, u, time);
+    if (e.type === 'suppression') {
+      // Three planes contract around the actual opponent, regardless of seat.
+      const root = rigs[e.targetId].root;
+      const close = ease(0, 0.42, u);
+      const fade = 1 - ease(0.49, 1, u);
+      const flare = 1 - ease(0, 0.19, abs(u - 0.42));
+      centre.copy(root.position).y += e.targetId === 1 ? 1.1 : 0.94;
+      for (let j = -1; j <= 1; j++) {
+        const radius = 1.56 - 1.03 * close + 0.16 * j * j * (1 - close);
+        const band = simple(ring, 'binding', j === 0 ? 0xf1deff : 0xa467ff, fade);
+        band.position.copy(centre).y += j * (0.66 - 0.38 * close);
+        band.rotation.set(pi / 2 + 0.24 * j, 0.36 * j * (1 - close), 0);
+        band.scale.setScalar(radius);
+        for (let i = 0; i < 6; i++) {
+          const a = (i * tau) / 6 + j + 1.8 * close + 0.31 * u;
+          offset
+            .set(radius * cos(a), radius * sin(a), 0)
+            .applyQuaternion(band.quaternion)
+            .add(band.position);
+          glint(offset, 0.016 + 0.018 * flare, 0.085 + 0.085 * flare, lilac, fade);
+        }
+      }
+      sprites.push({
+        kind: 'light',
+        p: centre.clone(),
+        size: 0.94,
+        color: '#c487ff',
+        alpha: flare * 0.59,
+      });
+      return;
+    }
     if (e.type === 'illusion') {
       const target = rigs[e.targetId].root;
       centre.copy(target.position).y += 1.21;
-      const r = simple(ring, 'illusion', 0xe33983, 1 - u);
+      const hue = b.genjutsuKit && e.attackerId === 2 ? 0xcc8aff : 0xe33983;
+      const r = simple(ring, 'illusion', hue, 1 - u);
       r.position.copy(centre);
       r.scale.setScalar(0.13 + 1.38 * u);
       r.quaternion.copy(camera.quaternion);
@@ -3472,7 +3507,15 @@ window.makeEffects3D = function (scene, camera, rigs) {
     if (!b.cut && !privateScene) {
       if (b.rewind) rewindTrail(b.rewind, b.stop ? 0 : time - b.time);
       for (const zone of b.zones) flameField(zone, time);
-      plantedBlades(b.anchors, time);
+      const fooled = b.p.find((f) => f.id === 0 && f.falseSecurity > 0 && b.seesDeception(f));
+      let blades = b.anchors;
+      if (fooled) {
+        // Conceal the real fade-out until the illusion breaks. These copies
+        // never enter warp targeting, swaps or the rollback snapshot.
+        blades = blades.map((a) => (a.owner === fooled ? { ...a, life: 21 } : a));
+        for (const a of fooled.falseBlades ?? []) blades.push({ ...a, owner: fooled, life: 21 });
+      }
+      plantedBlades(blades, time);
       const sub = b.stop ? 0 : time - b.time;
       for (const s of b.shots) projectile(s, time, sub);
       const preview = b.gravityKit && typeof swapPreview === 'function' && swapPreview(b);
@@ -4323,6 +4366,18 @@ window.makeEffects3D = function (scene, camera, rigs) {
       const fade = ease(0, 11, age) * ease(0, 24, target.illusion);
       paintEye(640, 164 + 6 * sin(age * 0.06), 62 + 67 * (1 - ease(0, 27, age)), age, fade * 0.4);
       txt('Genjutsu', 640, 631, 32, '#ffcdee', 'center', brushTitle, 6, 0.03);
+    }
+    if (b.phantomAge != null) {
+      const t = b.phantomAge;
+      rays(0.68 * ease(1, 13, t) * (1 - ease(17, 25, t)), time);
+      // A brief cool wash covers the cut back to the real fighter positions.
+      const dissolve = ease(PHANTOM_TICKS - 7, PHANTOM_TICKS, t);
+      if (dissolve > 0) {
+        c.save();
+        c.globalAlpha = dissolve;
+        rect(0, 0, 1280, 720, '#e6f5ff');
+        c.restore();
+      }
     }
     if (!captiveView(b) && (b.cut || b.stop || b.p.some((f) => f.hidden))) {
       const force = b.cut ? 0.51 * sin((pi * b.cut) / 38) : b.stop ? min(1, b.stop * 0.16) : 0.67;

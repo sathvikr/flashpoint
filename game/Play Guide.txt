@@ -55,7 +55,9 @@ support. Update both copies for Rinnegan sight, diagonal movement
 and the latest moves for Sasuke and Whis. With an older Sasuke, S+U
 still costs 20 Ki, W+U throws a spread or calls Kirin, and object
 swaps are unavailable. Both players need this build for Whis to
-count dodges and near misses toward his counter.
+count dodges and near misses toward his counter. Both players also
+need the Genjutsu update for Sasuke's three follow-ups. Older rooms
+keep his original three-second visual distortion.
 
 In Online Versus, press Left or Right to choose a fighter and select
 Create Room. Send your friend the six-character code. They choose
@@ -256,7 +258,7 @@ Move yourself (5 Ki)     E+U               0+4
 Move your rival (5 Ki)   E+I               0+5
 Chidori                  I                 5
 Rinnegan Barrage         W+I               Up+5
-Genjutsu                 S+I               Down+5
+Genjutsu (50 Ki)         S+I               Down+5
 Amaterasu (25 Ki)        S+O               Down+6
 Susanoo (75 Ki)          W+O               Up+6
 Kirin (after fireball)   E+O               0+6
@@ -339,11 +341,37 @@ your rival's position. They can escape the marked circle before the
 strike lands. Universal Pull stays available on W+U.
 
 Chidori drives straight at your rival. Rinnegan Barrage swaps positions
-as you slash four times. Genjutsu hits at medium range and distorts
-your rival's vision for three seconds. The controls stay
-the same. Watch the timer under the affected fighter's bars. Guard or
-Ultra Instinct can prevent the illusion. Whis can also clear it with
-Temporal Do-Over.
+as you slash four times.
+
+SASUKE    /    GENJUTSU
+
+Land S+I at medium range to open a six-second choice window. The gaze
+costs 50 Ki and deals no damage. A guard, dodge or barrier can stop it.
+Choose one follow-up at no extra cost. Release S before J or U.
+On a pad, cast with Down+Y. Release Down before choosing B or X.
+
+                         Player 1          Player 2          Pad
+Phantom Chidori          J                 1                 B
+False Security           S+I               Down+5            Down+Y
+Absolute Suppression     U                 4                 X
+
+Phantom Chidori makes your rival see a lightning strike, a collapsing
+health bar and a knockdown. Their real HP stays intact. Use the next
+1.2 seconds to get behind them or prepare an attack. The first real
+hit ends the illusion. Online, only the victim sees the false scene.
+Local Versus and Training show the illusion on the shared screen.
+
+False Security adds up to 20 apparent Ki or chakra for six seconds.
+Whis sees his counter ready one attack early. Minato sees recently
+expired kunai on the ground. Trying to use a false resource or warp
+point breaks the illusion. Your real energy and warp points stay unchanged.
+
+Absolute Suppression lasts four seconds. Minato loses teleports but
+keeps his mark, planted blades, dash and close-range Rasengan. Whis
+loses Ultra Instinct and auto-counters. He can guard normally, use
+Angel Barrier or rewind. Itachi loses crows and genjutsu. All fighters
+can move, attack, dash and guard. Temporal Do-Over clears all three
+effects and also cancels an unused follow-up.
 
 ITACHI UCHIHA    /    GENJUTSU
 

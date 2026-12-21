@@ -45,10 +45,11 @@ test('each pairing persists on reset and rejects invalid or duplicate fighters',
   assert.equal(new Battle(1, 2, 1, true).rival, 0);
 });
 
-test('Genjutsu slows CPU decisions but never alters human movement', () => {
+test('Legacy genjutsu slows CPU decisions but never alters human movement', () => {
   for (const kind of [0, 1, 3]) {
     const normal = duel(0, 0, 520, kind),
       affected = duel(0, 0, 520, kind);
+    normal.game.genjutsuKit = affected.game.genjutsuKit = false;
     affected.target.illusion = 180;
     for (const duel of [normal, affected]) duel.game.tick([{ dir: 0 }, { dir: -1, depth: 1 }]);
     assert.equal(affected.target.wait - normal.target.wait, kind === 0 ? 12 : 0);
@@ -150,44 +151,52 @@ for (const seat of [0, 1]) {
         assert.equal(s.swapCD, 0);
       }
     });
-    test(pair + ' • Genjutsu lasts three live seconds and can miss, be guarded or evaded', () => {
-      for (const [gap, guard] of [
-        [440, true],
-        [800, false],
-      ]) {
-        const d = duel(seat, rival, gap);
-        for (let i = 0; i < 100; i++) d.tick(i ? '' : 'nova', '', guard);
-        assert.equal(d.target.illusion, 0);
-        assert.equal(d.target.hp, 100);
-      }
-      const { game, target, tick, until } = duel(seat, rival, 440);
-      tick('nova');
-      until(() => target.illusion);
-      assert.equal(target.illusion, 180);
-      assert.equal(target.mode, 'hit');
-      assert.ok(game.fx.some((f) => f.type === 'illusion' && f.targetId === rival));
-      const clock = game.clock;
-      until(() => !target.illusion);
-      assert.equal(clock - game.clock, 180);
-    });
+    test(
+      pair + ' • Legacy genjutsu lasts three live seconds and can miss, be guarded or evaded',
+      () => {
+        for (const [gap, guard] of [
+          [440, true],
+          [800, false],
+        ]) {
+          const d = duel(seat, rival, gap);
+          d.game.genjutsuKit = false;
+          for (let i = 0; i < 100; i++) d.tick(i ? '' : 'nova', '', guard);
+          assert.equal(d.target.illusion, 0);
+          assert.equal(d.target.hp, 100);
+        }
+        const { game, target, tick, until } = duel(seat, rival, 440);
+        game.genjutsuKit = false;
+        tick('nova');
+        until(() => target.illusion);
+        assert.equal(target.illusion, 180);
+        assert.equal(target.mode, 'hit');
+        assert.ok(game.fx.some((f) => f.type === 'illusion' && f.targetId === rival));
+        const clock = game.clock;
+        until(() => !target.illusion);
+        assert.equal(clock - game.clock, 180);
+      },
+    );
   }
   test(player + ' • Whis rewinds Sasuke, cancels his shot and clears Genjutsu', () => {
     const { game, s, target, tick, until } = duel(seat, 1, 440);
     s.energy = target.energy = 100;
     const start = s.x;
     tick('nova');
-    until(() => target.illusion);
+    until(() => target.genjutsu);
     until(() => s.mode === 'idle');
+    tick('nova');
+    assert.ok(target.falseSecurity);
     tick('step');
     until(() => s.mode === 'idle');
-    assert.equal(target.hp, 95.66, 'Genjutsu and the delayed swap slash both connected');
+    assert.equal(target.hp, 98.46, 'Only the delayed swap slash deals damage');
     const hpBeforeRewind = target.hp;
     tick('shot');
     until(() => game.shots.length);
     assert.notEqual(s.x, start);
     tick('', 'nova');
     assert.equal(game.rewind.pose.id, 2);
-    assert.equal(game.shots.length + target.illusion, 0);
+    assert.equal(game.shots.length, 0);
+    assert.ok(!target.falseSecurity && !target.genjutsu);
     until(() => !game.rewind);
     assert.equal(s.x, start);
     assert.equal(target.hp, hpBeforeRewind);
@@ -354,4 +363,221 @@ for (const seat of [0, 1]) {
     }
     assert.equal(d.target.hp, 100);
   });
+}
+
+function caught(seat, rival, gap = 400) {
+  const d = duel(seat, rival, gap);
+  d.tick('nova');
+  d.until(() => d.target.genjutsu);
+  assert.equal(d.target.hp, 100);
+  assert.equal(d.s.energy, 0);
+  assert.equal(d.target.genjutsu, 360);
+  return d;
+}
+function choose(d, key, status) {
+  // Tap in the four-frame flash before recovery. No need to hold the key.
+  d.tick(key);
+  d.until(() => !!d.target[status]);
+  assert.ok(!d.target.genjutsu);
+  assert.equal(d.s.energy, 0);
+}
+
+for (const seat of [0, 1]) {
+  const name = 'Sasuke P' + (seat + 1);
+  test(
+    name + ' • the gaze costs 50 once, misses out of range and respects guard and Instinct',
+    () => {
+      for (const rival of [0, 1, 3]) {
+        for (const [gap, guard] of [
+          [800, false],
+          [440, true],
+        ]) {
+          const d = duel(seat, rival, gap);
+          for (let i = 0; i < 110; i++) d.tick(i ? '' : 'nova', '', guard);
+          assert.equal(d.s.energy, 0);
+          assert.ok(!d.target.genjutsu && !d.target.illusion);
+          assert.equal(d.target.hp, 100);
+        }
+      }
+      const { game, target, tick } = caught(seat, 0);
+      const start = game.clock;
+      while (game.stop) tick();
+      for (let i = 0; i < 359; i++) tick();
+      assert.equal(target.genjutsu, 1);
+      tick();
+      assert.ok(!target.genjutsu);
+      assert.equal(start - game.clock, 360);
+      tick('shot');
+      assert.ok(!target.suppressed);
+      assert.equal(game.p[seat].mode, 'shot');
+    },
+  );
+  test(
+    name +
+      ' • phantom leaves real health alone, holds the victim for 72 ticks and never buffers their attack',
+    () => {
+      const d = caught(seat, 3);
+      const { game, s, target, tick } = d;
+      choose(d, 'jab', 'phantom');
+      const start = target.x;
+      assert.equal(target.phantom, 72);
+      const from = s.x;
+      for (let i = 0; i < 72; i++) {
+        const cmd = [
+          { dir: 0, depth: -1, walk: true, press: '' },
+          { dir: 1, walk: true, press: 'jab' },
+        ];
+        game.tick(seat ? cmd.reverse() : cmd);
+        assert.equal(target.hp, 100);
+        assert.equal(target.x, start);
+        assert.equal(target.ttl, 0);
+      }
+      assert.notEqual(s.x, from);
+      assert.ok(!target.phantom && !target.phantomAxis);
+      tick();
+      assert.equal(target.mode, 'idle');
+      tick('', 'jab');
+      assert.equal(target.mode, 'jab');
+    },
+  );
+  test(name + ' • the first real hit breaks Phantom and starts an ordinary combo', () => {
+    const d = caught(seat, 0, 120);
+    choose(d, 'jab', 'phantom');
+    d.tick('jab');
+    d.until(() => d.target.hp < 100);
+    assert.equal(d.s.combo, 1);
+    assert.equal(d.target.hp, 98.68);
+    assert.equal(d.target.mode, 'hit');
+    assert.ok(!d.target.phantom);
+  });
+  test(
+    name + ' • False Security does not grant energy, and breaks on an unaffordable technique',
+    () => {
+      for (const [rival, energy, move] of [
+        [3, 10, 'step'],
+        [3, 60, 'nova'],
+        [1, 80, 'nova'],
+        [0, 34, 'super'],
+      ]) {
+        const d = caught(seat, rival);
+        d.target.energy = energy;
+        choose(d, 'nova', 'falseSecurity');
+        assert.equal(d.target.falseSecurity, 360);
+        d.until(() => d.target.mode === 'idle');
+        d.tick('', move);
+        assert.equal(d.target.energy, energy);
+        assert.ok(!d.target.falseSecurity && !d.game.rewind && !d.target.flight);
+        assert.equal(d.target.notice, 'ILLUSION BROKEN');
+      }
+    },
+  );
+  test(name + ' • expired kunai are false destinations, never swap targets or real escapes', () => {
+    const d = duel(seat, 0, 440);
+    const { game, target, tick, s, until } = d;
+    game.anchors.push({ owner: target, x: 680, z: 20, born: 0, life: 1 });
+    tick('nova');
+    until(() => target.genjutsu);
+    choose(d, 'nova', 'falseSecurity');
+    assert.equal(target.falseBlades.length, 1);
+    assert.equal(game.anchors.length, 0);
+    assert.ok(!game.swapTarget(s, target, 'selfSwap'));
+    until(() => target.mode === 'idle');
+    const start = target.x;
+    tick('', 'step');
+    assert.equal(target.x, start);
+    assert.ok(!target.falseSecurity && !target.falseBlades && !target.hidden);
+    assert.equal(target.notice, 'ILLUSION BROKEN');
+  });
+  test(
+    name +
+      ' • Whis gets a false ready light, the next punch reveals it and only the real fifth counters',
+    () => {
+      const d = caught(seat, 1, 130);
+      choose(d, 'nova', 'falseSecurity');
+      const { target, tick, until } = d;
+      target.instinctHits = 3;
+      until(() => target.mode === 'idle');
+      tick('jab');
+      until(() => target.hp < 100);
+      assert.equal(target.instinctHits, 4);
+      assert.ok(!target.falseSecurity);
+      tick('jab');
+      until(() => target.mode === 'riposte');
+      assert.equal(target.instinctHits, 0);
+    },
+  );
+  test(
+    name +
+      ' • suppression prevents all Minato warps, preserves the mark and blades and allows a normal dash',
+    () => {
+      const d = caught(seat, 0);
+      const { game, target, s, tick, until } = d;
+      s.mark = true;
+      target.energy = 100;
+      game.anchors.push({ owner: target, x: 560, z: 20, life: 420, born: 0 });
+      choose(d, 'shot', 'suppressed');
+      assert.equal(target.suppressed, 240);
+      until(() => target.mode === 'idle');
+      const x = target.x;
+      for (const key of ['chase', 'step', 'groundWarp', 'nova', 'barrage']) {
+        tick('', key);
+        assert.equal(target.x, x);
+        assert.equal(target.energy, 100);
+        assert.ok(!target.tagged);
+      }
+      tick('', 'dash');
+      assert.equal(target.mode, 'dash');
+      assert.equal(game.anchors.length, 1);
+      assert.ok(s.mark);
+      until(() => !target.suppressed);
+      tick('', 'step');
+      assert.equal(target.x, 560);
+      assert.equal(game.anchors.length, 0);
+    },
+  );
+  test(
+    name + ' • suppressed Whis blocks conventionally with no Ki drain and keeps his saved counter',
+    () => {
+      const d = caught(seat, 1, 125);
+      const { target, tick, until } = d;
+      target.instinctHits = 4;
+      choose(d, 'shot', 'suppressed');
+      until(() => target.mode === 'idle');
+      const energy = target.energy;
+      for (let i = 0; i < 12; i++) tick(i ? '' : 'jab', '', true);
+      assert.equal(target.mode, 'guard');
+      assert.ok(target.guard > 0);
+      assert.equal(target.energy, energy);
+      assert.equal(target.dodge, 0);
+      assert.equal(target.instinctHits, 4);
+      assert.equal(target.hp, 100);
+      target.energy = 90;
+      tick('', 'nova');
+      assert.ok(d.game.rewind && !target.suppressed);
+    },
+  );
+  test(
+    name +
+      ' • suppression ends active crow flight, blocks re-entry and leaves Itachi free to fight',
+    () => {
+      const d = caught(seat, 3);
+      const { target, tick, until } = d;
+      until(() => target.mode === 'idle');
+      tick('', 'step');
+      assert.ok(target.flight);
+      tick('shot');
+      assert.ok(target.suppressed && !target.flight);
+      const energy = target.energy;
+      tick('', 'step');
+      assert.ok(!target.flight);
+      tick('', '', true);
+      assert.equal(target.mode, 'guard');
+      assert.equal(target.energy, energy);
+      tick('', 'jab');
+      assert.equal(target.mode, 'jab');
+      until(() => !target.suppressed);
+      tick('', 'step');
+      assert.ok(target.flight);
+    },
+  );
 }

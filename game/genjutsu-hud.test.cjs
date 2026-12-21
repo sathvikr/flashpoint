@@ -1,0 +1,190 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const vm = require('node:vm');
+
+// Paint each seat against the very same fighters. Record both the lettering
+// and the lengths of the colored ribbons, so one cannot give away the other.
+function match(caster, id) {
+  const labels = [];
+  const pen = new Proxy(
+    { fillText: (s) => labels.push(s) },
+    {
+      get: (target, key) => target[key] ?? (() => pen),
+    },
+  );
+  const canvas = () => ({ getContext: () => pen });
+  const page = vm.createContext({
+    document: { querySelector: canvas, createElement: canvas },
+    Path2D: class {},
+    Sound: { play() {} },
+    pads: { active: [false, false] },
+  });
+  for (const file of ['battle.js', 'paint.js', 'gauges.js'])
+    vm.runInContext(readFileSync(join(__dirname, file), 'utf8'), page, { filename: file });
+  const b = new (vm.runInContext('Battle', page))(3, caster ? id : 2, 1, true, caster ? 2 : id);
+  b.intro = 0;
+  const opponent = 1 - caster;
+  const sasuke = b.p[caster],
+    victim = b.p[opponent];
+  let hp, red, ki, guard;
+  const ribbon = page.duelRibbon;
+  page.duelRibbon = (x, y, width, ...rest) => {
+    if (x === 94 && y === 40) [red, hp] = [hp, width];
+    if (x === 94 && y === 60) ki = width;
+    if (x === 86 && y === 73) guard = width;
+    ribbon(x, y, width, ...rest);
+  };
+  const view = (viewer, fighter = opponent, kind = 3, pad = false) => {
+    page.pads.active = [pad, pad];
+    const before = structuredClone(b.p);
+    const game = Object.assign(Object.create(b), { localSeat: viewer, kind });
+    labels.length = 0;
+    page.duelSide(game, b.p[fighter], fighter, 0.5);
+    assert.deepEqual(structuredClone(b.p), before);
+    return { text: labels.join(' '), hp, red, ki, guard };
+  };
+  return { b, sasuke, victim, view, opponent };
+}
+
+for (const caster of [0, 1]) {
+  const side = 'P' + (caster + 1) + ' Sasuke ';
+  test(side + 'has a private choice row using the local player’s keys', () => {
+    const { sasuke, victim, view, opponent } = match(caster, 3);
+    victim.genjutsu = 319;
+    sasuke.energy = 0;
+    assert.match(
+      view(caster, caster).text,
+      /GENJUTSU +5.4s J PHANTOM CHIDORI S\+I FALSE SECURITY U SUPPRESSION/,
+    );
+    assert.doesNotMatch(view(opponent, caster).text, /5.4s|PHANTOM|SECURITY|SUPPRESSION/);
+    assert.match(
+      view(caster, caster, 1).text,
+      caster
+        ? /1 PHANTOM CHIDORI ↓\+5 FALSE SECURITY 4 SUPPRESSION/
+        : /J PHANTOM CHIDORI S\+I FALSE SECURITY U SUPPRESSION/,
+    );
+    assert.match(
+      view(caster, caster, 3, true).text,
+      /B PHANTOM CHIDORI ↓\+Y FALSE SECURITY X SUPPRESSION/,
+    );
+    sasuke.set('hit');
+    sasuke.stun = 8;
+    sasuke.energy = 5;
+    assert.doesNotMatch(view(caster, caster).text, /PHANTOM/);
+    assert.match(view(caster, caster).text, /S\+U ESCAPE/);
+  });
+
+  test(side + 'only drains the victim’s apparent HP after the phantom connects', () => {
+    const { b, victim, view, opponent } = match(caster, 0);
+    victim.hp = victim.red = 80;
+    victim.phantom = 72;
+    const full = view(opponent);
+    assert.match(full.text, /80 HP/);
+    victim.phantom -= 23;
+    const hit = view(opponent);
+    assert.ok(hit.hp < full.hp && hit.hp > 0 && hit.red === full.red);
+    victim.phantom = 18;
+    const down = view(opponent);
+    assert.match(down.text, /\b1 HP/);
+    assert.equal(down.hp, down.red);
+    assert.match(view(caster, caster).text, /PHANTOM +0.3s/);
+    assert.doesNotMatch(view(opponent, caster).text, /PHANTOM/);
+    assert.equal(view(caster).hp, full.hp);
+    assert.equal(view(caster, opponent, 1).hp, down.hp);
+    assert.equal(view(caster, opponent, 2).hp, down.hp);
+    b.clearGenjutsu(victim);
+    assert.deepEqual(view(opponent), full);
+  });
+
+  test(
+    side + 'fools Whis’s star, Rewind prompt and Ki bar without changing either resource',
+    () => {
+      const { b, victim, view, opponent } = match(caster, 1);
+      victim.instinctHits = 3;
+      victim.energy = 71;
+      victim.falseSecurity = 360;
+      const tricked = view(opponent);
+      assert.match(tricked.text, /S\+I REWIND +90 KI .*COUNTER +4\/5 .*KI 91/);
+      assert.equal(tricked.ki, 357 * 0.91);
+      assert.match(view(caster).text, /REWIND +71\/90 .*COUNTER +3\/5 .*KI 71/);
+      assert.doesNotMatch(view(opponent, caster).text, /SECURITY/);
+      assert.doesNotMatch(view(opponent, caster, 1).text, /SECURITY/);
+      assert.match(view(caster, caster).text, /FALSE SECURITY +6.0s/);
+      victim.instinctDown = true;
+      victim.instinctHits = 1;
+      victim.energy = 97;
+      assert.match(view(opponent).text, /COUNTER +2\/3 .*KI 100/);
+      b.clearGenjutsu(victim);
+      assert.match(view(opponent).text, /COUNTER +1\/3 .*KI 97/);
+    },
+  );
+}
+
+test('False Security counts genuine and apparent landing sites only for Minato', () => {
+  const { b, victim, view } = match(1, 0);
+  victim.falseSecurity = 310;
+  victim.falseBlades = [{ x: 30, z: 40 }];
+  b.anchors = [{ owner: victim }];
+  b.shots = [{ owner: victim, id: 0 }];
+  assert.match(view(0).text, /×3/);
+  assert.match(view(1).text, /×2/);
+  victim.set('hit');
+  victim.stun = 8;
+  b.anchors = [];
+  assert.match(view(0).text, /×1 .*ESCAPE/);
+  assert.match(view(1).text, /×0/);
+  b.clearGenjutsu(victim);
+  assert.doesNotMatch(view(0).text, /ESCAPE/);
+});
+
+test('Itachi sees phantom chakra and the associated crow escape prompt', () => {
+  const { victim, view } = match(0, 3);
+  victim.falseSecurity = 128;
+  victim.energy = 4;
+  victim.set('hit');
+  victim.stun = 10;
+  assert.match(view(1).text, /S\+U ESCAPE .*CHAKRA 24/);
+  assert.match(view(0).text, /CHAKRA 4/);
+});
+
+test('Suppression identifies the sealed power for both seats and preserves normal guards', () => {
+  for (const id of [0, 1, 3]) {
+    const { b, victim, view } = match(0, id);
+    b.anchors = [{ owner: victim }];
+    victim.suppressed = 240;
+    victim.energy = 96;
+    victim.guard = 15;
+    victim.set('guard');
+    for (const seat of [0, 1]) {
+      const guarded = view(seat);
+      assert.equal(guarded.guard, 96);
+      assert.ok(guarded.text.includes(['WARP', 'INSTINCT', '', 'CROWS'][id] + ' SEALED  4.0s'));
+      assert.doesNotMatch(guarded.text, /COUNTER/);
+      if (id === 1) assert.match(guarded.text, /REWIND +90 KI GUARD/);
+    }
+    victim.set('hit');
+    victim.stun = 10;
+    if (id === 1) assert.match(view(1).text, /S\+U ESCAPE/);
+    else assert.doesNotMatch(view(1).text, /ESCAPE/);
+    b.clearGenjutsu(victim);
+    assert.doesNotMatch(view(1).text, /SEALED/);
+    assert.match(view(1).text, /ESCAPE/);
+  }
+});
+
+test('Minato keeps his mark without a disabled slash prompt under suppression', () => {
+  const { b, sasuke, victim, view } = match(0, 0);
+  sasuke.mark = true;
+  sasuke.x = 0;
+  victim.x = 118;
+  victim.suppressed = 240;
+  const { text } = view(1);
+  assert.match(text, /MARKED/);
+  assert.doesNotMatch(text, /SLASH/);
+  b.clearGenjutsu(victim);
+  assert.match(view(1).text, /U SLASH/);
+});

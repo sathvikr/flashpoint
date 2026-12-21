@@ -49,6 +49,12 @@ const REWIND_COST = 90,
 const SWAP_COST = 5,
   SWAP_COOLDOWN = 90,
   ILLUSION_TICKS = 180;
+const GENJUTSU_TICKS = 6 * 60,
+  PHANTOM_TICKS = 72,
+  FALSE_SECURITY_TICKS = 6 * 60,
+  SUPPRESSION_TICKS = 4 * 60;
+const genjutsuChoices = ['jab', 'nova', 'shot'];
+const genjutsuStates = ['genjutsu', 'phantom', 'falseSecurity', 'suppressed'];
 const ANCHOR_TICKS = 7 * 60;
 const PILLAR_RADIUS = 147;
 const INSTINCT_MARGIN = 80; // Extra reach for sensing a miss, never for dealing damage.
@@ -440,6 +446,7 @@ class Battle {
     this.gravityKit = true;
     this.instinctCounter = true;
     this.instinctEvades = true;
+    this.genjutsuKit = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -485,6 +492,139 @@ class Battle {
   }
   piercesGenjutsu(target) {
     return this.rinneganSight && target.id === 2;
+  }
+  // One screen is shared in Versus and Training. Networked clients always
+  // render their own view, even when the other seat is the host.
+  seesDeception(f) {
+    return this.kind === 1 || this.kind === 2 || this.p[this.localSeat ?? 0] === f;
+  }
+  clearGenjutsu(f) {
+    delete f.genjutsu;
+    delete f.phantom;
+    delete f.phantomAxis;
+    delete f.falseSecurity;
+    delete f.falseBlades;
+    delete f.suppressed;
+    delete f.eyeChoice;
+  }
+  releaseSecurity(f) {
+    delete f.falseSecurity;
+    delete f.falseBlades;
+    f.notice = 'ILLUSION BROKEN';
+    f.noticeTime = 42;
+    Sound.play('warp', this.pan(f.x));
+  }
+  // Never create an anchor for a fake blade. Recall recent landings as
+  // immutable positions so a rollback can share this short history safely.
+  rememberBlade(p) {
+    const f = p.owner;
+    if (!this.genjutsuKit || f?.id !== 0 || !this.p.some((r) => r.id === 2)) return;
+    const point = { x: p.x, z: p.z, born: this.time, life: ANCHOR_TICKS, decoy: true };
+    // Keep one blade lifetime of landings, regardless of volley size.
+    const recent = (f.spentBlades || []).filter((p) => this.time - p.born <= ANCHOR_TICKS);
+    f.spentBlades = [...recent, point];
+    if (f.falseSecurity) f.falseBlades = [...(f.falseBlades || []), point];
+  }
+  blockedPower(f, key) {
+    if (!f.suppressed) return false;
+    if (!f.id) return ['step', 'groundWarp', 'chase', 'barrage', 'nova'].includes(key);
+    return f.id === 3 && ['step', 'eyeCounter', 'barrage'].includes(key);
+  }
+  trapInGenjutsu(a, b) {
+    this.clearGenjutsu(b);
+    b.genjutsu = GENJUTSU_TICKS;
+    b.set('hit');
+    b.stun = 12;
+    b.reaction = null;
+    b.vx = b.vy = b.vz = b.ttl = b.combo = b.link = b.followUps.length = 0;
+    b.cancelDir = null;
+    a.ttl = a.followUps.length = 0;
+    const ring = this.effect('illusion', b.x, b.y + 167, a.face, colors[2], 1, 20, b.z);
+    ring.attackerId = a.id;
+    ring.targetId = b.id;
+    this.stop = 4;
+    Sound.play('tsukuyomi', this.pan(b.x));
+  }
+  chooseGenjutsu(a, b, key) {
+    // A confirmed cast has one free follow-up. Cancel only its own recovery.
+    delete b.genjutsu;
+    if (a.mode === 'nova') a.set(a.airborne ? 'jump' : 'idle');
+    a.ttl = a.followUps.length = 0;
+    if (key === 'nova') {
+      b.falseSecurity = FALSE_SECURITY_TICKS;
+      if (!b.id)
+        b.falseBlades = (b.spentBlades || []).filter((p) => this.time - p.born <= ANCHOR_TICKS);
+      return;
+    }
+    if (b.flight) {
+      b.flight = 0;
+      b.set('idle');
+      b.vx = b.vy = b.vz = 0;
+      b.guardLatch = false;
+      this.effect('flock', b.x, b.y + 110, b.face, colors[3], 1, 18, b.z);
+    }
+    if (key === 'shot') {
+      b.suppressed = SUPPRESSION_TICKS;
+      b.dodge = 0;
+      b.guardLatch = false;
+      b.eyeRequest = false;
+      if (b.id !== 1) b.cancelDir = null;
+      if (b.ttl && this.blockedPower(b, b.queue)) b.ttl = 0;
+      b.followUps = b.followUps.filter((q) => !this.blockedPower(b, q.press));
+      if (
+        (!b.id && (this.blockedPower(b, b.mode) || (b.mode === 'dash' && b.tagged))) ||
+        (b.id === 1 && b.mode === 'riposte')
+      ) {
+        b.set(b.airborne ? 'jump' : 'idle');
+        b.hidden = b.inv = b.vx = b.vz = 0;
+      }
+      if (!b.id) b.tagged = false;
+      this.effect('suppression', b.x, b.y, a.face, colors[2], 1, 32, b.z).targetId = b.id;
+      Sound.play('block', this.pan(b.x));
+      return;
+    }
+    // The victim sees the apparent impact. Only the short lock is real.
+    const span = separation(a, b);
+    b.phantomAxis =
+      span > 0.01
+        ? { x: (b.x - a.x) / span, z: (b.z - a.z) / span }
+        : { x: this.axis.x * a.face, z: this.axis.z * a.face };
+    b.phantom = PHANTOM_TICKS;
+    this.breakCombo(b);
+    b.set(b.airborne ? 'jump' : 'idle');
+    b.stun = b.inv = b.vx = b.vz = b.vy = b.dodge = b.hidden = b.flash = 0;
+    b.cancelDir = b.reaction = null;
+    b.eyeRequest = false;
+    b.trail.length = 0;
+    Sound.play('swordrush', this.pan(b.x));
+  }
+  advanceGenjutsu(f, status) {
+    if (!f[status]) return;
+    if (--f[status] === 0) {
+      this.clearGenjutsu(f);
+      return;
+    }
+    if (status === 'phantom' && f.phantom === PHANTOM_TICKS - 16 && this.seesDeception(f))
+      Sound.play('blast', this.pan(f.x));
+  }
+  resolveGenjutsu(i, inputs) {
+    const a = this.p[i],
+      b = this.p[1 - i],
+      input = inputs[i];
+    const choice = a.eyeChoice || input.press;
+    delete a.eyeChoice;
+    if (
+      !b.genjutsu ||
+      !genjutsuChoices.includes(choice) ||
+      input.guard ||
+      a.stun ||
+      a.mode === 'down' ||
+      !a.hp ||
+      !b.hp
+    )
+      return;
+    this.chooseGenjutsu(a, b, choice);
+    inputs[i] = { ...input, press: '' };
   }
   showTruth(f) {
     return this.kind === 2 || (this.kind !== 1 && this.p[this.localSeat ?? 0] === f);
@@ -568,7 +708,22 @@ class Battle {
       lv = this.level;
     let press = '';
     const neutral = { dir: 0, depth: 0, press: '' };
-    if (a.tsuku || a.mindPause) return neutral;
+    if (a.tsuku || a.mindPause || a.phantom) return neutral;
+    if (a.id === 2 && !a.stun && b.genjutsu) {
+      const r = Math.random();
+      return { ...neutral, press: r < 0.4 ? 'jab' : r < 0.72 ? 'shot' : 'nova' };
+    }
+    if (b.phantom && !a.move) {
+      if (d > 150) return { ...neutral, dir: face };
+      return b.phantom > 26 ? neutral : { ...neutral, press: 'jab' };
+    }
+    // A fooled CPU also trusts the projected resources and teleport points.
+    if (a.falseSecurity && !a.stun && !a.move && !a.flight && a.wait <= 1) {
+      if (a.falseBlades?.length && d > 260) return { ...neutral, press: 'step' };
+      const key = a.id === 1 ? 'nova' : 'super';
+      const cost = a.id === 1 ? REWIND_COST : costOf(a.id, key);
+      if (a.energy < cost && a.energy + 20 >= cost) return { ...neutral, press: key };
+    }
     if (this.gravityKit && a.id === 2) {
       if (a.mode === 'pull' && a.connected && a.t === 15 && !a.ttl)
         return { ...neutral, press: 'jab' };
@@ -738,10 +893,21 @@ class Battle {
           ? -1
           : 1
         : 0;
+    if (this.blockedPower(a, press)) press = d < 170 ? 'jab' : 'dash';
     return { dir: a.intent, depth, press: guard ? '' : press, guard };
   }
   buffer(a, input, combo) {
-    if (a.mindPause) return;
+    if (a.mindPause || a.phantom) return;
+    if (this.blockedPower(a, input.press)) return this.refuse(a, 'SUPPRESSED');
+    if (
+      a.id === 2 &&
+      genjutsuChoices.includes(input.press) &&
+      !input.guard &&
+      this.p.some((f) => f.genjutsu)
+    ) {
+      if (!a.stun) a.eyeChoice ??= input.press;
+      return;
+    }
     if (input.press === 'eyeCounter' || (input.press === 'fan' && canCounter(a))) {
       if (this.counterWindow(a)) a.eyeRequest = true;
       return;
@@ -823,7 +989,7 @@ class Battle {
   }
   blink(a, x, y = a.y, z = a.z) {
     // An instant move needs a seal, a kunai, or a confirmed melee link.
-    if (a.id || !a.tagged) return;
+    if (a.id || !a.tagged || a.suppressed) return;
     const dest = onStage(x),
       height = clamp(y, 0, 201);
     const fx = this.effect('blink', a.x, a.y + 125, sign(dest - a.x), colors[a.id], 1, 17, a.z);
@@ -847,6 +1013,7 @@ class Battle {
     Sound.play('warp', this.pan(a.x));
   }
   beside(a, b, behind, gap = 128, y = b.y) {
+    if (a.suppressed) return;
     let side = this.direction(b, a) * (behind ? -1 : 1);
     // Never squeeze a fighter offstage just to swap sides at a wall.
     const { x, z } = this.axis;
@@ -1036,6 +1203,9 @@ class Battle {
     if (direct) return direct;
     // Prefer a different destination over a blade directly underfoot.
     const planted = this.anchors.filter((p) => p.owner === a);
+    // Only Minato aiming his own warp can select a remembered landing.
+    // Sasuke's object swaps and other physical interactions see real blades.
+    if (a.falseSecurity && a.falseBlades) planted.push(...a.falseBlades);
     const blades = flying.concat(planted.filter((p) => separation(p, a) > 1));
     if (!blades.length) return planted[0] ?? null;
     // A/D can override the random pick by selecting the leftmost or
@@ -1395,6 +1565,7 @@ class Battle {
     for (const f of this.p) {
       f.set(f === a ? 'nova' : f.airborne ? 'jump' : 'idle');
       f.illusion = f.mindPause = 0;
+      if (this.genjutsuKit) this.clearGenjutsu(f);
       f.eyeRequest = false;
       f.counterUntil = -1;
       f.vx = f.vy = f.vz = 0;
@@ -1428,8 +1599,16 @@ class Battle {
     this.shots = this.shots.filter((s) => s.owner !== opponent);
     this.fx = this.fx.filter(
       (e) =>
-        !['seal', 'blink', 'flashDash', 'beam', 'illusion', 'swap', 'lightning'].includes(e.type) &&
-        !(e.type === 'echo' && e.id === opponent.id),
+        ![
+          'seal',
+          'blink',
+          'flashDash',
+          'beam',
+          'illusion',
+          'suppression',
+          'swap',
+          'lightning',
+        ].includes(e.type) && !(e.type === 'echo' && e.id === opponent.id),
     );
     for (const p of erased)
       this.effect('unseal', p.x, p.y ?? 12, a.face, colors[1], p.y == null ? 1 : 0.8, 24, p.z);
@@ -1565,7 +1744,7 @@ class Battle {
   // The attacker loses control, but the duel and both clients keep running.
   // A failed counter cannot turn into a shuriken throw on recovery.
   eyeCounter(a, b) {
-    if (!this.counterWindow(a)) return;
+    if (a.suppressed || !this.counterWindow(a)) return;
     a.counterUntil = -1;
     if (this.piercesGenjutsu(b)) return this.refuse(a, 'RINNEGAN');
     if (!counterRange(a, b)) return this.refuse(a, 'OUT OF RANGE');
@@ -1591,7 +1770,7 @@ class Battle {
       kind = a.cancelSwap;
     delete a.cancelSwap;
     a.cancelDir = null;
-    if (a.mode === 'down' || !a.hp) return false;
+    if (a.mode === 'down' || !a.hp || (!a.id && a.suppressed)) return false;
     const hit = a.mode === 'hit';
     if (a.id === 2 && b.flight && kind !== 'selfSwap') {
       this.refuse(a, 'NO TARGET');
@@ -1647,6 +1826,10 @@ class Battle {
       return true;
     }
     const blade = a.id === 1 ? null : this.bladeTarget(a, true, direction);
+    if (blade?.decoy) {
+      this.releaseSecurity(a);
+      return false;
+    }
     if (a.id ? a.barrierCD : !blade) {
       a.notice = a.id ? 'BARRIER RECHARGING' : 'NO PLANTED KUNAI';
       a.noticeTime = 50;
@@ -1875,6 +2058,7 @@ class Battle {
       (a.veil || a).energy < FLIGHT_COST
     ) {
       if (!a.veil) this.refuse(a, 'NEED 20 KI');
+      if (a.falseSecurity && a.energy < FLIGHT_COST) this.releaseSecurity(a);
       return false;
     }
     if (a.veil) this.reveal(a, b);
@@ -1918,7 +2102,7 @@ class Battle {
     a.ttl = 0;
     a.vz = 0;
     a.vx = a.face * clamp(separation(a, b) - 124, 0, 14);
-    if (!a.id) a.tagged = true;
+    if (!a.id && !a.suppressed) a.tagged = true;
     if ((route === 'up' && stage === 1) || route === 'air') a.vy = clamp((b.y - a.y) * 0.22, 4, 14);
     if (a.finisher) {
       if (
@@ -1981,7 +2165,11 @@ class Battle {
           ? !!this.dummyInstinctDown
           : !(this.kind === 0 && a === this.p[1]) && input.depth === 1;
     }
-    if (a.tsuku) return;
+    if (a.tsuku || a.phantom) return;
+    if (this.blockedPower(a, input.press)) {
+      this.refuse(a, 'SUPPRESSED');
+      input = { ...input, press: '' };
+    }
     if (!input.guard) a.guardLatch = false;
     if (a.id === 3) {
       const toggle = input.press === 'step' || a.cancelDir !== null;
@@ -2004,7 +2192,7 @@ class Battle {
         a.guardLatch = !!input.guard;
       }
     }
-    if (a.id === 1 && a.energy < 0.02 && input.guard) a.guardLatch = true;
+    if (a.id === 1 && !a.suppressed && a.energy < 0.02 && input.guard) a.guardLatch = true;
     if (a.guardLatch) input = { ...input, guard: false };
     if (
       input.guard &&
@@ -2022,7 +2210,7 @@ class Battle {
       input = { ...input, press: '' };
     // Against the Rinnegan, guard with the real body. Aim, damage and
     // both players' health bars then track the same moving fighter.
-    const canConceal = a.id === 3 && !this.piercesGenjutsu(b);
+    const canConceal = a.id === 3 && !a.suppressed && !this.piercesGenjutsu(b);
     if (
       canConceal &&
       input.guard &&
@@ -2097,7 +2285,7 @@ class Battle {
       this.refuse(a, 'LAND GREAT FIRE ASSAULT');
       key = '';
     }
-    const quickSlash = key === 'shot' && b.mark && canTag(a, b);
+    const quickSlash = !a.suppressed && key === 'shot' && b.mark && canTag(a, b);
     if (quickSlash) key = 'step';
     if (a.id && key === 'chase') key = 'dash';
     const dashCooling = key !== 'chase' && a.cd > 0;
@@ -2115,6 +2303,7 @@ class Battle {
     }
     if (costOf(a.id, key) && a.energy < costOf(a.id, key)) {
       this.refuse(a, 'NEED ' + costOf(a.id, key) + ' KI');
+      if (a.falseSecurity && costOf(a.id, key) <= a.energy + 20) this.releaseSecurity(a);
       key = '';
     }
     if (m === 'dash') {
@@ -2235,6 +2424,10 @@ class Battle {
     if (follow === 'shot' && canTag(a, b)) follow = 'tag';
     if (!a.id && follow === 'step') {
       const blade = quickSlash ? null : this.bladeTarget(a);
+      if (blade?.decoy) {
+        a.ttl = 0;
+        return this.releaseSecurity(a);
+      }
       if (blade) return this.flyToBlade(a, b, blade);
       if (!b.mark || b.flight) {
         this.refuse(a, 'NO KUNAI OR MARK');
@@ -2252,12 +2445,13 @@ class Battle {
     if (
       input.guard &&
       !canConceal &&
-      (a.id === 1 || !a.airborne) &&
+      ((a.id === 1 && !a.suppressed) || !a.airborne) &&
       (!key || (dashCommands.includes(key) && dashCooling) || key === 'assist')
     ) {
       if (a.mode !== 'guard') a.set('guard');
-      this.locomotion(a, input, a.id === 1 ? 1 : 0.75);
-      if (a.id === 1) {
+      const instinct = a.id === 1 && !a.suppressed;
+      this.locomotion(a, input, instinct ? 1 : 0.75);
+      if (instinct) {
         this.spend(a, 1.2);
         a.guard = 0;
         if (a.dodge >= 8) a.vz = a.dodgeSide * 10;
@@ -2294,8 +2488,9 @@ class Battle {
         // A confirmed melee cross-up is local to its animation. A palm
         // seal grants targeted warps until a rewind or round reset.
         a.tagged =
-          comboWarp ||
-          (!b.flight && b.mark && ['step', 'super', 'barrage', 'nova'].includes(follow));
+          !a.suppressed &&
+          (comboWarp ||
+            (!b.flight && b.mark && ['step', 'super', 'barrage', 'nova'].includes(follow)));
         if (follow === 'step') a.inv = 9;
       } else if (a.id === 1 && follow === 'step') {
         this.raiseBarrier(a);
@@ -2326,7 +2521,8 @@ class Battle {
         a.inv = a.id === 3 ? 0 : 14;
         // A confirmed cancel keeps both combatants in view. The standalone
         // version retains the full charge close-up.
-        this.cut = a.id === 3 || b.tsuku || m === 'pull' || (a.link && a.combo) ? 0 : 38;
+        this.cut =
+          a.id === 3 || b.tsuku || b.phantom || m === 'pull' || (a.link && a.combo) ? 0 : 38;
         this.action = a;
         Sound.play('charge');
       }
@@ -2384,7 +2580,7 @@ class Battle {
     b.vx = b.vy = b.vz = 0;
   }
   physics(a) {
-    if (a.tsuku) return;
+    if (a.tsuku || a.phantom) return;
     if (a.flight) a.y = Math.max(0, a.y - 9);
     const { x, z } = this.axis;
     if (a.mode === 'dash' && a.steering) {
@@ -2517,6 +2713,7 @@ class Battle {
       attacker.hp > 0 &&
       !whis.tsuku &&
       !whis.mindPause &&
+      !whis.suppressed &&
       (whis.mode === 'guard' ? this.instinctEvades : !whis.barrier) &&
       (!whis.inv || (this.instinctEvades && whis.mode === 'dash')) &&
       whis.mode !== 'down' &&
@@ -2535,6 +2732,8 @@ class Battle {
       }
     }
     if (!this.instinctReady(whis)) {
+      if (whis.falseSecurity && (whis.instinctHits ?? 0) === (whis.instinctDown ? 1 : 3))
+        this.releaseSecurity(whis);
       whis.instinctHits = (whis.instinctHits ?? 0) + 1;
       return false;
     }
@@ -2546,6 +2745,7 @@ class Battle {
   }
   instinctMiss(a, b) {
     const m = a.move;
+    if (this.genjutsuKit && a.id === 2 && a.mode === 'nova') return;
     if (!m || a.used || a.broken || !m[4] || a.t < m[0] || a.t > m[1]) return;
     // Resolve on the last active frame of each swing, even if Whis has
     // already dashed away. A late hit always takes priority over a miss.
@@ -2578,7 +2778,7 @@ class Battle {
     this.instinctSlip(whis);
   }
   defendWhis(a, b, shot, dir) {
-    if (b.mode === 'guard') {
+    if (b.mode === 'guard' && !b.suppressed) {
       if (b.dodge < 9) this.instinctSlip(b);
       return 'dodge';
     }
@@ -2622,8 +2822,13 @@ class Battle {
       dir = shot ? sign(shot.vx * this.axis.x + shot.vz * this.axis.z) : this.direction(a, b);
     if (!shot && !zone) a.used = true;
     if (b.flight || a.tsuku) return 'dodge';
+    if (b.phantom) this.clearGenjutsu(b);
     if (b.id === 1) {
-      if (!lingering && this.recordInstinct(a, b, move[4], !shot && !zone, shot))
+      if (
+        !lingering &&
+        !(illusion && this.genjutsuKit) &&
+        this.recordInstinct(a, b, move[4], !shot && !zone, shot)
+      )
         return shot ? 'dodge' : 'counter';
       const velocity = a.vx;
       const outcome = this.defendWhis(a, b, shot, dir);
@@ -2700,6 +2905,11 @@ class Battle {
       this.stop = 2;
       Sound.play('kunai', this.pan(b.x));
       return;
+    }
+    if (illusion && this.genjutsuKit) {
+      if (guard) Sound.play('block', this.pan(b.x));
+      else this.trapInGenjutsu(a, b);
+      return guard ? 'blocked' : 'genjutsu';
     }
     if (illusion && !guard) {
       b.illusion = ILLUSION_TICKS;
@@ -2973,7 +3183,11 @@ class Battle {
     }
     this.fx = this.fx.filter((e) => ++e.t < e.life);
     if ((this.timedKunai || this.gravityKit) && this.anchors.length)
-      this.anchors = this.anchors.filter((p) => (!this.timedKunai && !p.shuriken) || --p.life > 0);
+      this.anchors = this.anchors.filter((p) => {
+        if ((!this.timedKunai && !p.shuriken) || --p.life > 0) return true;
+        this.rememberBlade(p);
+        return false;
+      });
     const [a, b] = this.p;
     if (this.ending) {
       this.ending++;
@@ -3038,8 +3252,13 @@ class Battle {
         }
         whis.notice = 'NEED ' + REWIND_COST + ' KI';
         whis.noticeTime = 58;
+        if (whis.falseSecurity && whis.energy + 20 >= REWIND_COST) this.releaseSecurity(whis);
       }
     }
+    const caster = this.genjutsuKit ? this.p.findIndex((f) => f.id === 2) : -1;
+    const rival = caster < 0 ? null : this.p[1 - caster];
+    const state = rival && genjutsuStates.find((k) => rival[k]);
+    if (state === 'genjutsu') this.resolveGenjutsu(caster, inputs);
     // Resolve a buffered counter before the next strike, in either seat.
     // Suppress the victim's commands here as well as during the hit pause.
     for (let i = 0; i < 2; i++) {
@@ -3094,7 +3313,16 @@ class Battle {
     // Compensate for the radial drift of discrete tangential steps.
     const radial = separation(a, b),
       tangent = (a.drift ? 0 : a.vz) - (b.drift ? 0 : b.vz);
-    if (!a.tsuku && !b.tsuku && !a.flight && !b.flight && radial > 48 && tangent) {
+    if (
+      !a.tsuku &&
+      !b.tsuku &&
+      !a.phantom &&
+      !b.phantom &&
+      !a.flight &&
+      !b.flight &&
+      radial > 48 &&
+      tangent
+    ) {
       const pull = this.direction(a, b) * (radial - Math.sqrt(radial * radial - tangent * tangent));
       const share = a.drift ? 0 : b.drift ? 1 : Math.abs(a.vz) / (Math.abs(a.vz) + Math.abs(b.vz));
       a.x += this.axis.x * share * pull;
@@ -3115,8 +3343,10 @@ class Battle {
     if (!a.flight && !b.flight && d < 85 && Math.abs(a.y - b.y) < 86) {
       const side = this.direction(a, b);
       const push = ((headOn ? entrySide : side) * 85 - side * d) * 0.5;
-      const leftPush = a.tsuku ? 0 : b.tsuku ? push * 2 : push,
-        rightPush = b.tsuku ? 0 : a.tsuku ? push * 2 : push;
+      const fixedA = a.tsuku || a.phantom,
+        fixedB = b.tsuku || b.phantom;
+      const leftPush = fixedA ? 0 : fixedB ? push * 2 : push,
+        rightPush = fixedB ? 0 : fixedA ? push * 2 : push;
       a.x = onStage(a.x - this.axis.x * leftPush);
       b.x = onStage(b.x + this.axis.x * rightPush);
       a.z = depthLimit(a.z - this.axis.z * leftPush);
@@ -3152,7 +3382,10 @@ class Battle {
       hits[1] &&
       ((b.id === 3 && b.mode === 'barrage') ||
         b.mode === 'pull' ||
-        (hits[0] && this.instinctContact(b, a, b.move[4]) && this.instinctReady(a)))
+        (hits[0] &&
+          !(this.genjutsuKit && b.id === 2 && b.mode === 'nova') &&
+          this.instinctContact(b, a, b.move[4]) &&
+          this.instinctReady(a)))
     )
       hits.reverse();
     for (const pair of hits) {
@@ -3163,9 +3396,11 @@ class Battle {
     if (this.instinctEvades && this.instinctCounter && whis) this.instinctMiss(opponent, whis);
     this.projectiles();
     this.hazards();
+    if (state) this.advanceGenjutsu(rival, state);
     if (this.kind !== 2 && (!this.clock || !a.hp || !b.hp)) {
       if (a.veil) this.reveal(a, b);
       if (b.veil) this.reveal(b, a);
+      if (this.genjutsuKit) for (const f of this.p) this.clearGenjutsu(f);
       a.tsuku = b.tsuku = a.flight = b.flight = 0;
       a.mindPause = b.mindPause = 0;
       a.eyeRequest = b.eyeRequest = false;

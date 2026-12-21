@@ -125,6 +125,7 @@ class DuelSession {
       gravityKit: true,
       instinctCounter: true,
       instinctEvades: true,
+      genjutsuKit: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -175,6 +176,7 @@ class DuelSession {
         this.gravityKit = m.gravityKit === true;
         this.instinctCounter = m.instinctCounter === true;
         this.instinctEvades = this.instinctCounter && m.instinctEvades === true;
+        this.genjutsuKit = m.genjutsuKit === true;
         this.connected = true;
         this.onStatus('ready');
         return;
@@ -215,6 +217,7 @@ class DuelSession {
     game.gravityKit = this.gravityKit;
     game.instinctCounter = this.instinctCounter;
     game.instinctEvades = this.instinctEvades;
+    game.genjutsuKit = this.genjutsuKit;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,
