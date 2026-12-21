@@ -598,12 +598,12 @@ function duelRinnegan(f, side, pulse, controls, combo, swapReady, cast) {
         ? 'AMATERASU'
         : 'GENJUTSU';
   const key = storm
-    ? ['W+U', '↑+4', 'LB+X']
+    ? ['W+U', '↑+4', '↑+X']
     : guardian
-      ? ['W+O', '↑+6', 'LB+RB']
+      ? ['W+O', '↑+6', '↑+RB']
       : fire
-        ? ['S+O', '↓+6', 'RT+RB']
-        : ['S+I', '↓+5', 'RT+Y'];
+        ? ['S+O', '↓+6', '↓+RB']
+        : ['S+I', '↓+5', '↓+Y'];
   const accent = storm ? '#79f4ff' : guardian ? '#d9bcff' : fire ? '#ff8ba1' : crimson;
   const showKey = human && (cast || (!storm && fire && !f.stun));
   if (showKey)
@@ -646,16 +646,8 @@ function duelEye(f, side, pulse, controls, rival) {
   const counter = controls !== null && f.mode === 'hit' && f.stun > 0 && f.hp > 0;
   const near = counter && counterRange(f, rival);
   const ready = counter ? near && f.energy >= COUNTER_COST : f.energy >= 50 && !f.eyeCD;
-  const key =
-    controls === null
-      ? ''
-      : counter
-        ? controls
-          ? '↑+4  '
-          : 'W+U  '
-        : controls
-          ? '↑+5  '
-          : 'W+I  ';
+  const chord = counter ? ['W+U', '↑+4', '↑+X'] : ['W+I', '↑+5', '↑+Y'];
+  const key = controls === null ? '' : chord[controls] + '  ';
   const cooldown = f.eyeCD ? '  ' + (Math.ceil(f.eyeCD / 6) / 10).toFixed(1) + 's' : '';
   const color = ready ? '#ffb4b1' : '#afa4b5';
   c.save();
@@ -816,7 +808,7 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
   if (f.id) {
     if (rewind && human)
       txt(
-        controls === 2 ? 'RT+Y' : controls === 1 ? '↓+5' : 'S+I',
+        controls === 2 ? '↓+Y' : controls === 1 ? '↓+5' : 'S+I',
         205 * side,
         22,
         15,
@@ -931,7 +923,7 @@ function duelSide(b, f, index, pulse) {
     c.save();
     c.scale(side, 1);
     txt(
-      controls === 1 ? '↓+4   LAND' : 'S+U   LAND',
+      controls === 2 ? '↓+X   LAND' : controls === 1 ? '↓+4   LAND' : 'S+U   LAND',
       477 * side,
       85,
       16,

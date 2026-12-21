@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 // Run the real combat and HUD code. Record the labels and positional sounds
 // each seat gets without requiring a browser or drawing portraits in Node.
-function match(owner) {
+function match(owner, opponent = 0, gamepad = false) {
   const labels = [],
     sounds = [];
   const pen = new Proxy(
@@ -20,12 +20,13 @@ function match(owner) {
   const runtime = vm.createContext({
     document: { querySelector: canvas, createElement: canvas },
     Path2D: class {},
+    pads: { active: [gamepad, gamepad] },
     Sound: { play: (...args) => sounds.push(args) },
   });
   for (const name of ['battle.js', 'paint.js', 'gauges.js'])
     vm.runInContext(readFileSync(join(__dirname, name), 'utf8'), runtime, { filename: name });
   const Battle = vm.runInContext('Battle', runtime);
-  const b = new Battle(3, owner ? 0 : 3, 1, true, owner ? 3 : 0);
+  const b = new Battle(3, owner ? opponent : 3, 1, true, owner ? 3 : opponent);
   b.localSeat = 1 - owner;
   b.netSeed = 1234;
   b.intro = 0;
@@ -118,5 +119,32 @@ test('the false pause keeps its genjutsu countdown private to the caster', () =>
     assert.equal(seesTimer(owner, 3), true);
     assert.equal(seesTimer(1 - owner, 3), false);
     assert.equal(seesTimer(owner, 1), false);
+  }
+});
+
+test('gamepad move prompts match the directional chords for both online seats', () => {
+  for (const owner of [0, 1]) {
+    const { itachi, rival, hud } = match(owner, 1, true);
+    const labels = () => hud(owner).join(' ');
+    assert.match(labels(), /↑\+Y\s+TSUKUYOMI/);
+    itachi.set('hit');
+    itachi.stun = 10;
+    assert.match(labels(), /↑\+X\s+COUNTER/);
+    itachi.set('idle');
+    itachi.stun = 0;
+    itachi.flight = 1;
+    assert.match(labels(), /↓\+X\s+LAND/);
+    rival.energy = 90;
+    assert.ok(hud(1 - owner, 3, 1 - owner).includes('↓+Y'));
+    const other = match(owner, 2, true);
+    const sasuke = () => other.hud(1 - owner, 3, 1 - owner);
+    assert.ok(sasuke().includes('↓+Y'));
+    other.rival.energy = 75;
+    assert.ok(sasuke().includes('↑+RB'));
+    other.rival.energy = 25;
+    assert.ok(sasuke().includes('↓+RB'));
+    other.rival.energy = 50;
+    other.rival.storm = 90;
+    assert.ok(sasuke().includes('↑+X'));
   }
 });

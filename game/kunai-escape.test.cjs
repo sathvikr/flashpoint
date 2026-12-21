@@ -149,3 +149,40 @@ for (const seat of [0, 1]) {
     },
   );
 }
+
+test('the false pause discards actions but resumes held controls in either seat', () => {
+  for (const online of [false, true]) {
+    for (const seat of [0, 1]) {
+      const game = start(seat, online, 3);
+      const index = online ? 0 : seat;
+      const [right, retreat, guard, attack] = index
+        ? ['ArrowRight', 'ArrowDown', 'Digit0', 'Digit1']
+        : ['KeyD', 'KeyS', 'KeyE', 'KeyJ'];
+      key(right);
+      key(attack);
+      key(attack, false);
+      game.p[seat].mindPause = 18;
+      for (let frame = 0; frame < 18; frame++) {
+        if (frame === 3) {
+          key(guard);
+          key(retreat);
+          key(attack);
+          key(attack, false);
+        }
+        if (frame === 9) key(retreat, false);
+        const input = read(index);
+        assert.ok(!input.dir && !input.depth && !input.guard && !input.press);
+        game.tick([{ dir: 0 }, { dir: 0 }]);
+      }
+      const free = read(index);
+      assert.equal(free.dir, 1);
+      assert.ok(free.guard);
+      assert.equal(free.depth, 0);
+      assert.equal(free.press, '');
+      key(right, false);
+      key(guard, false);
+      const released = read(index);
+      assert.ok(!released.dir && !released.guard && !released.press);
+    }
+  }
+});

@@ -34,8 +34,12 @@ class FightControls {
   }
   clear() {
     this.sources.clear();
+    this.held = 0;
+    this.discardActions();
+  }
+  discardActions() {
     this.techniqueAt = -Infinity;
-    this.held = this.taps = this.queue.length = 0;
+    this.taps = this.queue.length = 0;
   }
   // Prefer a live heading. If a direction was pressed and released
   // entirely between simulation ticks, give it one tick of movement.
@@ -50,10 +54,14 @@ class FightControls {
   down(code, actor, source = code, tick = 0, heading = 1) {
     const index = this.bindings.indexOf(code);
     if (index < 0) return;
+    // Held movement, guard and charge resume when the false pause ends.
+    // Button edges during the illusion must never queue a move or a tap.
+    if (actor.mindPause && index >= 4 && index < 10) return;
     const fighter = typeof actor === 'number' ? actor : actor.id;
     // A virtual key may be held by a pad, arrow alias, or keyboard.
     this.sources.set(source, 1 << index);
     this.held |= 1 << index;
+    if (actor.mindPause) return;
     if (index < 4 || index >= 10) this.taps |= 1 << index;
     const lateral = () => this.axis(0, false) * heading;
     if (

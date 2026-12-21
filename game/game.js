@@ -162,6 +162,7 @@ function input(k, source = k) {
   if (pauseIllusion()) {
     // A single step can land precisely on the false pause.
     if (kind === 2 && practice.frozen && (k === 'Space' || k === 'Period')) practice.input(k);
+    else controls[0].down(k, battle.p[battle.localSeat ?? 0], source, t);
     return;
   }
   if (k === 'Escape' || k === 'Backspace' || k === 'KeyP') {
@@ -172,7 +173,7 @@ function input(k, source = k) {
     if (kind === 2 && practice.input(k)) return;
     for (let i = 0; i < (kind === 1 ? 2 : 1); i++) {
       const f = battle.p[kind === 3 ? battle.localSeat : i];
-      if (!f.mindPause) controls[i].down(k, f, source, t, heading(i));
+      controls[i].down(k, f, source, t, heading(i));
     }
     return;
   }
@@ -999,7 +1000,7 @@ function heading(i) {
 function readControls(map, i) {
   const control = controls[i];
   if (battle.p[kind === 3 ? battle.localSeat : i].mindPause) {
-    control.clear();
+    control.discardActions();
     return { dir: 0, depth: 0, walk: true, press: '' };
   }
   return control.read(heading(i));

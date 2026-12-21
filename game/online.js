@@ -341,10 +341,13 @@ const Online = (() => {
   }
   function hud() {
     if (!session?.playing) return;
+    const pad = pads.active[0];
     if (leaving) {
       brush(300, 560, 690, 70, '#05081cf2');
       txt(
-        'Leave match?   Enter  /  Leave     Esc  /  Keep fighting',
+        pad
+          ? 'Leave match?   A  /  Leave     B  /  Keep fighting'
+          : 'Leave match?   Enter  /  Leave     Esc  /  Keep fighting',
         640,
         593,
         23,
@@ -362,7 +365,9 @@ const Online = (() => {
     if (battle.cut) return;
     if (!leaving && battle.time < 357 && !battle.ending)
       txt(
-        'W / S  Approach / Retreat     A / D  Circle     E  Defend     M  Charge     J K L   U I O',
+        pad
+          ? 'Stick  Move    RT  Defend    LB  Charge    B  Attack    A  Jump    LT  Dash    X  Technique    Y  Special    RB  Assist'
+          : 'W / S  Approach / Retreat     A / D  Circle     E  Defend     M  Charge     J K L   U I O',
         640,
         678,
         17,
@@ -382,7 +387,7 @@ const Online = (() => {
         ping == null || ping < 155 - 32 * i ? '#74ebda' : '#575778',
       );
     txt(ping == null ? 'ONLINE' : ping + ' ms', 107, 677, 17, paper, 'center', plain);
-    txt('Esc  /  Leave', 1207, 678, 16, paper, 'center', plain, 3);
+    txt(pad ? 'Menu  /  Leave' : 'Esc  /  Leave', 1207, 678, 16, paper, 'center', plain, 3);
     region(1135, 652, 145, 54, -1, back);
   }
   function tick(read) {
