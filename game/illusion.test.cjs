@@ -255,3 +255,43 @@ test('Only a planted kunai counts towards Minato’s combo escape', () => {
   b.anchors.push({ owner: rival });
   assert.ok(labels().includes('×1') && labels().includes('ESCAPE'));
 });
+
+test('Whis shows both players the next automatic counter without hiding his other defenses', () => {
+  for (const owner of [0, 1]) {
+    const { b, rival, hud } = match(owner, 1);
+    const seat = 1 - owner;
+    const labels = (viewer = seat, kind = 3) => hud(viewer, kind, seat).join(' ');
+    b.instinctCounter = true;
+    assert.match(labels(), /COUNTER +0\/5/);
+    rival.instinctHits = 2;
+    rival.set('hit');
+    rival.stun = 10;
+    rival.energy = 95;
+    assert.match(labels(), /COUNTER +2\/5/);
+    rival.instinctDown = true;
+    assert.match(labels(), /COUNTER +2\/3/);
+    assert.match(labels(owner), /COUNTER +2\/3/);
+    assert.match(labels(seat, 1), /COUNTER +2\/3/);
+    assert.match(labels(), /ESCAPE/);
+    assert.match(labels(), /REWIND/);
+    assert.match(labels(), /BARRIER/);
+    rival.instinctHits = 4;
+    assert.match(labels(), /COUNTER +NEXT/);
+    assert.doesNotMatch(labels(), /4\/3/);
+    rival.instinctDown = false;
+    assert.match(labels(), /COUNTER +4\/5/);
+    rival.mindPause = 8;
+    assert.doesNotMatch(labels(), /COUNTER/);
+    rival.mindPause = 0;
+    rival.tsuku = 120;
+    assert.doesNotMatch(labels(), /COUNTER/);
+    rival.tsuku = 0;
+    rival.illusion = 60;
+    assert.match(labels(), /GENJUTSU/);
+    assert.match(labels(), /COUNTER +4\/5/);
+    rival.set('riposte');
+    assert.match(labels(), /COUNTER!/);
+    b.instinctCounter = false;
+    assert.doesNotMatch(labels(), /COUNTER/);
+  }
+});

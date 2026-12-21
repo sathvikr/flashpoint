@@ -559,6 +559,12 @@ const guides = [
     heading: 'Whis',
     rows: [
       ['Ultra Instinct', 'E', '0', 'Move and dodge for 1.2 Ki per second. Release to attack.'],
+      [
+        'Auto-counter  ·  hold back to trigger sooner',
+        'S',
+        '↓',
+        'Whis dodges and counters every fifth hit, or every third while held.',
+      ],
       ['Light orb', 'U', '4', 'Send a single orb at your rival.'],
       ['Orb spread', 'W+U', '↑+4', 'Fire three orbs to cover a sidestep.'],
       ['Angel Barrier', 'S+U', '↓+4', 'Block one hit or reflect a shot for 2s. Recharges in 6s.'],

@@ -477,9 +477,14 @@ for (const seat of [0, 1]) {
     assert.equal(game.anchors.length, 0);
     run(90);
     assert.equal(game.bladeTarget(m, true), null);
+    // The four earlier direct contacts still count after rewinding the
+    // field. Whis slips the fifth, so even the centre kunai now plants.
+    assert.equal(w.instinctHits, 4);
     tick('fan');
     run(75);
-    assert.equal(game.anchors.length, 4);
+    assert.equal(game.anchors.length, 5);
+    assert.equal(w.instinctHits, 0);
+    assert.ok(m.hp < 100);
   });
   test(player + ' • a crowded field clears in one rewind without flooding the effect pool', () => {
     const { game, m, w, tick, run } = duel(seat);
@@ -577,6 +582,7 @@ test('T requests one dummy shot in Training, damage and recovery reset for the n
 test('Exhibition uses legal inputs and demonstrates both kits without refused commands', () => {
   const sequence = vm.runInNewContext(source('cinema.js') + '\nexhibition');
   const { game, m, w } = duel();
+  game.film = true;
   m.energy = w.energy = 100;
   const repeatWarps = new Set();
   let peak = 0,

@@ -749,6 +749,31 @@ function duelCaptive(f, side) {
   c.restore();
 }
 
+// Match the silver star to Whis's halo. Leave the approach to the clock
+// clear for the barrier prompt, even during an opponent's combo.
+function duelInstinct(f, side, pulse) {
+  const hits = f.instinctHits || 0;
+  const limit = f.instinctDown ? 3 : 5;
+  const active = f.mode === 'riposte';
+  const ready = active || hits >= limit - 1;
+  // Holding back can lower the trigger below an already stored hit count.
+  const label = active ? 'COUNTER!' : hits >= limit ? 'COUNTER  NEXT' : `COUNTER  ${hits}/${limit}`;
+  const silver = ready ? '#efffff' : '#aacedf';
+  duelInk(137, 84, 131, 22, ready ? '#063050f8' : '#0a1022ed', 14);
+  if (ready) glow(151, 95, 25, '#66faff', 0.6 + 0.32 * pulse);
+  poly(silver, 151, 85, 153, 93, 161, 95, 153, 97, 151, 105, 149, 97, 141, 95, 149, 93);
+  const step = 90 / limit;
+  for (let i = 0; i < limit; i++) {
+    const lit = active || i < hits;
+    const fill = lit ? '#69ecff' : ready ? '#fff' : '#435370';
+    duelRibbon(162 + step * i, 103, step - 2, 3, 3, fill);
+  }
+  c.save();
+  c.scale(side, 1);
+  txt(label, 206 * side, 94, 15, silver, 'center', display, 2, 0.11);
+  c.restore();
+}
+
 function duelIllusion(f, side) {
   const time = (Math.ceil(f.illusion / 6) / 10).toFixed(1) + 's';
   duelInk(151, 84, 121, 23, '#190e26ee', 83);
@@ -978,7 +1003,14 @@ function duelSide(b, f, index, pulse) {
     duelTechnique(b, f, index, side, pulse, combo, controls);
     escape = f.id === 1 ? !f.barrierCD : b.anchors.some((blade) => blade.owner === f);
   }
-  if (shown.illusion && !b.ending && !f.tsuku) duelIllusion(shown, side);
+  const instinct = f.id === 1 && b.instinctCounter && !b.ending && !f.tsuku && !f.mindPause;
+  if (instinct) duelInstinct(f, side, pulse);
+  if (shown.illusion && !b.ending && !f.tsuku) {
+    c.save();
+    if (instinct) c.translate(124, 3);
+    duelIllusion(shown, side);
+    c.restore();
+  }
   if (veil) {
     duelInk(386, 74, 177, 22, '#310e24ef', 49);
     c.save();

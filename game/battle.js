@@ -159,6 +159,7 @@ const kits = [
     cross: [7, 10, 24, 236, 6, 6],
     finish: [9, 12, 32, 251, 10, 6],
     step: [1, 1, 19, 0, 0, 0],
+    riposte: [5, 5, 23, Math.hypot(STAGE_HALF, STAGE_DEPTH) * 2, 12, 0],
     barrage: [12, 41, 62, PILLAR_RADIUS, 6, 0],
     nova: [1, 1, 34, 0, 0, 0],
     jab: [5, 9, 20, 152, 6, 4],
@@ -432,6 +433,7 @@ class Battle {
     this.rinneganSight = true;
     this.lockOnSteering = true;
     this.gravityKit = true;
+    this.instinctCounter = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -786,7 +788,7 @@ class Battle {
     }
     // Keep quick taps ordered across hit-stop. Movement and defense can replace a pending route.
     const linking =
-      ['chain', 'finish', 'air', 'pull'].includes(a.mode) ||
+      ['chain', 'finish', 'air', 'pull', 'riposte'].includes(a.mode) ||
       (a.id === 2 && (enders[a.mode] || airRoute[a.mode])) ||
       ['jab', 'kick', 'cross', 'step', 'rise', 'tag', 'shot', 'fan', 'dash'].includes(a.mode);
     const waiting =
@@ -1229,7 +1231,14 @@ class Battle {
       }
       if (m === 'nova' && t === 10) Sound.play('susanoo', this.pan(a.x));
     }
-    if (m !== 'chain' && t < move[0]) a.vx = a.face * move[5];
+    if (m === 'riposte') {
+      // Step off the attack line and into palm range. At longer distances
+      // the pressure wave travels to the shooter.
+      a.face = this.direction(a, b);
+      const gap = separation(a, b);
+      a.vz = t <= 5 ? a.dodgeSide * [0, 12, 11, 9, 6, 2][t] : 0;
+      a.vx = t <= 5 && gap < 270 ? a.face * clamp((gap - 110) / (6 - t), 0, 13) : 0;
+    } else if (m !== 'chain' && t < move[0]) a.vx = a.face * move[5];
     if (t === move[0] - 2)
       Sound.play(
         specials.includes(m) ? 'blast' : m === 'heavy' && !a.id ? 'kunai' : 'swing',
@@ -1497,7 +1506,14 @@ class Battle {
       zone.wait = rift ? zone.life : 48;
       // An area attack can be dodged or absorbed. It has no projectile
       // velocity to reverse, and cannot mark an unrelated melee move used.
-      this.strike(a, b, [0, 0, 0, 0, rift ? 7 : zone.age < 5 ? 10 : 5], rift ? 'rift' : 'blaze');
+      this.strike(
+        a,
+        b,
+        [0, 0, 0, 0, rift ? 7 : zone.age < 5 ? 10 : 5],
+        rift ? 'rift' : 'blaze',
+        null,
+        !rift && zone.age > 1,
+      );
       return true;
     });
   }
@@ -1938,6 +1954,15 @@ class Battle {
     }
   }
   control(a, b, input, combo) {
+    if (this.instinctCounter && a.id === 1) {
+      // Read the held direction even in hit stun. CPU depth is a strafe,
+      // whereas both human seats send S / Down as positive depth.
+      a.instinctHits ??= 0;
+      a.instinctDown =
+        this.kind === 2 && a === this.p[1]
+          ? !!this.dummyInstinctDown
+          : !(this.kind === 0 && a === this.p[1]) && input.depth === 1;
+    }
     if (a.tsuku) return;
     if (!input.guard) a.guardLatch = false;
     if (a.id === 3) {
@@ -2138,6 +2163,7 @@ class Battle {
         a.t >= 21 &&
         (pick || specials.includes(key) || key === 'amaterasu' || key === 'shot');
       const cancel =
+        (m === 'riposte' && linked && a.t >= 10 && key === 'jab') ||
         intoPull ||
         outOfPull ||
         pursuit ||
@@ -2406,6 +2432,7 @@ class Battle {
       return separation(a, b) < 550;
     if (a.mode === 'barrage' && (a.t < a.contactTick || a.t > a.contactTick + 2)) return false;
     if (a.mode === 'susanoo' && a.t > 24 && a.t < 31) return false;
+    if (a.mode === 'riposte') return separation(a, b) <= m[3];
     if (a.mode === 'kirin') return separation(a.focusPoint, b) <= KIRIN_RADIUS;
     if (a.mode === 'planet' || a.mode === 'burial') return separation(a.focusPoint, b) < 161;
     if (a.id === 1 && a.mode === 'barrage') return separation(a.focusPoint, b) <= PILLAR_RADIUS;
@@ -2445,22 +2472,55 @@ class Battle {
           : 114)
     );
   }
+  instinctSlip(b) {
+    let side = -b.dodgeSide;
+    if (
+      Math.abs(b.z + this.axis.x * side * 80) > STAGE_DEPTH ||
+      Math.abs(b.x - this.axis.z * side * 80) > STAGE_HALF
+    )
+      side = -side;
+    b.dodgeSide = side;
+    b.dodge = 14;
+    this.effect('dodge', b.x, b.y + 125, side, colors[1], 1, 15, b.z);
+    Sound.play('dash', this.pan(b.x));
+  }
+  // A passive counter is earned by contacts that would damage Whis.
+  // Check before applying seals, status changes, damage or hit-stop.
+  instinctContact(attacker, whis, move) {
+    return (
+      this.instinctCounter &&
+      !this.film &&
+      whis.id === 1 &&
+      whis.hp > 0 &&
+      attacker.hp > 0 &&
+      !whis.tsuku &&
+      !whis.mindPause &&
+      !whis.barrier &&
+      !whis.inv &&
+      whis.mode !== 'guard' &&
+      whis.mode !== 'down' &&
+      whis.exposure < 22 &&
+      move[4] > 0
+    );
+  }
+  instinctReady(whis) {
+    return (whis.instinctHits ?? 0) >= (whis.instinctDown ? 2 : 4);
+  }
+  autoCounter(whis, attacker) {
+    this.breakCombo(attacker);
+    whis.instinctHits = 0;
+    whis.set('riposte');
+    whis.inv = 10;
+    whis.face = this.direction(whis, attacker);
+    whis.stun = whis.flash = whis.vx = whis.vy = whis.vz = 0;
+    whis.ttl = whis.followUps.length = 0;
+    whis.cancelDir = whis.reaction = null;
+    whis.noticeTime = 0;
+    this.instinctSlip(whis);
+  }
   defendWhis(a, b, shot, dir) {
     if (b.mode === 'guard') {
-      // Slip across the incoming line with continuous lateral movement.
-      // No chip, guard damage, tag, combo credit, or shared warp animation.
-      if (b.dodge < 9) {
-        let side = -b.dodgeSide;
-        if (
-          Math.abs(b.z + this.axis.x * side * 80) > STAGE_DEPTH ||
-          Math.abs(b.x - this.axis.z * side * 80) > STAGE_HALF
-        )
-          side = -side;
-        b.dodgeSide = side;
-        b.dodge = 14;
-        this.effect('dodge', b.x, b.y + 125, side, colors[1], 1, 15, b.z);
-        Sound.play('dash', this.pan(b.x));
-      }
+      if (b.dodge < 9) this.instinctSlip(b);
       return 'dodge';
     }
     if (!b.barrier) return null;
@@ -2489,7 +2549,7 @@ class Battle {
     });
     return 'reflected';
   }
-  strike(a, b, move, mode, shot = null) {
+  strike(a, b, move, mode, shot = null, lingering = false) {
     const illusion = a.id === 2 && mode === 'nova',
       zone = mode === 'rift' || mode === 'blaze',
       smash =
@@ -2508,6 +2568,16 @@ class Battle {
       const outcome = this.defendWhis(a, b, shot, dir);
       if (zone) a.vx = velocity;
       if (outcome) return outcome;
+      if (!lingering && this.instinctContact(a, b, move)) {
+        if (this.instinctReady(b)) {
+          // Interrupt the protected opening of a barrage as well as its
+          // later passes. A separate dash can still evade a ranged return.
+          if (!shot && !zone) a.inv = 0;
+          this.autoCounter(b, a);
+          return shot ? 'dodge' : 'counter';
+        }
+        b.instinctHits = (b.instinctHits ?? 0) + 1;
+      }
     }
     let guard = b.mode === 'guard' && b.face === -dir;
     if (mode === 'pull') {
@@ -2645,6 +2715,10 @@ class Battle {
     b.vx = dir * (launch ? (superHit ? 26 : 17) : illusion ? 0 : guard ? 8 : 6);
     b.vy = launch ? 9 : 0;
     if (!launch && !guard) {
+      if (mode === 'riposte') {
+        b.stun = 19;
+        b.vx = dir * 3;
+      }
       if (mode === 'finish') {
         b.vx = dir * 7;
         b.stun = 24;
@@ -3021,10 +3095,19 @@ class Battle {
       this.contact(f, this.p[1 - i]) ? [f, this.p[1 - i], f.move, f.mode] : null,
     );
     // Capture suppresses a strike on exactly the same tick, in either seat.
-    if (hits[1] && ((b.id === 3 && b.mode === 'barrage') || b.mode === 'pull')) hits.reverse();
+    // If the threshold hit and Whis's own strike coincide, replace his
+    // old action with the dodge. Neither seat can get two attacks for one.
+    if (
+      hits[1] &&
+      ((b.id === 3 && b.mode === 'barrage') ||
+        b.mode === 'pull' ||
+        (hits[0] && this.instinctContact(b, a, b.move) && this.instinctReady(a)))
+    )
+      hits.reverse();
     for (const pair of hits) {
       if (!pair || pair[0].tsuku) continue;
-      if (this.strike(...pair) === 'pull') break;
+      const outcome = this.strike(...pair);
+      if (outcome === 'pull' || outcome === 'counter') break;
     }
     this.projectiles();
     this.hazards();

@@ -14,8 +14,8 @@ const gap = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
 
 // Run two human players through the real tick loop. Keep attack timings
 // identical across rotations, including the combo buffer and hit-stop.
-function match(id = 0, seat = 0, dx = 834, dz = 0) {
-  const game = new Battle(1, id ^ seat, 1);
+function match(id = 0, seat = 0, dx = 834, dz = 0, rival = 1 - id) {
+  const game = new Battle(1, seat ? rival : id, 1, false, seat ? id : rival);
   game.intro = 0;
   const [left, right] = game.p;
   left.x = -dx / 2;
@@ -258,7 +258,8 @@ for (const seat of [0, 1]) {
         [740, 960, 1480, 960],
         [-700, -860, -1480, -900],
       ]) {
-        const { game, a, b, tick, until } = match(0, seat);
+        // Use Sasuke to see the entire route without an automatic counter.
+        const { game, a, b, tick, until } = match(0, seat, 834, 0, 2);
         const range = Math.hypot(x - tx, z - tz);
         a.x = tx + ((x - tx) * 130) / range;
         a.z = tz + ((z - tz) * 130) / range;

@@ -1038,6 +1038,74 @@ window.makeEffects3D = function (scene, camera, rigs) {
     orbitMotes(centre, 0.71, time, 13, 0.58, silver, true);
   }
 
+  // The wake opens from Whis's free palm. Resolve it in the plane
+  // orthogonal to the strike, including when a shot came from the air.
+  function instinctPalm(f, rig, b, t) {
+    const at = t - f.contactTick;
+    const power = ease(-4, -0.5, at) * (1 - ease(0, 5, at));
+    if (power < 0.01 || f.broken) return;
+    const foe = rigs[b.p.find((other) => other !== f).id].root;
+    hand.set(0, -0.054, 0).applyMatrix4(rig.bones.handR.matrixWorld);
+    end.copy(foe.position).addScaledVector(up, 1.19);
+    // At arm's length the palm can cross the opponent's centre. Follow
+    // the shoulder line there to keep the wave from flipping on impact.
+    const distance = hand.distanceTo(end);
+    const far = ease(0.34, 1.46, distance);
+    forward.set(0, 0, 1).applyQuaternion(rig.root.quaternion);
+    forward.lerp(aim.subVectors(end, hand).normalize(), far).normalize();
+    lateral.crossVectors(up, forward);
+    if (lateral.lengthSq() < 0.001) lateral.set(1, 0, 0);
+    lateral.normalize();
+    normal.crossVectors(forward, lateral);
+    const wave = ease(-3, 0, at);
+    const spread = ease(-2.5, 4, at);
+    const radius = 0.08 + 0.28 * wave + 0.65 * spread;
+    centre.copy(hand).lerp(end, wave);
+    glint(hand, 0.036, 0.23, silver, power);
+    sprites.push({
+      kind: 'light',
+      p: hand.clone(),
+      color: '#78efff',
+      alpha: 0.67 * power,
+      size: 0.58,
+    });
+    // Curved, tapered silver edges wrap the leading pressure front.
+    for (let j = 0; j < 7; j++) {
+      const spin = 2.4 * j + 0.22 * at;
+      const r = radius * (0.83 + 0.37 * noise(j * 17));
+      for (let i = 0; i <= 16; i++) {
+        const v = i / 16,
+          curve = sin(pi * v);
+        const angle = spin + v * (1.25 + noise(j * 23));
+        tangent.copy(lateral).multiplyScalar(cos(angle)).addScaledVector(normal, sin(angle));
+        offset
+          .copy(centre)
+          .addScaledVector(tangent, r * (1 - 0.19 * v))
+          .addScaledVector(forward, (0.27 * curve - 0.48 * v) * r);
+        const width = (0.028 + 0.076 * curve) * wave;
+        pair(!i, offset, tangent, -width, 0.012, aqua, 0, hot, power * curve);
+      }
+      glint(offset, 0.012, 0.083, silver, power);
+    }
+    if (!far) return;
+    // Longer-range reversals leave a cone of streaks between the fighters.
+    for (let j = 0; j < 12; j++) {
+      const angle = 2.4 * j;
+      tangent.copy(lateral).multiplyScalar(cos(angle)).addScaledVector(normal, sin(angle));
+      const tail = 0.45 + 0.55 * noise(j * 31);
+      for (let i = 0; i <= 8; i++) {
+        const v = i / 8;
+        const u = 1 - tail * (1 - v);
+        offset
+          .copy(hand)
+          .lerp(centre, u)
+          .addScaledVector(tangent, radius * (0.29 + 0.58 * u * u));
+        const width = sin(pi * v) * (j % 3 ? 0.018 : 0.05);
+        pair(!i, offset, tangent, -width, width, hot, far * power * wave, aqua, 0);
+      }
+    }
+  }
+
   // Rotate fragments around the original contact plane, independent of
   // the defender's new depth and the camera's orbit.
   function deflect(e, p, u) {
@@ -2517,6 +2585,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     if (f.id === 1) {
       if (f.barrier > 0 && !b.cut) divineShell(root.position, f.barrier, time);
       if (f.dodge > 0 || f.mode === 'guard') instinct(root, f, time);
+      if (f.mode === 'riposte' && !b.cut && !b.rewind) instinctPalm(f, rig, b, t);
       if (cast) staffCast(f, rig, b, t, time);
     }
     const special = !cast && f.id !== 3 && specials.includes(f.mode) && !!f.move;
@@ -2615,9 +2684,17 @@ window.makeEffects3D = function (scene, camera, rigs) {
       !(f.id && f.mode === 'step') &&
       f.move &&
       !ranged.includes(f.mode) &&
-      !['kirin', 'amaterasu', 'susanoo', 'planet', 'burial', 'fireball', 'snare', 'pull'].includes(
-        f.mode,
-      ) &&
+      ![
+        'kirin',
+        'amaterasu',
+        'susanoo',
+        'planet',
+        'burial',
+        'fireball',
+        'snare',
+        'pull',
+        'riposte',
+      ].includes(f.mode) &&
       f.mode !== 'super' &&
       f.mode !== 'nova' &&
       !b.cut
@@ -3288,7 +3365,12 @@ window.makeEffects3D = function (scene, camera, rigs) {
           tip.addScaledVector(forward, -0.28 - overreach);
         if (move === 'rise') tip.y = min(tip.y, victim.position.y + 1.59);
         const reach = tip.distanceTo(p);
-        const follow = 0.94 * (1 - 0.58 * ease(0.52, 1.25, reach));
+        // A ranged palm sends a separate pressure wave. Keep its impact
+        // on the victim once they are beyond Whis's hand.
+        const follow =
+          move === 'riposte'
+            ? 0.94 * (1 - ease(0.4, 1.1, reach))
+            : 0.94 * (1 - 0.58 * ease(0.52, 1.25, reach));
         p.lerp(tip, follow * weight);
       }
       const art = strikeArt(e, move, cool);

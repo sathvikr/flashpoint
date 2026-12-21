@@ -36,6 +36,16 @@ const practice = {
         battle.finiteTraining = !battle.finiteTraining;
         (f.veil || f).energy = battle.finiteTraining ? 50 : 100;
         break;
+      case 'KeyC': {
+        const dummy = battle.p[1];
+        if (dummy.id !== 1) return false;
+        // Cycle the two counter timings and a passive dummy for long routes.
+        const down = battle.instinctCounter && !battle.dummyInstinctDown;
+        battle.instinctCounter = !battle.dummyInstinctDown;
+        battle.dummyInstinctDown = dummy.instinctDown = down;
+        if (!battle.instinctCounter) dummy.instinctHits = 0;
+        break;
+      }
       case 'KeyT':
         battle.requestShot();
         break;
@@ -57,6 +67,10 @@ const practice = {
         ['Period', '.', 'Step'],
         ['KeyH', 'H', 'Hide HUD'],
       ];
+      if (battle.p[1].id === 1) {
+        const timing = !battle.instinctCounter ? 'off' : battle.dummyInstinctDown ? '3' : '5';
+        controls.push(['KeyC', 'C', 'Counter ' + timing]);
+      }
       const row = 682;
       let x = 42;
       rect(0, 625, 1280, 95, shade(0, 625, 0, 720, ['#04091600', '#02071a70', '#010619ce']));

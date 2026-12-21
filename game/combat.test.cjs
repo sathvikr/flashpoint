@@ -106,7 +106,8 @@ for (let id = 0; id < 4; id++)
     test('extended ' + route + ' combo for roster slot ' + id, () => {
       for (const spacing of [8, 13, 19])
         for (const second of [false, true]) {
-          const other = id ? 0 : 1;
+          // A passive opponent lets us measure the full route. Whis would counter hit five.
+          const other = id ? 0 : 2;
           const { g, tick } = second ? duel(other, id) : duel(id, other);
           const [a, b] = second ? [g.p[1], g.p[0]] : g.p;
           a.energy = 0;

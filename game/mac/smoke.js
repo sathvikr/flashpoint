@@ -330,6 +330,14 @@
           window.dispatchEvent(new Event('resize'));
           stage++;
         } else if (stage === 3 && !battle.intro) {
+          // Use a passive dummy for the uninterrupted seven-strike route.
+          if (!battle.instinctCounter || battle.dummyInstinctDown)
+            throw Error('Whis default counter');
+          tap('KeyC');
+          if (!battle.instinctCounter || !battle.dummyInstinctDown)
+            throw Error('Whis third counter');
+          tap('KeyC');
+          if (battle.instinctCounter) throw Error('Whis passive dummy');
           if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== (width * 9) / 16)
             throw Error('Resolution switch failed');
           if (surface.width !== width || surface.height !== gl.drawingBufferHeight)

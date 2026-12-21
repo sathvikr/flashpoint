@@ -514,3 +514,36 @@ test('Sasuke replays a hit-stop swap, Pull, pursuit and planted blade under late
     }
   }
 });
+
+test('Whis replays a fifth-hit counter or a late Down on the third contact in either seat', () => {
+  for (const seat of [0, 1]) {
+    for (const down of [false, true]) {
+      const { battle } = play(
+        seat ? 0 : 1,
+        (b) => {
+          b.intro = 0;
+          b.clock = 150;
+          b.score = [1, 1];
+          b.p[0].x = -65;
+          b.p[1].x = 65;
+        },
+        (i, t) => {
+          if (i !== seat) {
+            const taps = down ? [0, 12, 24] : [0, 12, 24, 36, 48];
+            return { walk: true, press: taps.includes(t) ? 'jab' : '' };
+          }
+          // Minato's third hit connects at 36. A late packet must correct
+          // the often-predicted normal hit, including the sound and stun.
+          const held = t >= 36 && t < 42;
+          return { walk: true, dir: held && !down ? 1 : 0, depth: held && down ? 1 : 0 };
+        },
+        seat ? 1 : 0,
+      );
+      const whis = battle.p[seat],
+        minato = battle.p[1 - seat];
+      assert.equal(whis.hp, down ? 96.92 : 93.4);
+      assert.equal(whis.instinctHits, 0);
+      assert.ok(minato.hp < 100);
+    }
+  }
+});

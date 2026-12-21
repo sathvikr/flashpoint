@@ -543,6 +543,45 @@
       }
       return true;
     }
+    if (mode === 'riposte') {
+      // Duck out of the incoming line. The hips turn back first, the
+      // palm arrives on contact and the long staff trails the shoulder.
+      const side = (f.dodgeSide || 1) * f.face;
+      const at = t - f.contactTick;
+      const [sink, slip, turn, reach, drag] = sample(
+        [
+          [-5, 0.14, 0.11, -0.17, 0, 0.03],
+          [-3, 1, 1, -0.51, 0.08, 0.42],
+          [-1, 0.6, 0.57, 0.39, 0.79, 1],
+          [0, 0.23, 0.16, 0.86, 1, 0.84],
+          [2, 0.06, -0.1, 0.91, 0.97, 0.22],
+          [5, 0.26, -0.06, 0.17, 0.44, -0.21],
+          [9, 0.12, 0, -0.24, 0.13, -0.06],
+          [14, 0, 0, 0.31, 0, 0],
+        ],
+        at,
+      );
+      p.height = 0.91 - 0.16 * sink;
+      p.sway = -side * 0.096 * slip;
+      p.waist = 0.52 * turn + 0.19 * slip;
+      p.turn = turn;
+      p.pitch = -0.23 * slip + 0.19 * reach;
+      p.roll = side * (0.46 * slip - 0.055 * reach);
+      p.drive = -0.098 * sink + 0.084 * reach;
+      p.head = 0.05 - 0.11 * slip;
+      p.headRoll = side * 0.19 * slip;
+      p.right = [0.14 - 1.55 * reach, -1.87 + 1.69 * reach, -0.27 - 0.23 * slip, -0.42 * reach];
+      p.wrist = [-0.13, 1.49 * reach, -1.23 * reach];
+      p.left = [0.12 + 0.52 * reach, -1.13 + 0.24 * drag, 0.47 + 0.42 * sink, 0.22];
+      p.staff = 0.68 * drag - 0.83 * reach;
+      p.bank = -0.24 - 0.37 * drag;
+      p.stepL = [-0.19, side < 0 ? 0.08 * sink : 0, 0.06 + 0.1 * slip];
+      p.stepR = [0.21, side > 0 ? 0.08 * sink : 0, -0.08 - 0.1 * slip];
+      p.strike = ease(-3, 0, at) * (1 - ease(0.7, 4, at));
+      p.heightTarget = 1.19;
+      p.recover = ease(9, f.move[2] - 1, t);
+      return true;
+    }
     if (mode === 'step') {
       const reach = ease(1, 7, t);
       p.height = 0.922 - 0.068 * sin(PI * ease(0, 11, t));

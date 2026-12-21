@@ -122,6 +122,7 @@ async function start(peers, id) {
     assert.equal(games.at(-1).rinneganSight, true);
     assert.equal(games.at(-1).lockOnSteering, true);
     assert.equal(games.at(-1).gravityKit, true);
+    assert.equal(games.at(-1).instinctCounter, true);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
 }
@@ -286,6 +287,74 @@ test('a prior Rinnegan peer keeps its original moves and cannot send object swap
   assert.ok(swap >= 0);
   host.session.receive(JSON.stringify({ t: 'input', id: 1, n: NetMatch.delay, v: swap }));
   assert.deepEqual(host.failures, ['The other player sent invalid match data.']);
+});
+
+test('an earlier Sasuke playtest keeps the original Whis rules and checksummed actor shape', () => {
+  const host = client('ws://127.0.0.1', 0, 1);
+  const hello = {
+    t: 'hello',
+    v: 8,
+    seat: 1,
+    fighter: 0,
+    seed: 8,
+    guardSpacing: true,
+    timedKunai: true,
+    rinneganSight: true,
+    lockOnSteering: true,
+    gravityKit: true,
+  };
+  host.session.receive(JSON.stringify(hello));
+  host.session.localReady = true;
+  host.session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+  const game = host.games[0];
+  assert.equal(game.gravityKit, true);
+  assert.equal(game.instinctCounter, false);
+  const [whis, minato] = game.p;
+  game.intro = 0;
+  whis.x = -65;
+  minato.x = 65;
+  for (let i = 0; i < 76; i++) {
+    game.tick([
+      { walk: true, dir: 0, depth: i >= 24 ? 1 : 0 },
+      { walk: true, dir: 0, press: i < 60 && !(i % 12) ? 'jab' : '' },
+    ]);
+  }
+  assert.equal(minato.combo, 6);
+  assert.equal(minato.hp, 100);
+  assert.ok(!('instinctDown' in whis) && !('instinctHits' in whis));
+  host.session.close(false);
+});
+
+test('a Whis guest holds Down through hit stun and answers the third hit on both peers', async (t) => {
+  const peers = await pair(t, 0);
+  await start(peers, 1);
+  for (const { games } of peers) {
+    const game = games[0];
+    game.intro = 0;
+    game.p[0].x = -65;
+    game.p[1].x = 65;
+  }
+  await until(
+    peers,
+    'Whis counter and first checkpoint',
+    () => peers.every(({ session: s }) => s.match.frame === 70 && s.match.lastCheck >= 60),
+    () => {
+      for (const { session: s } of peers) {
+        const frame = s.match.frame;
+        if (frame >= 70) continue;
+        s.tick(() => ({
+          walk: true,
+          depth: s.seat && frame >= 30 && frame < 49 ? 1 : 0,
+          press: !s.seat && [0, 12, 24].includes(frame) ? 'jab' : '',
+        }));
+      }
+    },
+  );
+  const [minato, whis] = peers[0].games[0].p;
+  assert.equal(whis.hp, 96.92);
+  assert.equal(whis.instinctHits, 0);
+  assert.ok(minato.hp < 100 && !minato.combo);
+  sameGame(peers);
 });
 
 test('a Sasuke room transmits both object swaps and Kirin with their held inputs', async (t) => {

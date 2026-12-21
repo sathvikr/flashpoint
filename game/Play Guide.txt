@@ -33,6 +33,7 @@ energy. The bottom row shows the current setting.
 
 TRAINING TOOLS
 
+C                Cycle Whis dummy counters through 5 hits, 3 hits and off.
 V                Reset positions and health. Keep meter and speed settings.
 G                Cycle through half speed, quarter speed and normal speed.
 Space            Freeze or resume the action.
@@ -42,7 +43,7 @@ H                Hide or show the HUD, including the training toolbar.
 Queue an attack while frozen, then step through it. At reduced speed
 or while frozen, the panel shows the move and its current frame.
 The yellow section marks the active frames. The white line tracks time.
-T, R, V, G, Space, Period and H also work when the HUD is hidden.
+T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
 
@@ -51,8 +52,9 @@ on both computers for timed kunai. If either player uses an earlier
 3.5 build, planted kunai remain reusable until a rewind or round end.
 A room with an older playtest uses the combat rules both players
 support. Update both copies for Rinnegan sight, diagonal movement
-and Sasuke's new moves. With an older Sasuke, S+U still costs 20 Ki,
-W+U throws a spread or calls Kirin, and object swaps are unavailable.
+and the latest moves for Sasuke and Whis. With an older Sasuke, S+U
+still costs 20 Ki, W+U throws a spread or calls Kirin, and object
+swaps are unavailable.
 
 In Online Versus, press Left or Right to choose a fighter and select
 Create Room. Send your friend the six-character code. They choose
@@ -187,12 +189,25 @@ WHIS    /    ULTRA INSTINCT
 
                          Player 1          Player 2
 Ultra Instinct           Hold E            Hold 0
+Faster auto-counter      Hold S            Hold Down
 Light orb                U                 4
 Three-orb spread         W+U               Up+4
 Angel Barrier            S+U               Down+4
 Divine Light             I                 5
 Pillar of Light          W+I               Up+5
 Temporal Do-Over (90 Ki) S+I               Down+5
+
+Whis automatically dodges and counters every fifth incoming hit at
+no Ki cost. Hold S (Player 2 holds Down) or tilt the left stick down
+to counter every third hit, even mid-combo. You still move backward
+when free to walk. Whis checks the key as the attack lands.
+
+Watch COUNTER below the barrier meter. The silver star lights up
+when the next hit will trigger it. Hits carry over between combos
+and when you press or release S. The count resets after a counter
+or at the start of a round. Projectiles count. Dodges, blocked hits,
+non-damaging moves and lingering flames don't. Tsukuyomi and the
+false pause prevent automatic counters while they last.
 
 Hold Ultra Instinct to dodge incoming attacks without taking damage
 or risking a guard break. Keep walking in any direction. The stance
