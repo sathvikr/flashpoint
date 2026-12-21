@@ -100,12 +100,18 @@ test('diagonal crow flight follows a straight course through the rival and lands
 });
 
 // Drive the shipping camera from the same world-space anchors used by Stage.
-function cameraMatch(seat) {
-  const { b, tick, player, rival } = match(seat);
+function cameraMatch(seat, id = 3, gap = 135, shared = false) {
+  const { b, tick, player, rival } = match(seat, id, gap);
+  if (shared) {
+    b.kind = 1;
+    b.localSeat = 0;
+  }
+  b.guardSpacing = true;
+  player.energy = rival.energy = 100;
   const rigs = Array.from({ length: 5 }, () => {
     const root = new THREE.Group(),
       bones = {};
-    for (const name of ['head', 'footL', 'footR']) {
+    for (const name of ['head', 'footL', 'footR', 'handR', 'handL']) {
       const part = new THREE.Object3D();
       root.add(part);
       part.position.y = name === 'head' ? 1.65 : 0;
@@ -117,7 +123,10 @@ function cameraMatch(seat) {
   const direct = makeDirector(camera);
   let initial = true;
   function advance(input, other) {
-    const laneSign = context.strafeSign(b, input.guard, direct.strafeSign);
+    const before = player.veil || player;
+    const start = { x: before.x, z: before.z };
+    const sign = shared && seat ? direct.secondSign : direct.strafeSign;
+    const laneSign = context.strafeSign(b, input.guard, sign);
     const real = tick({ ...input, dir: (input.dir || 0) * laneSign }, other);
     for (const f of b.p) rigs[f.id].root.position.set(f.x / 143, 0, f.z / 143);
     const extra = rigs[4].root;
@@ -130,6 +139,12 @@ function cameraMatch(seat) {
     return {
       right,
       laneSign,
+      projectedStep: project(real) - project(start),
+      gap: Math.hypot(real.x - rival.x, real.z - rival.z),
+      ahead: new THREE.Vector3(rival.x - real.x, 0, rival.z - real.z)
+        .normalize()
+        .dot(camera.getWorldDirection(new THREE.Vector3())),
+      mode: real.mode,
       z: real.z,
       center: (project(real) + project(rival)) / 2,
       x: project(real),
@@ -138,6 +153,58 @@ function cameraMatch(seat) {
   }
   return advance;
 }
+test('A and D follow the rendered camera during a cross-up and attack recovery', () => {
+  for (const seat of [0, 1])
+    for (const shared of [false, true])
+      for (const dir of [1, -1]) {
+        const next = cameraMatch(seat, 2, 110, shared);
+        for (let i = 0; i < 5; i++) next({});
+        for (let i = 0; i < 64; i++) next({ depth: -1, dir: -dir });
+        for (let i = 0; i < 22; i++) next({ press: i ? '' : 'rise' });
+        let moved = 0;
+        for (let i = 0; i < 56; i++) {
+          const step = next({ dir });
+          if (step.mode !== 'run') continue;
+          assert.ok(step.projectedStep * dir > 0, 'inverted step ' + i + ' in seat ' + seat);
+          moved++;
+        }
+        assert.ok(moved > 30);
+      }
+});
+
+test('a new forward diagonal closes the gap after a long strafe, backward opens it', () => {
+  for (const seat of [0, 1])
+    for (const dir of [-1, 1])
+      for (const depth of [-1, 1]) {
+        const { player, rival, tick } = match(seat, 2, 300);
+        const distance = () => Math.hypot(player.x - rival.x, player.z - rival.z);
+        for (let i = 0; i < 73; i++) tick({ dir });
+        for (let i = 0; i < 4; i++) tick();
+        const start = distance();
+        for (let i = 0; i < 10; i++) tick({ depth, dir: -depth * dir });
+        assert.ok(depth * (distance() - start) > 40);
+      }
+});
+
+test('the local shoulder follows W after a swap and a side dash follows the camera', () => {
+  for (const seat of [0, 1])
+    for (const dir of [-1, 1]) {
+      const next = cameraMatch(seat, 2, 820);
+      for (let t = 0; t < 15; t++) next({});
+      next({ press: 'step' });
+      for (let t = 0; t < 21; t++) next({});
+      const start = next({ depth: -1 });
+      let forward;
+      for (let t = 0; t < 55; t++) forward = next({ depth: -1 });
+      assert.ok(forward.gap < start.gap - 320);
+      assert.ok(forward.ahead > 0.48, 'W approached from the far side of the lens');
+      for (let t = 0; t < 9; t++) {
+        const dash = next({ dir, press: t === 0 ? 'dash' : '' });
+        assert.ok(dash.projectedStep * dir > 0);
+      }
+    }
+});
+
 test('movement camera frames the real owner and never rolls around the pair on a long strafe', () => {
   for (const seat of [0, 1])
     for (const guard of [true, false]) {

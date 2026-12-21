@@ -49,6 +49,8 @@ ONLINE VERSUS
 Both players need version 3.5 for online play. Use the latest playtest
 on both computers for timed kunai. If either player uses an earlier
 3.5 build, planted kunai remain reusable until a rewind or round end.
+Both players need this update for Rinnegan sight and the new diagonal
+movement. A room with an older playtest uses its combat rules.
 
 In Online Versus, press Left or Right to choose a fighter and select
 Create Room. Send your friend the six-character code. They choose
@@ -106,7 +108,9 @@ Special                  I                 5
 Echo assist              O                 6
 
 Hold W to close in or S to walk backward while facing your rival.
-Hold A or D to strafe left or right in a straight line. Release both
+A and D move left and right on screen, even after a camera turn.
+Hold a sidestep to move in a straight line. Start a diagonal with W
+to angle toward your rival or S to pull away. Release the movement
 keys to stop. A+L and D+L dash sideways. Hold E before
 or after you start walking. Release E to attack. Hold W or S as you
 tap an action to choose its alternate move, then release the direction
@@ -233,6 +237,11 @@ Amaterasu (25 Ki)        S+O               Down+6
 Susanoo (75 Ki)          W+O               Up+6
 Kirin (after fireball)   W+U               Up+4
 
+Rinnegan sight is always active against Itachi. You see his true
+position and HP. Aim for his real body and break his guard or use
+Amenotejikara to swap with him. His false pause cannot stop your
+combo, and Tsukuyomi cannot trap you. Watch for crows and black fire.
+
 Sasuke blocks like Minato. Release Guard between attacks to let the
 orange bar recover. Use the spread to cover a rival who keeps circling.
 W+L or Up+3 gives Sasuke a normal dash.
@@ -290,8 +299,13 @@ Amaterasu (25)           I                 5
 Tsukuyomi (50)           W+I               Up+5
 Susanoo (75)             S+I               Down+5
 
-Hold E before a strike lands. Your rival sees a convincing double
-and can hit, launch or mark it. Hold E+S to back away behind the
+Against Sasuke, E becomes a regular moving guard. His Rinnegan sees
+through your double, false pause and Tsukuyomi. Failed illusions cost
+no chakra. Use S+U to escape his combos. W+U outside a combo still
+throws shuriken.
+
+Against other fighters, hold E before a strike lands. They see a
+double and can hit, launch or mark it. Hold E+S to back away behind the
 illusion. S alone is a visible backstep. Hold E+W to pass
 through them. S+U shatters the double and reveals you as a flock.
 To attack, release E first, then tap your move. A fresh press of E

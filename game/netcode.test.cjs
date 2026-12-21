@@ -418,7 +418,38 @@ test('both peers replay one planted escape through the middle of a Rinnegan barr
   }
 });
 
-test('delayed W+U ignores the last locked jab and accepts the first free jab on both peers', () => {
+test('Rinnegan, an interrupted counter and a diagonal chase agree through rollback', () => {
+  for (const seat of [0, 1]) {
+    const { battle } = play(
+      seat ? 2 : 3,
+      (b) => {
+        b.intro = 0;
+        b.score = [1, 1];
+        b.clock = 320;
+        b.p[0].x = -65;
+        b.p[1].x = 65;
+        b.p[1 - seat].energy = 100;
+      },
+      (i, t) => ({
+        walk: true,
+        guard: i === seat && t >= 154 && t < 210,
+        press:
+          (i === seat ? { 60: 'eyeCounter', 220: 'barrage' } : { 0: 'barrage', 163: 'step' })[t] ||
+          '',
+        dir: t >= 178 && t < 202 ? -1 : 0,
+        depth: t > 187 && t < 212 ? -1 : 0,
+      }),
+      seat ? 3 : 2,
+    );
+    const itachi = battle.p[seat];
+    assert.ok(itachi.hp < 96.64);
+    assert.equal(itachi.eyeCD, 0);
+    assert.ok(itachi.energy >= 50, 'a resisted illusion spent chakra');
+    assert.equal(battle.p[1 - seat].mindPause, 0);
+  }
+});
+
+test('legacy rooms: delayed W+U ignores the last locked jab and accepts the first free jab on both peers', () => {
   for (const seat of [0, 1]) {
     // The counter becomes active at 63 after hit-stop. Inputs 64–81 are locked.
     for (const jab of [81, 82]) {
@@ -427,6 +458,7 @@ test('delayed W+U ignores the last locked jab and accepts the first free jab on 
       const { battle } = play(
         seat ? 2 : 3,
         (b) => {
+          b.rinneganSight = false;
           b.intro = 0;
           b.clock = 210;
           b.score = [1, 1];

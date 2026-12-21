@@ -10,6 +10,8 @@ The [source build](#build-from-source) adds Cypress Falls and keeps Fire Court a
 
 Minato can plant any number of kunai with **W+U**. Each lasts seven seconds from landing. **S+U** uses up the selected blade, including during a combo escape. Whis can still clear the field with Temporal Do-Over. Online, both players need the updated playtest for timed kunai. Matches with an older 3.5 build keep reusable blades.
 
+A/D and lateral dashes follow the camera through crossovers. W/S still close the gap or retreat. New diagonals use the opponent’s current position. Sasuke’s Rinnegan sees through Itachi’s double, false pause and Tsukuyomi. Against Sasuke, Itachi can guard with **E** or escape a combo with **S+U**. Both players need this playtest for the new matchup and diagonal rules.
+
 In Training, use **G** to cycle through half, quarter and full speed. **Space** freezes or resumes, **.** steps one frame, **H** toggles the HUD and **V** resets the fighters. The [playtest guide](game/Play%20Guide.txt) covers controllers and combos.
 
 ## What’s new in 3.5

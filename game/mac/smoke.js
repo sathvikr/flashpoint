@@ -129,6 +129,33 @@
       }
     }
   }
+  function checkRinnegan() {
+    kind = 3;
+    battle = new Battle(3, 2, 1, true, 3);
+    battle.intro = 0;
+    battle.netSeed = 119;
+    battle.time = 210;
+    openScreen('fight');
+    const [sasuke, itachi] = battle.p;
+    for (let t = 0; t < 18; t++) battle.tick([{ dir: 0 }, { walk: true, dir: 1, guard: true }]);
+    for (const seat of [0, 1]) {
+      battle.localSeat = seat;
+      play();
+      const { rigs, renderer } = Stage.view;
+      if (
+        itachi.veil ||
+        itachi.mode !== 'guard' ||
+        !rigs[3].root.visible ||
+        rigs[4].root.visible ||
+        renderer.getContext().getError()
+      )
+        throw Error('Rinnegan lost sight of the guarding Itachi');
+    }
+    battle.tick([{ dir: 0 }, { dir: 0, press: 'barrage' }]);
+    if (itachi.notice !== 'RINNEGAN' || sasuke.tsuku || itachi.energy !== 50)
+      throw Error('Rinnegan failed to resist Tsukuyomi');
+    report('Verified Rinnegan, moving guard and true body in both views.');
+  }
   function checkCounter() {
     kind = 3;
     battle = new Battle(3, 3, 1, true, 0);
@@ -607,6 +634,7 @@
           if (heading.dot(toward) < 0.96) throw Error('Itachi facing stale target');
           key('KeyD', false);
           checkRasengan();
+          checkRinnegan();
           checkCounter();
           report(
             'PASS W+U pause counter, both views and recovery. Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all four rigs, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, double damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +

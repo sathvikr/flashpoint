@@ -254,8 +254,9 @@ test('Amaterasu spends 25 and its lingering fire is a separate hazard', () => {
   assert.ok(b.hp < before);
   assert.equal(g.zones.length, 0);
 });
-test('a swap, rift and fire can harm the double but cannot move the real Itachi', () => {
+test('legacy rooms let a swap, rift and fire hit the double without moving Itachi', () => {
   const { a, b, g, tick, wait } = duel(3, 2, 310);
+  g.rinneganSight = false;
   const cover = { walk: true, guard: true };
   const home = a.x;
   tick(cover, 'step');
@@ -330,7 +331,7 @@ test('a captured airborne rival stays suspended through a hazard and regains con
 
 test('W+U breaks hit stun on either side, locks only the attacker for 0.3 seconds (18 ticks)', () => {
   for (const seat of [0, 1])
-    for (const rival of [0, 1, 2]) {
+    for (const rival of [0, 1]) {
       const { g, tick } = seat ? duel(rival, 3) : duel(3, rival);
       const caster = g.p[seat],
         victim = g.p[1 - seat];

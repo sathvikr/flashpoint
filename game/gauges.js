@@ -376,7 +376,7 @@ function duelRibbon(x, y, width, height, taper, color) {
   poly(color, x, y, end, y, end - Math.min(width, taper), y + height, x, y + height);
 }
 
-function duelMeters(f, pulse, veil) {
+function duelMeters(f, pulse, veil, pierced) {
   const { hp, energy } = veil || f;
   const life = clamp(hp / 100, 0, 1);
   const power = clamp(energy / 100, 0, 1);
@@ -443,8 +443,9 @@ function duelMeters(f, pulse, veil) {
   }
   // Whis has no guard fatigue. His shield occupies that same position,
   // draining while cast and filling again as the cooldown expires.
+  const eyeMeter = f.id === 3 && !pierced;
   const guard = clamp(
-    f.id === 3
+    eyeMeter
       ? 1 - f.eyeCD / 360
       : whis
         ? f.barrier > 0
@@ -454,14 +455,13 @@ function duelMeters(f, pulse, veil) {
     0,
     1,
   );
-  const defensive =
-    f.id === 3
-      ? ['#ffd1a8', '#ff6b4c', '#bd002d']
-      : !whis
-        ? ['#ffea83', '#ff9d27', '#ec5614']
-        : f.barrier > 0
-          ? ['#fffefb', '#89fbff', '#17cfeb']
-          : ['#e5dcff', '#bb8bff', '#7c4ff2'];
+  const defensive = eyeMeter
+    ? ['#ffd1a8', '#ff6b4c', '#bd002d']
+    : !whis
+      ? ['#ffea83', '#ff9d27', '#ec5614']
+      : f.barrier > 0
+        ? ['#fffefb', '#89fbff', '#17cfeb']
+        : ['#e5dcff', '#bb8bff', '#7c4ff2'];
   const dash = clamp(1 - f.cd / 28, 0, 1);
   duelRibbon(86, 71, 134, 10, 8, black);
   duelRibbon(86, 73, 128, 6, 5, whis ? '#302848' : '#60351e');
@@ -637,6 +637,21 @@ function sharingan(ready) {
     c.rotate(tau / 3);
   }
   duelDisk(2.5, black);
+  c.restore();
+}
+
+function duelGuard(f, side, controls) {
+  const ready = !f.stun && !f.airborne && ['idle', 'run', 'guard', 'charge'].includes(f.mode);
+  const key = ready && controls !== null ? ['E', '0', 'RT'][controls] + '  ' : '';
+  c.save();
+  c.translate(303, 22);
+  sharingan(false);
+  poly(black, -12, 11, 8, -12, 12, -11, -8, 12);
+  poly('#ddc5ff', -11, 11, 10, -12, 11, -10, -8, 11);
+  c.restore();
+  c.save();
+  c.scale(side, 1);
+  txt(key + 'GUARD', 371 * side, 22, 16, ready ? '#ffdf87' : '#afa4b5', 'center', display, 2, 0.09);
   c.restore();
 }
 
@@ -886,12 +901,15 @@ function duelSide(b, f, index, pulse) {
   poly(colors[f.id], 97, 36, 102, 34, 298, 34, 279, 36);
   duelInk(446, 56, 117, 17, '#0a0b13e8', 11);
   duelInk(278, 69, 95, 17, '#10101af0', 41);
-  duelMeters(f, pulse, veil);
-  const combo = !b.ending && !f.tsuku && !f.mindPause && inCombo(f, b.p[1 - index]);
+  const rival = b.p[1 - index];
+  const pierced = f.id === 3 && b.piercesGenjutsu(rival);
+  duelMeters(f, pulse, veil, pierced);
+  const combo = !b.ending && !f.tsuku && !f.mindPause && inCombo(f, rival);
   let escape;
   if (f.id === 3) {
     escape = shown.energy >= FLIGHT_COST && !f.flight;
-    duelEye(shown, side, pulse, controls, b.p[1 - index]);
+    if (pierced) duelGuard(f, side, controls);
+    else duelEye(shown, side, pulse, controls, rival);
   } else if (f.id === 2) {
     const available = !b.ending && f.hp > 0 && f.mode !== 'down';
     escape = available && !f.swapCD && f.energy >= SWAP_COST;
@@ -951,6 +969,15 @@ function duelSide(b, f, index, pulse) {
     );
     c.restore();
   } else if (combo && local && escape) duelComboPrompt(f, controls, side);
+  else if (!b.ending && rival.id === 3 && b.piercesGenjutsu(f)) {
+    // The passive stays active even when Swap is on cooldown. Action prompts take priority.
+    duelInk(405, 74, 142, 22, '#190e30ef', 81);
+    duelRibbon(405, 74, 6, 22, 5, '#cba9ff');
+    c.save();
+    c.scale(side, 1);
+    txt('RINNEGAN', 471 * side, 85, 16, '#e1caff', 'center', display, 2, 0.09);
+    c.restore();
+  }
   duelMedallion(f, side, pulse);
   // Only the caster gets a countdown. The victim sees an ordinary pause.
   if ((f.tsuku || (f.mindPause && !local)) && !b.ending) duelCaptive(f, side);

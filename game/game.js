@@ -601,7 +601,7 @@ const guides = [
         'Land Great Fire Assault first. Call lightning within six seconds.',
       ],
     ],
-    tip: 'Swap during an incoming strike to interrupt it. You can stand in your own flames and swap your rival into them.',
+    tip: 'Swap through attacks or pull a rival into your flames. Rinnegan sees through Itachi’s double, false pause and Tsukuyomi.',
   },
   {
     heading: 'Itachi Uchiha',
@@ -636,7 +636,7 @@ const guides = [
         'Replace the diving kick with a Fireball at no chakra cost.',
       ],
     ],
-    tip: 'Your double takes the hits. Only you see your real position and HP. In Local Versus both players see the double alone.',
+    tip: 'Against Sasuke, E guards your real body. Use S+U to escape a combo. His Rinnegan sees through all three illusions.',
   },
   {
     heading: 'Combo routes',
@@ -840,9 +840,11 @@ function play() {
     if (kind === 2) return practice.draw();
     if (!battle.cut && !battle.impactSide && !battle.ending && battle.time < 357) {
       const fighter = battle.p[0].id;
-      const defense = ['Guard', 'Instinct', 'Guard', 'Genjutsu'][fighter];
+      const pierced = fighter === 3 && battle.piercesGenjutsu(battle.p[1]);
+      const defense = ['Guard', 'Instinct', 'Guard', pierced ? 'Guard' : 'Genjutsu'][fighter];
       let technique;
-      if (fighter === 3)
+      if (pierced) technique = 'S+U  Crows    S+I  Susanoo';
+      else if (fighter === 3)
         technique = canCounter(battle.p[0])
           ? 'W+U  Counter    S+U  Crows'
           : 'S+U  Crows    W+I  Tsukuyomi';
@@ -995,7 +997,7 @@ function roundMenu(remaining = 0, side = -1) {
   c.restore();
 }
 function heading(i) {
-  return i ? 1 : Stage.strafeSign(battle, controls[i].guarded());
+  return Stage.strafeSign(battle, controls[i].guarded(), i);
 }
 function readControls(map, i) {
   const control = controls[i];

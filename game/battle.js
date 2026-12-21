@@ -420,6 +420,8 @@ class Battle {
     // The room handshake selects compatible rules for older 3.5 peers.
     this.guardSpacing = kind !== 3;
     this.timedKunai = true;
+    this.rinneganSight = true;
+    this.lockOnSteering = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -459,6 +461,9 @@ class Battle {
     this.action = null;
     if (this.kind === 2) this.p[0].energy = 100;
     if (!this.silent) Sound.play('round');
+  }
+  piercesGenjutsu(target) {
+    return this.rinneganSight && target.id === 2;
   }
   showTruth(f) {
     return this.kind === 2 || (this.kind !== 1 && this.p[this.localSeat ?? 0] === f);
@@ -545,16 +550,18 @@ class Battle {
     if (a.tsuku || a.mindPause) return neutral;
     if (a.flight) return { ...neutral, walk: true, depth: -1, press: a.flight >= 24 ? 'step' : '' };
     if (a.veil) return { ...neutral, walk: true, depth: -1, guard: --a.defend > 0 };
+    const canFool = !this.piercesGenjutsu(b);
+    const useCounter = canFool && counterRange(a, b);
     if (
       canCounter(a) &&
       b.combo >= 3 &&
-      a.energy >= (counterRange(a, b) ? COUNTER_COST : FLIGHT_COST) &&
+      a.energy >= (useCounter ? COUNTER_COST : FLIGHT_COST) &&
       a.stun === 6 &&
       Math.random() < 0.18 + 0.18 * lv
     )
       return {
         ...neutral,
-        press: counterRange(a, b) ? 'eyeCounter' : 'step',
+        press: useCounter ? 'eyeCounter' : 'step',
       };
     // Only risk charging at a distance, and release before an incoming shot.
     if (
@@ -611,7 +618,12 @@ class Battle {
                   ? 'super'
                   : 'barrage';
         else if (a.id === 3)
-          press = a.energy >= 75 && d < 460 ? 'nova' : !a.eyeCD && d < 540 ? 'barrage' : 'super';
+          press =
+            a.energy >= 75 && d < 460
+              ? 'nova'
+              : canFool && !a.eyeCD && d < 540
+                ? 'barrage'
+                : 'super';
         else press = b.mark ? ['super', 'barrage', 'nova'][Math.floor(random(3))] : 'super';
       } else if (b.mark && canTag(a, b) && (a.mode === 'tag' || r < 0.43)) press = 'shot';
       else if (d < 192) press = r < 0.49 ? 'jab' : r < 0.85 ? 'heavy' : 'jump';
@@ -1321,6 +1333,7 @@ class Battle {
   eyeCounter(a, b) {
     if (!this.counterWindow(a)) return;
     a.counterUntil = -1;
+    if (this.piercesGenjutsu(b)) return this.refuse(a, 'RINNEGAN');
     if (!counterRange(a, b)) return this.refuse(a, 'OUT OF RANGE');
     if (a.energy < COUNTER_COST) return this.refuse(a, 'NEED ' + COUNTER_COST + ' CHAKRA');
     a.energy -= COUNTER_COST;
@@ -1427,6 +1440,19 @@ class Battle {
       this.settle = 12;
       return;
     }
+    // After a cross-up the previous sidestep may point straight at the
+    // opponent. Reacquire before the next strafe, leaving held lanes alone.
+    if (
+      this.lockOnSteering &&
+      !this.film &&
+      this.p.some((f) => f.move || f.mode === 'dash' || f.mode === 'run')
+    ) {
+      const { x, z } = this.axis;
+      const side = sign(this.moveAxis.x * x + this.moveAxis.z * z);
+      this.moveAxis = { x: x * side, z: z * side };
+      this.settle = 0;
+      return;
+    }
     if (this.settle) {
       this.settle--;
       return;
@@ -1448,7 +1474,7 @@ class Battle {
     const side = input.dir || 0,
       forward = -(input.depth || 0);
     f.steering = side ? f.steering || this.moveAxis : null;
-    const lane = f.steering || this.moveAxis;
+    let lane = f.steering || this.moveAxis;
     let dx = rival.x - f.x,
       dz = rival.z - f.z;
     const gap = Math.hypot(dx, dz);
@@ -1464,8 +1490,13 @@ class Battle {
       if (!f.pass || f.pass.forward !== forward || f.pass.side !== side) {
         if (side) {
           const facing = sign(dx * lane.x + dz * lane.z);
-          dx = lane.x * facing;
-          dz = lane.z * facing;
+          // The opponent may now be far off the original sidestep axis.
+          // Aim a fresh diagonal at their current bearing, then hold it.
+          if (this.lockOnSteering) f.steering = lane = { x: dx * facing, z: dz * facing };
+          else {
+            dx = lane.x * facing;
+            dz = lane.z * facing;
+          }
         }
         f.pass = { x: dx, z: dz, forward, side };
       }
@@ -1727,8 +1758,11 @@ class Battle {
       !(!a.id && input.press === 'chase' && combo)
     )
       input = { ...input, press: '' };
+    // Against the Rinnegan, guard with the real body. Aim, damage and
+    // both players' health bars then track the same moving fighter.
+    const canConceal = a.id === 3 && !this.piercesGenjutsu(b);
     if (
-      a.id === 3 &&
+      canConceal &&
       input.guard &&
       !a.veil &&
       !a.airborne &&
@@ -1798,8 +1832,8 @@ class Battle {
     if (quickSlash) key = 'step';
     if (a.id && key === 'chase') key = 'dash';
     const dashCooling = key !== 'chase' && a.cd > 0;
-    if (a.id === 3 && key === 'barrage' && a.eyeCD) {
-      this.refuse(a, 'EYE RECOVERING');
+    if (a.id === 3 && key === 'barrage' && (!canConceal || a.eyeCD)) {
+      this.refuse(a, canConceal ? 'EYE RECOVERING' : 'RINNEGAN');
       key = '';
     }
     if (
@@ -1929,7 +1963,7 @@ class Battle {
     }
     if (
       input.guard &&
-      a.id !== 3 &&
+      !canConceal &&
       (a.id === 1 || !a.airborne) &&
       (!key || (dashCommands.includes(key) && dashCooling) || key === 'assist')
     ) {

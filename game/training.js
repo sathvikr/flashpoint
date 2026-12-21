@@ -47,9 +47,10 @@ const practice = {
   },
   draw() {
     if (!battle.cut && !battle.impactSide) {
+      const meter = battle.p[0].id === 3 ? 'Chakra' : 'Ki';
       const controls = [
         ['KeyT', pads.active[0] ? 'VIEW' : 'T', 'Dummy shot'],
-        ['KeyR', 'R', battle.finiteTraining ? 'Normal Ki' : 'Unlimited Ki'],
+        ['KeyR', 'R', (battle.finiteTraining ? 'Normal ' : 'Unlimited ') + meter],
         ['KeyV', 'V', 'Reset'],
         ['KeyG', 'G', this.speed + '×'],
         ['Space', 'SPACE', this.frozen ? 'Resume' : 'Freeze'],

@@ -357,8 +357,9 @@ const Stage = (() => {
     hide() {
       if (renderer) renderer.domElement.hidden = true;
     },
-    strafeSign(b, guard) {
-      return strafeSign(b, guard, previous === b.p ? direct?.strafeSign : 1);
+    strafeSign(b, guard, seat) {
+      const current = seat ? direct?.secondSign : direct?.strafeSign;
+      return strafeSign(b, guard, previous === b.p ? current : 1);
     },
     get view() {
       return { camera, renderer, rigs, scene };

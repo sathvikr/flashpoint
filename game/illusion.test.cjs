@@ -10,6 +10,7 @@ const vm = require('node:vm');
 function match(owner, opponent = 0, gamepad = false) {
   const labels = [],
     sounds = [];
+  let guardWidth;
   const pen = new Proxy(
     { fillText: (s) => labels.push(s) },
     {
@@ -25,6 +26,11 @@ function match(owner, opponent = 0, gamepad = false) {
   });
   for (const name of ['battle.js', 'paint.js', 'gauges.js'])
     vm.runInContext(readFileSync(join(__dirname, name), 'utf8'), runtime, { filename: name });
+  const ribbon = runtime.duelRibbon;
+  runtime.duelRibbon = (x, y, w, ...rest) => {
+    if (x === 86 && y === 73) guardWidth = w;
+    ribbon(x, y, w, ...rest);
+  };
   const Battle = vm.runInContext('Battle', runtime);
   const b = new Battle(3, owner ? opponent : 3, 1, true, owner ? 3 : opponent);
   b.localSeat = 1 - owner;
@@ -56,7 +62,7 @@ function match(owner, opponent = 0, gamepad = false) {
       sounds,
     });
   }
-  return { itachi, rival: b.p[1 - owner], hud, advance };
+  return { b, itachi, rival: b.p[1 - owner], hud, advance, guardWidth: () => guardWidth };
 }
 
 for (const owner of [0, 1]) {
@@ -146,5 +152,33 @@ test('gamepad move prompts match the directional chords for both online seats', 
     other.rival.energy = 50;
     other.rival.storm = 90;
     assert.ok(sasuke().includes('↑+X'));
+  }
+});
+
+test('Rinnegan replaces Itachi’s illusion prompts and cooldown with his real guard', () => {
+  for (const owner of [0, 1]) {
+    const sasuke = 1 - owner;
+    const { b, itachi, rival, hud, guardWidth } = match(owner, 2);
+    itachi.guard = 15;
+    assert.match(hud(owner).join(' '), /E\s+GUARD/);
+    assert.equal(guardWidth(), 96);
+    assert.ok(hud(owner, 1).includes((owner ? '0' : 'E') + '  GUARD'));
+    assert.ok(hud(sasuke).includes('GUARD'));
+    assert.ok(hud(sasuke, 3, sasuke).includes('RINNEGAN'));
+    assert.ok(hud(owner, 1, sasuke).includes('RINNEGAN'));
+    assert.doesNotMatch(hud(owner).join(' '), /TSUKUYOMI|DOUBLE/);
+    assert.match(match(owner, 2, true).hud(owner).join(' '), /RT\s+GUARD/);
+    itachi.set('hit');
+    itachi.stun = 10;
+    assert.doesNotMatch(hud(owner).join(' '), /COUNTER|E\s+GUARD/);
+    assert.ok(hud(owner).includes('S+U'));
+    const duringCombo = hud(sasuke, 3, sasuke);
+    assert.ok(duringCombo.includes('SWAP') && !duringCombo.includes('RINNEGAN'));
+    rival.swapCD = 26;
+    assert.ok(hud(sasuke, 3, sasuke).includes('RINNEGAN'));
+    b.rinneganSight = false;
+    assert.match(hud(owner).join(' '), /W\+U\s+COUNTER/);
+    assert.equal(guardWidth(), 128);
+    assert.ok(!hud(sasuke, 3, sasuke).includes('RINNEGAN'));
   }
 });

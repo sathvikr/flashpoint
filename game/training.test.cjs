@@ -29,9 +29,14 @@ function training(fighter = 0) {
       `
     let paints=0;
     function play(){paints++;}
+    const labels=[];
+    function txt(s){labels.push(s);}
+    function shade(){}
+    function poly(){}
+    function region(){}
     function rect(){}
     function brush(){}
-    const black='';
+    const black='', gold='', plain='', paper='';
     ready=true;
     choice=fighter;
     rival=fighter===3?0:3;
@@ -46,7 +51,7 @@ function training(fighter = 0) {
       input(key);
       controls[0].up(key);
     }
-    ({wait,tap,back,practice,battle,controls,state:()=>({t,carry,paints,screenName})})
+    ({wait,tap,back,practice,battle,controls,labels,state:()=>({t,carry,paints,screenName})})
   `,
     runtime,
   );
@@ -118,4 +123,16 @@ test('a frozen illusion can be stepped or resumed, with no actionable pause menu
   assert.equal(battle.p[0].mindPause, 0);
   tap('KeyP');
   assert.equal(state().screenName, 'pause');
+});
+
+test('training names Itachi’s meter consistently with the fight HUD', () => {
+  for (const fighter of [2, 3]) {
+    const { practice, labels, tap } = training(fighter);
+    const meter = fighter === 3 ? 'Chakra' : 'Ki';
+    practice.draw();
+    assert.ok(labels.includes('Unlimited ' + meter));
+    tap('KeyR');
+    practice.draw();
+    assert.ok(labels.includes('Normal ' + meter));
+  }
 });

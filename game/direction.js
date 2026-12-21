@@ -21,10 +21,20 @@ function shoulderSide(b) {
 // Convert the local key before the input is sent. Both peers still simulate
 // the same signed world movement independent of which camera they render.
 function strafeSign(b, guard, current) {
-  if (b.kind === 1 || b.film) return 1;
-  const f = b.p[b.localSeat ?? 0];
-  if (f.id !== 3) return 1;
-  if (guard && !f.veil && !f.guardLatch && !f.flight && !f.stun && !f.airborne)
+  if (b.film) return 1;
+  const seat = b.localSeat ?? 0;
+  const f = b.p[seat];
+  if (
+    b.kind !== 1 &&
+    f.id === 3 &&
+    guard &&
+    !b.piercesGenjutsu(b.p[1 - seat]) &&
+    !f.veil &&
+    !f.guardLatch &&
+    !f.flight &&
+    !f.stun &&
+    !f.airborne
+  )
     return shoulderSide(b);
   return current ?? 1;
 }
@@ -179,7 +189,7 @@ window.makeDirector = function (camera) {
     const range = curve(0.52, 4.45, half);
     const drift = 0.095 * sin(seconds * 0.77) + 0.037 * sin(seconds * 1.19);
     const bearing = atan2(-b.axis.z, b.axis.x);
-    const lead = (b.kind === 1 && !b.film ? 0.6 : 1) * (a.face || 1);
+    const lead = (b.kind === 1 && !b.film ? 0.6 : 1) * (local.face || 1);
     let goal =
       bearing +
       drift -
@@ -223,7 +233,7 @@ window.makeDirector = function (camera) {
     const lane = owner?.veil.steering || b.moveAxis;
     // Finish handing the view back even if the other fighter is still in
     // recovery. Keep the chosen side while idle or continuing a sidestep.
-    const returning = !reset && (shoulder > 0 || (mirror < 0 && !swing));
+    const returning = !reset && shoulder > 0;
     const steering = !!owner || returning || !!b.settle || b.p.some((f) => f.flight || f.steering);
     const walking =
       !b.film &&
@@ -251,9 +261,23 @@ window.makeDirector = function (camera) {
       goal = half < 0.16 && !entering ? yaw : rear + clamp(wrap(aim - rear), -1.04, 1.04);
       if (entering && (cos(goal - yaw) < 0 || mirror * sin(travelBearing - yaw) < 0)) yaw = goal;
     } else {
-      if (reset || !walking) mirror = 1;
-      if (walking)
-        goal = travelBearing - mirror * (0.78 + 0.41 * range) + 0.026 * sin(seconds * 0.71);
+      // A strike or swap may have carried the lens across the movement
+      // axis. Resume from the shoulder that is actually on screen.
+      if (reset) mirror = 1;
+      else if (walking && !shoulder) {
+        if (local.steering) mirror = frame.strafeSign ?? mirror;
+        else if (b.kind === 1 && b2.steering) mirror = frame.secondSign ?? mirror;
+        else if (local.mode === 'run' && !local.pass) mirror = shoulderSide(b);
+        else mirror = sign(sin(travelBearing - yaw));
+      }
+      if (walking) {
+        const tilt = 0.78 + 0.41 * range;
+        // Finish revealing the real Itachi before turning a held sidestep.
+        goal =
+          returning && local.steering
+            ? yaw
+            : travelBearing - mirror * tilt + 0.026 * sin(seconds * 0.71);
+      }
     }
     shoulder = owner ? 1 : reset || !walking ? 0 : max(0, shoulder - dt / 18);
     const changing = abs(a.vz) + abs(b2.vz) > 1;
@@ -587,7 +611,6 @@ window.makeDirector = function (camera) {
       lens = lerp(lens, 44, shoulder);
       roll *= 1 - shoulder;
     }
-    frame.strafeSign = mirror;
     if (portrait && b.entrance && !b.victory) {
       // A short tracking move when the selected fighter changes.
       lens += 3.9 * b.entrance;
@@ -668,6 +691,19 @@ window.makeDirector = function (camera) {
         camera.updateMatrixWorld();
       }
     }
+    // Perspective can put a fighter on the opposite side of the vanishing
+    // point from the other fighter. Project a step at each player’s torso.
+    if (!portrait && !b.film && !b.cut && !orbit && seat < 0) {
+      const projectedSign = (f) => {
+        const lane = (f === owner ? f.veil : f).steering || b.moveAxis;
+        eyeSpace.copy(track(f)).y += 1;
+        eyeSpace.applyMatrix4(camera.matrixWorldInverse);
+        offset.set(-lane.z, 0, lane.x).transformDirection(camera.matrixWorldInverse);
+        return sign(eyeSpace.x * offset.z - eyeSpace.z * offset.x);
+      };
+      frame.strafeSign = projectedSign(local);
+      if (b.kind === 1) frame.secondSign = projectedSign(b2);
+    } else if (reset) frame.strafeSign = frame.secondSign = 1;
   }
   return frame;
 };

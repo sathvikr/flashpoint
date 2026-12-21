@@ -119,6 +119,8 @@ async function start(peers, id) {
     assert.equal(games.at(-1).localSeat, session.seat);
     assert.equal(games.at(-1).guardSpacing, true);
     assert.equal(games.at(-1).timedKunai, true);
+    assert.equal(games.at(-1).rinneganSight, true);
+    assert.equal(games.at(-1).lockOnSteering, true);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
 }
@@ -231,6 +233,30 @@ test('an earlier playtest keeps reusable kunai even with current movement rules'
   game.flyToBlade(minato, whis, game.anchors[0]);
   assert.equal(minato.x, 420);
   assert.equal(game.anchors.length, 1);
+  host.session.close(false);
+});
+
+test('an older timed-kunai peer negotiates the original Sasuke matchup and steering', () => {
+  const host = client('ws://127.0.0.1', 0, 3);
+  const hello = {
+    t: 'hello',
+    v: 8,
+    seat: 1,
+    fighter: 2,
+    seed: 4,
+    guardSpacing: true,
+    timedKunai: true,
+  };
+  host.session.receive(JSON.stringify(hello));
+  host.session.localReady = true;
+  host.session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 2 }));
+  const game = host.games[0];
+  assert.equal(game.timedKunai, true);
+  assert.equal(game.rinneganSight, false);
+  assert.equal(game.lockOnSteering, false);
+  game.intro = 0;
+  game.tick([{ guard: true, walk: true }, {}]);
+  assert.ok(game.p[0].veil);
   host.session.close(false);
 });
 
