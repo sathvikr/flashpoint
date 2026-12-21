@@ -177,7 +177,7 @@ window.makeDirector = function (camera) {
     );
     push = lerp(push, max(aim * 0.65, pulse), approach(0.42));
     const range = curve(0.52, 4.45, half);
-    const drift = 0.19 * sin(seconds * 0.94) + 0.068 * sin(seconds * 1.61);
+    const drift = 0.095 * sin(seconds * 0.77) + 0.037 * sin(seconds * 1.19);
     const bearing = atan2(-b.axis.z, b.axis.x);
     const lead = (b.kind === 1 && !b.film ? 0.6 : 1) * (a.face || 1);
     let goal =
@@ -284,8 +284,8 @@ window.makeDirector = function (camera) {
     const depth = half * sin(relative),
       parallel = half * cos(relative);
     let margin =
-      4.52 + 0.37 * up - 0.07 * range - 0.64 * beat - 0.66 * impact + 0.3 * cos(seconds * 0.73);
-    margin = lerp(margin, 3.87 + 0.37 * up - 0.42 * push + 0.28 * (following ? 1 : 0), fightWeight);
+      3.81 + 0.39 * up + 0.08 * range - 0.34 * beat - 0.36 * impact + 0.072 * cos(seconds * 0.73);
+    margin = lerp(margin, 3.46 + 0.37 * up - 0.33 * push + 0.28 * (following ? 1 : 0), fightWeight);
     const slamWeight =
       marker?.attack === 'barrage' && launchAge < 22
         ? curve(0, 6, launchAge) * (1 - curve(10, 22, launchAge))
@@ -318,7 +318,7 @@ window.makeDirector = function (camera) {
     front.set(sin(yaw), 0, cos(yaw));
     side.set(front.z, 0, -front.x);
     look.copy(p).lerp(other, 0.5);
-    look.y = 1.08 + 0.54 * up + 0.08 * range + 0.16 * rewind;
+    look.y = 1.004 + 0.54 * up + 0.04 * range + 0.16 * rewind;
     look.addScaledVector(side, ((depth * parallel) / distance) * 0.81);
     // The defender is the visual anchor while Minato is gone. Follow the
     // incoming wrist/heel through contact, then hand off to the launched body.
@@ -382,7 +382,24 @@ window.makeDirector = function (camera) {
       roll = b.impactSide * lerp(0.21, -0.12, u);
       lens = 41.5 - 1.8 * u;
     }
-    if (portrait && !a.id) {
+    if (portrait && b.victory) {
+      const hero = rigs[a.id];
+      const u = curve(0, 53, clock - b.arrived);
+      const arc =
+        [0.31, -0.11, -0.24, 0.067][a.id] +
+        (a.id === 2 ? 0.78 : -0.6) * (1 - u) +
+        0.032 * sin(0.84 * seconds);
+      front.set(sin(arc), 0, cos(arc)).applyQuaternion(hero.root.quaternion);
+      side.set(front.z, 0, -front.x);
+      hero.bones.head.getWorldPosition(look);
+      const range = [1.65, 2.03, 1.74, 1.82][a.id] + 0.85 * (1 - u);
+      look.addScaledVector(side, -0.285 * range);
+      look.y -= 0.208 + 0.13 * (1 - u);
+      camera.position.copy(look).addScaledVector(front, range);
+      camera.position.y += -0.26 + 0.33 * u;
+      lens = 37.5;
+      roll = 0.09 * (1 - u) - 0.018;
+    } else if (portrait && !a.id) {
       // Bring the grip into the foreground while keeping the blade clear
       // of the menu and the brush-stroke nameplate.
       const arc = 0.322 + 0.023 * sin(seconds * 0.63);
@@ -404,7 +421,7 @@ window.makeDirector = function (camera) {
         !portrait && (b.action.id === 3 ? b.action.mode !== 'nova' : b.action.mode === 'nova');
       const chidori = !portrait && b.action.mode === 'super';
       const arc = portrait
-        ? 0.27 + 0.045 * sin(seconds * 0.74)
+        ? 0.12 + 0.041 * sin(seconds * 0.74)
         : eye
           ? 0.6 - 0.7 * u
           : -0.65 + 1.17 * u;
@@ -412,8 +429,8 @@ window.makeDirector = function (camera) {
       side.set(front.z, 0, -front.x);
       r.bones.head.getWorldPosition(look);
       if (portrait) {
-        look.addScaledVector(side, -0.66);
-        look.y -= 0.342;
+        look.addScaledVector(side, -0.46);
+        look.y -= 0.242;
       } else if (!eye) {
         r.bones.handL.getWorldPosition(trace);
         look.lerp(trace, chidori ? 0.1 + 0.17 * u : 0.14 + 0.25 * u);
@@ -422,7 +439,7 @@ window.makeDirector = function (camera) {
         .copy(look)
         .addScaledVector(
           front,
-          portrait ? 2.23 : eye ? 1.29 - 0.69 * u : chidori ? 1.66 - 0.46 * u : 1.62 + 0.97 * u,
+          portrait ? 1.78 : eye ? 1.29 - 0.69 * u : chidori ? 1.66 - 0.46 * u : 1.62 + 0.97 * u,
         );
       camera.position.y += portrait
         ? 0.155
@@ -458,14 +475,14 @@ window.makeDirector = function (camera) {
       const u = portrait
         ? 0.47 + 0.22 * sin(seconds)
         : clamp((38 - b.cut + clock - b.time) / 38, 0, 1);
-      const arc = portrait ? 0.96 * (1 - 0.98 * u) : -1.13 + 0.65 * u;
+      const arc = portrait ? 0.026 + 0.076 * sin(0.82 * seconds) : -1.13 + 0.65 * u;
       front.set(sin(arc), 0, cos(arc)).applyQuaternion(actor.root.quaternion);
       side.set(front.z, 0, -front.x);
       actor.bones.head.getWorldPosition(look);
-      look.y -= portrait ? 0.44 : 0.102 + 0.176 * u;
-      if (portrait) look.addScaledVector(side, -0.72);
+      look.y -= portrait ? 0.242 : 0.102 + 0.176 * u;
+      if (portrait) look.addScaledVector(side, -0.6);
       else look.addScaledVector(side, -0.08);
-      camera.position.copy(look).addScaledVector(front, portrait ? 3.21 : 1.17 + 0.82 * u);
+      camera.position.copy(look).addScaledVector(front, portrait ? 2.25 : 1.17 + 0.82 * u);
       camera.position.y += portrait ? 0.12 : 0.28 - 0.46 * u;
       lens = portrait ? 39 : 40 - 2 * u;
       roll = portrait ? 0 : -0.125 + 0.19 * u;
@@ -571,6 +588,30 @@ window.makeDirector = function (camera) {
       roll *= 1 - shoulder;
     }
     frame.strafeSign = mirror;
+    if (portrait && b.entrance && !b.victory) {
+      // A short tracking move when the selected fighter changes.
+      lens += 3.9 * b.entrance;
+      roll -= 0.043 * b.entrance;
+      camera.position.y -= 0.097 * b.entrance;
+    }
+    // The wide camera keeps tracking underneath both close-ups. Cut to
+    // it early enough to let players read the opening distance.
+    const seat = openingSeat(b);
+    if (seat >= 0) {
+      const rig = rigs[b.p[seat].id];
+      const u = (clock - ENTRANCE_TICKS * seat) / ENTRANCE_TICKS;
+      const dir = seat ? -1 : 1;
+      const arc = dir * lerp(-0.47, -0.11, curve(0, 1, u));
+      front.set(sin(arc), 0, cos(arc)).applyQuaternion(rig.root.quaternion);
+      side.set(front.z, 0, -front.x);
+      rig.bones.head.getWorldPosition(look);
+      look.addScaledVector(side, dir * (0.24 - 0.115 * u));
+      look.y -= 0.147 - 0.113 * u - (b.p[seat].id === 1 ? 0.095 : 0);
+      camera.position.copy(look).addScaledVector(front, 1.97 - 0.74 * (1 - (1 - u) ** 2));
+      camera.position.y += -0.21 + 0.322 * u;
+      lens = 39 - 5 * u;
+      roll = dir * (0.092 - 0.136 * u);
+    }
     // Damped, time-continuous impact noise, never per-render randomness.
     const shake = b.shake * 0.0036;
     camera.position.x += shake * sin(clock * 1.83);
@@ -581,7 +622,7 @@ window.makeDirector = function (camera) {
     camera.rotateZ(roll + shake * 0.14 * sin(clock * 1.41));
 
     camera.updateMatrixWorld();
-    if (!b.cut && !portrait && !contact && !orbit) {
+    if (!b.cut && !portrait && !contact && !orbit && seat === -1) {
       const tanY = Math.tan((camera.fov * Math.PI) / 360),
         tanX = tanY * camera.aspect;
       let need = 0;

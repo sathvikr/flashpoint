@@ -1277,17 +1277,21 @@ window.makeWorld3D = function makeWorld3D(scene) {
     structure,
     new T.ShaderMaterial({
       side: T.DoubleSide,
-      uniforms: { wash: { value: wash }, art: { value: art }, time: clock },
+      uniforms: { wash: { value: wash }, art: { value: art }, time: clock, cheer: { value: 0 } },
       vertexShader: `
       attribute vec3 pigment,coord;
       varying vec3 ink,world;
       varying vec2 st;
-      uniform float time;
+      uniform float time, cheer;
       void main(){
         world=position;ink=pigment;st=coord.xy;
         float phase=time*2.6+world.z*1.5+world.x*.67;
         if(coord.z>=0.)world.xz+=coord.z*vec2(.32+.59*sin(phase),.28*cos(phase));
-        if(st.x>=0.&&st.y>.627)world.y+=.035*sin(world.x*1.81+world.z*3.5+time*3.1)*cos(phase+time);
+        if(st.x>=0.&&st.y>.627) {
+          float row=world.x*1.81+world.z*3.5;
+          world.y+=.035*sin(row+time*3.1)*cos(phase+time);
+          world.y+=cheer*(.137+.086*sin(time*9.+row)*cos(phase));
+        }
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
       fragmentShader: `uniform sampler2D art,wash;
@@ -1502,6 +1506,16 @@ window.makeWorld3D = function makeWorld3D(scene) {
     pts.setY(i, slope(d) - 0.015 + (d > 4.5 ? range(-0.13, 0.12) : 0));
   }
   addStone(floor, true);
+  const courtDetails = makeCourtDetails(scene);
+  const falls = makeCypressFalls(
+    scene,
+    clock,
+    wash,
+    sky.material.uniforms.storm,
+    outputPaint,
+    stone,
+    foliage,
+  );
   // Tsukuyomi replaces the scenery only on the captured player's screen.
   // The lower hemisphere is a rippled reflection. The skinned silhouette
   // and every sword have independent reflections in the same plane.
@@ -1683,6 +1697,11 @@ window.makeWorld3D = function makeWorld3D(scene) {
       swords.material.uniforms.shared.value = privateView ? 0 : 1;
     }
     clock.value = seconds;
+    courtDetails(b, seconds * 60, privateView);
+    const age = b.beat ? seconds * 60 - b.beat.at : 0;
+    const cheer = b.ending ? 1.12 : b.beat?.launch ? 1 : b.beat?.guard ? 0 : 0.31;
+    stadium.material.uniforms.cheer.value =
+      cheer * T.MathUtils.smoothstep(age, 5, 18) * (1 - T.MathUtils.smoothstep(age, 28, 74));
     const storm = b?.p.find((f) => f.mode === 'kirin');
     sky.material.uniforms.storm.value =
       storm && !portrait
@@ -1691,7 +1710,10 @@ window.makeWorld3D = function makeWorld3D(scene) {
           : 1 - T.MathUtils.smoothstep(storm.t, 38, 65)
         : 0;
     portraitWorld.visible = portrait;
-    const day = !portrait && !privateView;
-    if (daylight[0].visible !== day) daylight.forEach((mesh) => (mesh.visible = day));
+    // The location is purely visual and never enters a rollback snapshot.
+    const field = !portrait && !privateView;
+    const court = field && arenaIndex === 1;
+    if (daylight[0].visible !== court) daylight.forEach((mesh) => (mesh.visible = court));
+    falls(field && !court, b);
   };
 };

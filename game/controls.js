@@ -1,0 +1,205 @@
+'use strict';
+
+// The same command stream feeds training, local play and netcode. Keep
+// device state outside the simulated battle, including during rollback.
+const keys = [
+  ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO', 'KeyE', 'KeyM'],
+  [
+    'ArrowLeft',
+    'ArrowRight',
+    'ArrowUp',
+    'ArrowDown',
+    'Digit1',
+    'Digit2',
+    'Digit3',
+    'Digit4',
+    'Digit5',
+    'Digit6',
+    'Digit0',
+    'Digit7',
+  ],
+];
+const actions = [
+  ['jab', 'jump', 'dash', 'shot', 'super', 'assist'],
+  ['rise', 'jump', 'chase', 'fan', 'barrage', 'assist'],
+  ['heavy', 'jump', 'evade', 'step', 'nova', 'assist'],
+];
+
+class FightControls {
+  constructor(bindings) {
+    this.bindings = bindings;
+    this.sources = new Map();
+    this.queue = [];
+    this.clear();
+  }
+  clear() {
+    this.sources.clear();
+    this.techniqueAt = -Infinity;
+    this.held = this.taps = this.queue.length = 0;
+  }
+  // Prefer a live heading. If a direction was pressed and released
+  // entirely between simulation ticks, give it one tick of movement.
+  axis(first, includeTaps = true) {
+    const pair = 3 << first;
+    const mask = this.held & pair || (includeTaps ? this.taps & pair : 0);
+    return ((mask >> (first + 1)) & 1) - ((mask >> first) & 1);
+  }
+  guarded() {
+    return !!((this.held | this.taps) & 1024);
+  }
+  down(code, actor, source = code, tick = 0, heading = 1) {
+    const index = this.bindings.indexOf(code);
+    if (index < 0) return;
+    const fighter = typeof actor === 'number' ? actor : actor.id;
+    // A virtual key may be held by a pad, arrow alias, or keyboard.
+    this.sources.set(source, 1 << index);
+    this.held |= 1 << index;
+    if (index < 4 || index >= 10) this.taps |= 1 << index;
+    const lateral = () => this.axis(0, false) * heading;
+    if (
+      typeof actor === 'object' &&
+      ((!fighter && actor.mode === 'hit' && actor.hp > 0 && !actor.tsuku) || canCounter(actor))
+    ) {
+      const modifier = fighter === 3 ? 2 : 3;
+      if (index === 7) this.techniqueAt = tick;
+      if (
+        (index === 7 && this.held & (1 << modifier)) ||
+        (index === modifier && this.held & 128 && tick - this.techniqueAt <= 4)
+      ) {
+        this.techniqueAt = -Infinity;
+        this.queue.length = 0;
+        this.queue.push({ press: fighter === 3 ? 'eyeCounter' : 'groundWarp', dir: lateral() });
+        return;
+      }
+    }
+    if (index < 4 || index >= 10) return;
+    // Capture the modifier on the button edge. Do not replay a released
+    // modifier as movement on the first tick after the action.
+    const row = this.held & 8 ? 2 : this.held & 4 ? 1 : 0;
+    if (row) this.taps &= ~12;
+    const button = index - 4;
+    let press = actions[row][button];
+    if (fighter === 2 && button === 5 && row) press = row === 1 ? 'susanoo' : 'amaterasu';
+    if (fighter === 1 && press === 'chase') press = 'dash';
+    if (
+      this.held & 1024 &&
+      press !== 'step' &&
+      !(fighter === 0 && press === 'chase') &&
+      !(fighter === 1 && press === 'nova')
+    )
+      return;
+    let dir;
+    if (press === 'dash') dir = lateral() || undefined;
+    else if (fighter !== 1 && (press === 'step' || press === 'chase')) dir = lateral();
+    if (this.queue.length < 20) this.queue.push({ press, dir });
+  }
+  up(source) {
+    if (!this.sources.delete(source)) return;
+    // Keyboard aliases and a controller may hold the same direction.
+    this.held = 0;
+    for (const bit of this.sources.values()) this.held |= bit;
+  }
+  read(heading = 1) {
+    const command = this.queue.shift();
+    const input = {
+      dir: command?.dir ?? this.axis(0) * heading,
+      depth: this.axis(2),
+      walk: true,
+      charge: !!((this.held | this.taps) & 2048),
+      guard: this.guarded(),
+      press: command?.press || '',
+    };
+    this.taps = 0;
+    return input;
+  }
+}
+const controls = keys.map((map) => new FightControls(map));
+function clearControls() {
+  for (const control of controls) control.clear();
+}
+
+// Standard Gamepad layout. Use physical face positions across vendors
+// and keep seat ownership stable when a cable is disconnected mid-round.
+class StandardPads {
+  constructor() {
+    this.devices = [null, null];
+    this.last = [0, 0];
+    this.active = [false, false];
+  }
+  mask(pad, previous) {
+    const b = pad.buttons;
+    const axis = (i, direction, bit) =>
+      (pad.axes[i] || 0) * direction > (previous & (1 << bit) ? 0.27 : 0.47);
+    let mask = 0;
+    // Match the control indexes, including direction modifiers before
+    // action buttons. Left stick Y controls the depth of the arena.
+    const bind = [14, 15, 12, 13, 1, 0, 6, 2, 3, 5, 7, 4, 9, 8];
+    for (let i = 0; i < bind.length; i++) if (b[bind[i]]?.pressed) mask |= 1 << i;
+    if (axis(0, -1, 0)) mask |= 1;
+    if (axis(0, 1, 1)) mask |= 2;
+    if (axis(1, -1, 2)) mask |= 4;
+    if (axis(1, 1, 3)) mask |= 8;
+    return mask;
+  }
+  poll(pads, fighting, local, press) {
+    const live = Array.from(pads).filter(
+      (p) => p && p.connected !== false && p.mapping === 'standard',
+    );
+    for (let i = 0; i < 2; i++) {
+      const index = this.devices[i];
+      if (index === null || live.some((p) => p.index === index)) continue;
+      for (const key of keys[i]) controls[i].up('pad:' + key);
+      this.devices[i] = null;
+      this.last[i] = 0;
+      this.active[i] = false;
+    }
+    for (const pad of live) {
+      let seat = this.devices.indexOf(pad.index);
+      if (seat === -1) {
+        seat = this.devices.indexOf(null);
+        if (seat === -1) continue;
+        this.devices[seat] = pad.index;
+      }
+      const prev = this.last[seat],
+        next = this.mask(pad, prev);
+      const edge = next & ~prev;
+      this.last[seat] = next;
+      for (let i = 0; i < keys[seat].length; i++)
+        if (prev & ~next & (1 << i)) controls[seat].up('pad:' + keys[seat][i]);
+      if (!edge || (fighting && seat && !local)) continue;
+      this.active[seat] = true;
+      if (!fighting) {
+        const menu = [
+          'ArrowLeft',
+          'ArrowRight',
+          'ArrowUp',
+          'ArrowDown',
+          'Escape',
+          'Enter',
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
+          'Escape',
+        ];
+        for (const i of [5, 4, 12, 0, 1, 2, 3]) {
+          if (edge & (1 << i)) {
+            press(menu[i]);
+            break;
+          }
+        }
+      } else if (edge & 4096) press('Escape');
+      else {
+        for (const i of [0, 1, 2, 3, 10, 11, 4, 5, 6, 7, 8, 9]) {
+          if (!(edge & (1 << i))) continue;
+          const key = keys[seat][i];
+          press(key, 'pad:' + key);
+        }
+        if (!seat && edge & 8192) press('KeyT');
+      }
+    }
+  }
+}
+const pads = new StandardPads();

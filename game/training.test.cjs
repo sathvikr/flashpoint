@@ -1,0 +1,121 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+
+function training(fighter = 0) {
+  const source = (name) => readFileSync(join(__dirname, name + '.js'), 'utf8');
+  const script = source('game');
+  const runtime = vm.createContext({
+    document: { querySelector: () => ({}) },
+    window: { flashpointWidth: 2560, addEventListener() {} },
+    surface: { style: {} },
+    c: { setTransform() {} },
+    Sound: { music() {}, play() {} },
+    Stage: { strafeSign: () => 1 },
+    fighter,
+  });
+  for (const name of ['battle', 'controls', 'training']) {
+    vm.runInContext(source(name), runtime, { filename: name + '.js' });
+  }
+  const app =
+    script.slice(0, script.indexOf('function code(')) +
+    script.slice(script.indexOf('function heading('), script.indexOf('const lettering'));
+  return vm.runInContext(
+    app +
+      `
+    let paints=0;
+    function play(){paints++;}
+    function rect(){}
+    function brush(){}
+    const black='';
+    ready=true;
+    choice=fighter;
+    rival=fighter===3?0:3;
+    kind=2;
+    begin();
+    let now=100;
+    drawFrame(now);
+    function wait(n,hz=60){
+      for(let i=0;i<n;i++)drawFrame(now+=1000/hz);
+    }
+    function tap(key){
+      input(key);
+      controls[0].up(key);
+    }
+    ({wait,tap,back,practice,battle,controls,state:()=>({t,carry,paints,screenName})})
+  `,
+    runtime,
+  );
+}
+
+test('slow playback respects real time at 60 and 120 Hz, including the fractional remainder', () => {
+  for (const hz of [60, 120]) {
+    const { tap, wait, practice, state } = training();
+    for (const speed of [1, 0.5, 0.25, 1]) {
+      if (practice.speed !== speed) tap('KeyG');
+      const start = state();
+      wait(hz, hz);
+      const { t, carry } = state();
+      assert.equal(practice.speed, speed);
+      assert.ok(Math.abs(t - start.t + (carry - start.carry) * 0.06 - 60 * speed) < 1e-6);
+    }
+  }
+});
+
+test('freeze holds pose and inputs, single-step consumes one tick, reset clears the queued move', () => {
+  const { tap, wait, practice, battle, controls, state } = training();
+  tap('KeyV');
+  tap('Space');
+  wait(1);
+  const start = state();
+  tap('KeyJ');
+  wait(90);
+  assert.equal(practice.frozen, true);
+  assert.deepEqual(state(), start);
+  assert.equal(battle.time, 0);
+  tap('Period');
+  assert.equal(state().t, start.t + 1);
+  assert.equal(battle.time, 1);
+  assert.equal(battle.p[0].mode, 'jab');
+  wait(60);
+  assert.equal(state().paints, start.paints + 1);
+  tap('KeyJ');
+  tap('KeyR');
+  tap('KeyG');
+  tap('KeyH');
+  tap('KeyV');
+  assert.equal(controls[0].queue.length, 0);
+  assert.equal(practice.speed, 0.5);
+  assert.equal(practice.clean, true);
+  assert.equal(practice.frozen, true);
+  assert.equal(battle.p[0].energy, 50);
+  assert.equal(battle.time, 0);
+  tap('Space');
+  wait(3);
+  assert.equal(battle.p[0].mode, 'idle');
+  assert.equal(battle.time, 1);
+});
+
+test('a frozen illusion can be stepped or resumed, with no actionable pause menu', () => {
+  const { tap, back, wait, battle, state, practice } = training();
+  tap('KeyV');
+  tap('Period');
+  battle.p[0].mindPause = 9;
+  back();
+  tap('KeyP');
+  tap('KeyV');
+  assert.equal(state().screenName, 'fight');
+  assert.equal(battle.time, 1);
+  tap('Period');
+  assert.equal(battle.time, 2);
+  tap('Space');
+  assert.equal(practice.frozen, false);
+  wait(15);
+  assert.equal(battle.p[0].mindPause, 0);
+  tap('KeyP');
+  assert.equal(state().screenName, 'pause');
+});

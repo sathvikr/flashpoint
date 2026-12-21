@@ -9,7 +9,7 @@
   const ink = 0x161328,
     white = 0xf9f6df,
     pearl = 0xf3f2ff;
-  const navy = 0x484562,
+  const navy = 0x374063,
     shadow = 0x1c336b,
     scarlet = 0xdb283b;
   const berry = 0xb21649,
@@ -18,7 +18,7 @@
     gold = 0xffcf45;
   const sky = 0x86e9ff,
     lapis = 0x0985c0,
-    sage = 0x81998f,
+    sage = 0x809c88,
     fern = 0x516b55;
   const skin = [0xffb487, 0xb6d5ff];
 
@@ -33,7 +33,7 @@
   // The painted shadows follow the fabric as it deforms. All the pieces of
   // both costumes share one sheet so a fold, welt or cuff adds no draw calls.
   const tiles = [
-    'plain',
+    'coat',
     'sleeve',
     'trouser',
     'vest',
@@ -87,7 +87,79 @@
       c.beginPath();
       c.rect(-4, -4, 520, 520);
       c.clip();
-      if (key === 'sleeve' || key === 'trouser') {
+      if (key === 'coat') {
+        // The two fronts of the haori pull towards a single clasp. Cut the
+        // hard shadow first, then flick two fine lines along each fold.
+        for (const d of [-1, 1]) {
+          c.save();
+          if (d < 0) {
+            c.translate(512, 0);
+            c.scale(-1, 1);
+          }
+          path('#dedbea', 'M0 0H242L165 19 88 26 120 58 84 50 60 85 77 48 1 65Z');
+          path('#b2b1c5', 'M39 0L84 42 64 21 93 33 65 0Z M123 13L156 37 147 20 205 0Z');
+          path('#716983', 'M0 0H238V3L94 2 4 5 4 119 0 168Z');
+          path(
+            '#dedcea',
+            'M22 146Q98 110 116 65L111 97 148 84 101 144 109 247 84 204 63 273 78 170 36 222 60 165Z',
+          );
+          path(
+            '#b8b6c9',
+            'M111 92L99 124 71 148 102 138 102 208 93 184 76 224 80 158 61 163 73 151 39 146Z',
+          );
+          path(
+            '#726982',
+            'M117 102L87 140 102 134 84 151 87 164 82 155 60 171 78 152 51 151 80 147Z',
+          );
+          path('#e2e0ed', 'M0 135L45 107 23 132 64 123 4 143 55 199 8 165 44 312 13 232 0 448Z');
+          path(
+            '#afa9c2',
+            'M0 144L28 135 3 146 29 168 6 156 8 198Z M58 364L63 328 89 299 105 256 99 304 74 341Z',
+          );
+          path('#77718a', 'M1 146L21 141 2 148 12 155Z M64 331L96 295 78 318Z');
+          path(
+            '#ddddeb',
+            'M107 206Q119 249 161 275L117 261 151 324 103 270 129 409 76 512 92 385 43 439 87 367 62 370 109 318Z',
+          );
+          path('#c5c2d6', 'M1 373L24 272 17 340 53 295 18 362 9 512 0 512Z');
+          path('#aaa5bf', 'M0 162L3 174 3 414 0 512Z');
+          // Separate island for the short sleeve opening.
+          path(
+            '#dbdbea',
+            'M0 380L83 369 131 420 106 390 191 385 127 365 230 366 141 410 228 484 145 444 160 493 81 410 0 400Z',
+          );
+          path(
+            '#bab6cb',
+            'M0 371L79 370 98 424 77 395 52 392 41 469 24 389 0 394Z M157 389L128 413 180 460 119 423Z',
+          );
+          path('#776f86', 'M132 401L124 418 152 438 115 419Z M79 385L89 428 76 404Z');
+          c.restore();
+        }
+        // Wrap a sweeping vermilion accent around the open shoulder.
+        // Leave the white cloth visible in the breaks between tongues.
+        for (const d of [0, 256]) {
+          c.save();
+          c.translate(d, 0);
+          path(
+            '#c52435',
+            'M-2 474Q27 457 75 460Q86 458 97 448Q90 460 79 463C138 460 138 416 172 415Q153 424 157 437C169 433 180 406 213 414Q183 416 188 432Q213 429 214 418Q220 431 207 437Q227 431 232 418C226 456 170 440 157 461Q178 452 210 461C183 459 155 474 123 474Q84 474 62 470Q39 466 -2 474Z',
+          );
+          path(
+            '#921d38',
+            'M60 467Q112 477 160 437L149 454Q169 444 198 440Q166 449 154 463L163 461Q135 469 127 469L136 464Q97 475 60 467Z',
+          );
+          path(
+            '#544253',
+            'M39 489L84 482 122 483Q80 484 39 489Z M94 419L122 447 117 437Z M169 406L145 421 158 407Z',
+          );
+          c.restore();
+        }
+        band(492, 16, '#e4dfec');
+        band(492, 2, '#948da6');
+        band(507, 5, '#615a75');
+        c.fillStyle = '#fff';
+        c.fillRect(213, 213, 86, 86);
+      } else if (key === 'sleeve' || key === 'trouser') {
         const leg = key === 'trouser';
         path(
           light,
@@ -224,6 +296,16 @@
           '#9c9eca',
           'M0 247Q58 279 150 266L53 281 87 292 0 267ZM512 260L377 245 476 264 448 276Z',
         );
+        pleat(159, 254, -95, 23, 0.24);
+        pleat(363, 277, 87, 29, -0.35);
+        path(
+          '#989abf',
+          'M129 104 Q73 203 128 259 L107 247 99 277 Q60 194 129 104Z M372 116 Q419 204 378 260 L411 225 399 233 Q412 171 372 116Z M174 305 Q119 327 105 421 L133 364 135 374Z M419 290 Q368 366 414 460 L395 385Z',
+        );
+        path(
+          '#575b83',
+          'M124 252 L101 227 123 242Z M380 261 L405 231 394 254Z M142 273 L91 280 110 281Z',
+        );
       } else if (key === 'palm') {
         path(light, 'M0 0H106L148 269 176 426 268 512H0ZM512 0H395L338 319 383 512H512Z');
         pleat(132, 73, 96, 45, 1.05);
@@ -277,7 +359,7 @@
 
   const fingers = ['index', 'middle', 'ring', 'little'];
   const fingerLengths = [0.032, 0.036, 0.034, 0.028];
-  function makeBones(root, id) {
+  function makeBones(root, id, headHeight = id ? 0.409 : 0.38) {
     const bones = {};
     function joint(parent, name, x, y) {
       const b = (bones[name] = new T.Bone());
@@ -288,7 +370,9 @@
     }
     const pelvis = joint(root, 'hips', 0, 0.93);
     const chest = joint(pelvis, 'chest', 0, 0.33);
-    joint(chest, 'head', 0, 0.38);
+    // The pivot under the ears belongs to the neck. The face sits just
+    // forward of it, leaving room for the chin to turn over a collar.
+    joint(chest, 'head', 0, headHeight).position.z = id ? 0.008 : 0.016;
     for (const side of ['L', 'R']) {
       const s = side === 'L' ? 1 : -1;
       const arm = joint(chest, 'upperArm' + side, s * 0.2, 0.2);
@@ -297,10 +381,8 @@
       const thigh = joint(pelvis, 'thigh' + side, s * 0.1, 0);
       const shin = joint(thigh, 'shin' + side, 0, -0.43);
       joint(shin, 'foot' + side, 0, -0.42);
-      if (!id) {
-        joint(arm, 'elbow' + side, 0, -0.31);
-        joint(thigh, 'knee' + side, 0, -0.43);
-      }
+      joint(arm, 'elbow' + side, 0, -0.31);
+      joint(thigh, 'knee' + side, 0, -0.43);
     }
     {
       // The off hand has independent knuckle, middle and tip hinges.
@@ -375,10 +457,13 @@
     function add(anchor, geometry, shade, edge = 0.0027) {
       const { position, normal: normals } = geometry.attributes;
       const index = geometry.index;
-      const [first, second, influence, liner] = Array.isArray(anchor) ? anchor : [anchor];
+      const [first, second, influence, liner, pin, pinWeight] = Array.isArray(anchor)
+        ? anchor
+        : [anchor];
       const i = joints.indexOf(first),
         j = joints.indexOf(second),
-        bridge = joints.indexOf(liner);
+        bridge = joints.indexOf(liner),
+        seam = joints.indexOf(pin);
       color.set(shade);
       for (let k = 0; k <= (edge ? 1 : 0); k++) {
         const cache = caches[k],
@@ -386,6 +471,7 @@
         for (let n = 0; n < position.count; n++) {
           point.fromBufferAttribute(position, n);
           const w = influence ? influence(point.y) : 0;
+          const hold = pinWeight ? pinWeight(point.y) : 0;
           if (k) point.addScaledVector(normal.fromBufferAttribute(normals, n), edge);
           if (first) point.applyMatrix4(first.matrixWorld);
           cache.p.push(point.x, point.y, point.z);
@@ -396,12 +482,13 @@
             else cache.c.push(color.r, color.g, color.b);
             const coords = geometry.getAttribute('tailorUV');
             if (coords) cache.uv.push(coords.getX(n), coords.getY(n));
-            else cache.uv.push(0.125, 0.875);
+            else cache.uv.push(0.125, 0.875); // Untinted reserve at the centre of the coat tile.
           }
           if (bones) {
-            const mid = liner ? 0.84 * 4 * w * (1 - w) : 0;
-            cache.i.push(i, Math.max(j, 0), Math.max(bridge, 0), 0);
-            cache.w.push((1 - w) * (1 - mid), w * (1 - mid), mid, 0);
+            const mid = liner ? 0.86 * 4 * w * (1 - w) : 0;
+            const outer = (1 - mid) * (1 - hold);
+            cache.i.push(i, Math.max(j, 0), Math.max(bridge, 0), Math.max(seam, 0));
+            cache.w.push((1 - w) * outer, w * outer, mid * (1 - hold), hold);
           }
         }
         for (let n = 0; n < (index ? index.count : position.count); n++) {
@@ -449,12 +536,22 @@
     }
     // A thin double-faced sheet, used wherever a lining is visible. The
     // lining has its own colour and shares the silhouette of the outer cloth.
-    function sheet(anchor, tone, lining, rows, columns, sample, open = false, shirtUV = null) {
+    function sheet(
+      anchor,
+      tone,
+      lining,
+      rows,
+      columns,
+      sample,
+      open = false,
+      shirtUV = null,
+      pattern = 'open shirt',
+    ) {
       const pos = [],
         indices = [],
         uv = [],
         stride = columns + (open ? 1 : 0);
-      const tile = tiles.indexOf('open shirt');
+      const tile = tiles.indexOf(pattern);
       for (const [j, row] of rows.entries()) {
         for (let k = 0; k < stride; k++) {
           pos.push(...sample(row, k / columns));
@@ -551,7 +648,7 @@
     return { add, cut, egg, rod, hoop, cord, sheet, finish };
   }
 
-  const ash = 0xa5adc6,
+  const ash = 0xc2c6de,
     midnight = 0x283150,
     ivory = 0xffded4;
   function limbs(id, bones, tailor, sasuke = false, itachi = false) {
@@ -564,15 +661,22 @@
         shin = bones['shin' + side],
         foot = bones['foot' + side];
       const sleeve = id
-        ? [upper, fore, (y) => smooth((-y - 0.245) / 0.126)]
+        ? [
+            upper,
+            fore,
+            (y) => smooth((-y - 0.23) / 0.16),
+            bones['elbow' + side],
+            bones.chest,
+            (y) => smooth((y + 0.136) / 0.126),
+          ]
         : [upper, fore, (y) => smooth((-y - 0.218) / 0.184), bones['elbow' + side]];
       const legs = id
-        ? [thigh, shin, (y) => smooth((-y - 0.354) / 0.15)]
+        ? [thigh, shin, (y) => smooth((-y - 0.342) / 0.174), bones['knee' + side]]
         : [thigh, shin, (y) => smooth((-y - 0.322) / 0.216), bones['knee' + side]];
       const fold = (v, t, j) => {
         if (j > 1) {
           v.y += 0.009 * Math.sin(2 * t + 1.8 * j);
-          const crease = 1 + 0.055 * Math.cos(3 * t + 0.8 * j) + 0.024 * Math.sin(5 * t - j);
+          const crease = 1 + 0.034 * Math.cos(3 * t + 0.58 * j) + 0.015 * Math.sin(5 * t - j);
           v.x *= crease;
           v.z *= crease;
         }
@@ -585,15 +689,18 @@
           !id
             ? profile(
                 [
-                  [-0.563, 0.042, 0.042],
-                  [-0.512, 0.043, 0.043],
-                  [-0.461, 0.049, 0.047],
-                  [-0.4, 0.05, 0.05],
-                  [-0.355, 0.047, 0.048],
-                  [-0.31, 0.049, 0.05],
-                  [-0.272, 0.052, 0.053],
-                  [-0.21, 0.0575, 0.055],
-                  [-0.154, 0.06, 0.059],
+                  [-0.563, 0.037, 0.035],
+                  [-0.512, 0.04, 0.04],
+                  [-0.461, 0.047, 0.049],
+                  [-0.412, 0.052, 0.056],
+                  [-0.38, 0.053, 0.058],
+                  [-0.347, 0.049, 0.053],
+                  [-0.321, 0.044, 0.049],
+                  [-0.309, 0.044, 0.05],
+                  [-0.283, 0.045, 0.047],
+                  [-0.252, 0.049, 0.052],
+                  [-0.209, 0.055, 0.061],
+                  [-0.157, 0.06, 0.068],
                   [-0.095, 0.068, 0.065],
                   [-0.048, 0.062, 0.06],
                   [-0.016, 0.043, 0.044],
@@ -621,15 +728,34 @@
                 [-0.169, 0.069],
                 [-0.145, 0.07],
                 [-0.09, 0.067],
-                [-0.052, 0.078],
-                [0, 0.074],
-                [0.042, 0.055],
-                [0.065, 0.017],
+                [-0.052, 0.072],
+                [-0.009, 0.066],
+                [0.013, 0.041],
+                [0.019, 0.001],
               ],
-          id ? 0.003 : 0.00128,
+          id ? 0.00165 : 0.00128,
           id ? 1 : 0.872,
-          id ? 16 : 28,
-          id ? fold : null,
+          id ? 24 : 28,
+          id
+            ? fold
+            : (v, t) => {
+                const muscle = smooth((-v.y - 0.19) / 0.09) * (1 - smooth((-v.y - 0.39) / 0.15));
+                const tuck = 0.085 * muscle * Math.cos(t - 0.41 * s);
+                v.x *= 0.94 + tuck;
+                v.z *= 0.94 + 0.042 * muscle - tuck;
+                // Flatten at the crook of the elbow, with the biceps leading
+                // the triceps and the outside edge of the forearm.
+                const bend = Math.exp(-(((v.y + 0.31) * 30) ** 2));
+                v.x += s * 0.004 * muscle;
+                v.z += 0.006 * Math.sin(22 * (v.y + 0.33)) - 0.008 * bend;
+                if (!sasuke) {
+                  const tuck = Math.cos(3 * t + 32 * v.y + s * 0.3);
+                  const pressure = smooth(1 - Math.abs(v.y + 0.31) / 0.078);
+                  const ridge = pressure * (0.002 * tuck + 0.003 * Math.cos(98 * v.y + 2 * t));
+                  v.x += ridge * Math.sin(t);
+                  v.z += ridge * Math.cos(t);
+                }
+              },
           sasuke ? null : id ? 'sleeve' : 'silk',
         );
       if (sasuke) {
@@ -751,7 +877,7 @@
               }
             }
           : null,
-        id || sasuke ? 'trouser' : 'silk',
+        'trouser',
       );
       if (!id) {
         // White spiral winding across the shin.
@@ -855,7 +981,11 @@
         }
         if (!itachi) {
           // Flared open sleeves, with a thin ink edge rather than a solid cap.
-          const shoulder = [upper, bones.chest, (y) => 0.61 * smooth((y + 0.051) / 0.133)];
+          const shoulder = [
+            upper,
+            bones.chest,
+            (y) => (sasuke ? 0.61 : 0.74) * smooth((y + 0.052) / 0.133),
+          ];
           const sleeveRows = profile([
             [-0.157, 0.087, 0.085, 0],
             [-0.113, 0.088, 0.085, 0],
@@ -877,7 +1007,7 @@
               const crease =
                 1 + flare * (0.034 * Math.cos(t * 5 + y * 16) + 0.019 * Math.cos(t * 3 - y * 9));
               const cuff = smooth((-y - 0.175) / 0.02) * 0.006;
-              const tug = under * 0.017 * Math.sin(17 * y + 4 * t);
+              const tug = under * 0.009 * Math.sin(17 * y + 4 * t);
               const x = (w * crease + cuff + tug) * Math.sin(turn) + s * offset;
               return [
                 x,
@@ -890,19 +1020,21 @@
             }
             // Taper the underside into the shoulder seam so the sleeve cap
             // stays under the green lining as the arm rises.
-            const x = s * w * Math.sin(t) + offset;
+            const gather = smooth((0.034 - y) / 0.131);
+            const fold = 1 + gather * (0.061 * Math.cos(t * 4 + 9 * y) - 0.032 * Math.sin(7 * t));
+            const x = s * w * fold * Math.sin(t) + offset;
             const tuck = Math.max(0, -x - 0.023) * smooth((y + 0.054) / 0.096);
             return [
-              s * (x + 0.82 * tuck),
-              y - s * 0.018 * Math.sin(t) * (1 - smooth((y + 0.13) / 0.12)),
-              d * Math.cos(t),
+              s * (x + 0.82 * tuck) * (1 + 0.1 * gather),
+              y - s * 0.024 * Math.sin(t) * gather + 0.011 * gather * Math.sin(3 * t),
+              d * fold * Math.cos(t) * (1 + 0.082 * gather),
             ];
           };
           if (sasuke)
             for (const row of sleeveRows) {
               if (row[0] < 0) row[0] *= 1.3;
-              row[1] *= 0.965 + 0.048 * smooth((-row[0] - 0.11) / 0.097);
-              row[2] *= 0.983 + 0.019 * smooth((-row[0] - 0.11) / 0.097);
+              row[1] *= 0.855 + 0.092 * smooth((-row[0] - 0.11) / 0.097);
+              row[2] *= 0.88 + 0.07 * smooth((-row[0] - 0.11) / 0.097);
             }
           tailor.sheet(
             shoulder,
@@ -911,8 +1043,9 @@
             sleeveRows,
             sasuke ? 40 : 32,
             surface,
-            sasuke,
-            sasuke ? ([y]) => 364 + (145 * (0.084 - y)) / 0.289 : null,
+            true,
+            ([y]) => 364 + (145 * (0.084 - y)) / (sasuke ? 0.289 : 0.241),
+            sasuke ? 'open shirt' : 'coat',
           );
           cord(
             shoulder,
@@ -984,11 +1117,27 @@
           0.001,
         );
       } else {
-        egg(foot, sasuke ? ivory : skin[0], 0, -0.029, 0.122, 0.056, 0.02, 0.034, 0.001);
-        for (let i = 0; i < 5; i++) {
-          const x = s * (-0.044 + 0.023 * i),
-            w = 0.016 - 0.0011 * i;
-          egg(foot, sasuke ? ivory : skin[0], x, -0.032, 0.14 - 0.004 * i, w, 0.017, 0.033, 0.0013);
+        const flesh = sasuke ? ivory : skin[0];
+        egg(foot, flesh, 0, -0.031, 0.121, 0.057, 0.021, 0.036, 0.0008);
+        for (const [offset, z, w, h] of [
+          [-0.039, 0.14, 0.017, 0.018],
+          [-0.012, 0.14, 0.013, 0.016],
+          [0.011, 0.136, 0.012, 0.015],
+          [0.032, 0.13, 0.011, 0.014],
+          [0.05, 0.123, 0.009, 0.012],
+        ]) {
+          egg(foot, flesh, s * offset, -0.049 + h, z, w, h, 0.032, 0.00094);
+          egg(
+            foot,
+            sasuke ? 0xffede4 : 0xffdbc7,
+            s * offset,
+            -0.05 + h * 1.89,
+            z + 0.014,
+            w * 0.59,
+            0.0013,
+            0.009,
+            0.00033,
+          );
         }
         if (sasuke) {
           cut(
@@ -1072,14 +1221,14 @@
         [-0.098, 0.141, 0.098],
         [0.07, 0.124, 0.094],
         [0.183, 0.115, 0.085],
-        [0.228, 0.09, 0.083],
-        [0.298, 0.08, 0.075],
+        [0.226, 0.086, 0.08],
+        [0.288, 0.071, 0.071],
       ],
       0.0014,
       1,
       32,
       (v, t, j) => {
-        if (j === 4) v.y -= 0.028 * Math.max(0, Math.cos(t + 0.27));
+        if (j === 4) v.y -= 0.036 * Math.max(0, Math.cos(t + 0.17));
       },
     );
     cut(
@@ -1087,8 +1236,8 @@
       skin[0],
       [
         [0.219, 0.069, 0.064],
-        [0.32, 0.061, 0.069],
-        [0.38, 0.071, 0.072],
+        [0.32, 0.056, 0.06],
+        [0.38, 0.063, 0.068],
       ],
       0.0015,
     );
@@ -1190,21 +1339,34 @@
       [0.205, 0.201, 0.155, 0.493, 0.009, -0.001],
       [0.227, 0.185, 0.151, 0.625, 0.018, -0.002],
       [0.251, 0.177, 0.155, 0.782, 0.023, -0.005],
-      [0.294, 0.181, 0.157, 0.902, 0.036, -0.014],
-      [0.344, 0.194, 0.17, 0.968, 0.055, -0.02],
-      [0.384, 0.212, 0.185, 1.002, 0.068, -0.02],
+      [0.278, 0.178, 0.157, 0.901, 0.031, -0.009],
+      [0.307, 0.187, 0.166, 0.969, 0.038, -0.012],
+      [0.335, 0.198, 0.173, 1.034, 0.046, -0.013],
     ]);
     function shape([y, w, d, open, drop, z], u) {
       const angle = open + u * (2 * pi - 2 * open);
       const front = Math.cos(angle);
-      const fold = 1 + 0.013 * Math.sin(angle * 5 + y * 11) * smooth((0.14 - y) / 0.4);
+      const fold = 1 + 0.025 * Math.sin(angle * 5 + y * 11) * smooth((0.14 - y) / 0.4);
       return [
         w * Math.sin(angle) * fold,
         y - (drop * (1 + front)) / (1 + Math.cos(open)),
         z + d * front * fold * (front < 0 ? 0.87 + 0.13 * smooth((y - 0.16) / 0.09) : 1),
       ];
     }
-    tailor.sheet(torso, white, 0x756889, facing, 48, shape, true);
+    // The lapels below the collar belong to the dynamic coat. Both
+    // meshes share an identical row at the base of the collar.
+    const neck = facing.findIndex((row) => row[0] >= 0.205 - 1e-6);
+    tailor.sheet(
+      torso,
+      white,
+      0x645979,
+      facing.slice(neck),
+      56,
+      shape,
+      true,
+      ([y]) => 3 + (352 * (0.335 - y)) / 0.672,
+      'coat',
+    );
     const outer = facing[facing.length - 1];
     cord(
       chest,
@@ -1238,8 +1400,8 @@
     const vestCollar = profile([
       [0.151, 0.141, 0.108, 0.33, 0, 0],
       [0.209, 0.126, 0.116, 0.54, 0.014, 0],
-      [0.271, 0.134, 0.132, 0.752, 0.035, -0.005],
-      [0.349, 0.156, 0.144, 0.892, 0.063, -0.009],
+      [0.254, 0.133, 0.128, 0.752, 0.03, -0.005],
+      [0.303, 0.151, 0.139, 0.891, 0.04, -0.009],
     ]);
     tailor.sheet(chest, 0x7d9b91, 0x4c655f, vestCollar, 34, shape, true);
     for (const side of [0, 1]) {
@@ -1275,6 +1437,11 @@
       0.004,
       0.00073,
     );
+    return (row, u) => {
+      const data = facing[Math.round(neck * (1 - row / 13))];
+      const [x, y, z] = shape(data, u);
+      return { x, y: y + 0.33, z, weight: 1 - smooth((-y - 0.098) / 0.218) };
+    };
   }
 
   function whisRobe(bones, tailor) {
@@ -1330,14 +1497,17 @@
     // The flat black shoulders extend to raised wing tips, with white epaulette edges.
     const yoke = [
       [-0.151, 0.139, 0.112],
+      [-0.091, 0.139, 0.117],
       [0.014, 0.165, 0.12],
       [0.12, 0.237, 0.118],
-      [0.195, 0.299, 0.097],
+      [0.166, 0.269, 0.11],
+      [0.195, 0.304, 0.097],
       [0.23, 0.333, 0.087],
       [0.231, 0.095, 0.089],
     ];
     const flare = (p, t) => {
-      p.y += Math.max(0, Math.abs(p.x) - 0.16) * 0.23;
+      p.y += Math.max(0, Math.abs(p.x) - 0.16) * 0.27;
+      p.z -= 0.045 * smooth((Math.abs(p.x) - 0.19) / 0.14);
     };
     cut(torso, pearl, yoke, 0.003, 0.73, 32, flare);
     cut(
@@ -1370,7 +1540,7 @@
       [
         [0.218, 0.103, 0.095],
         [0.252, 0.086, 0.087],
-        [0.301, 0.084, 0.078],
+        [0.278, 0.084, 0.078],
       ],
       0.002,
       1,
@@ -1402,9 +1572,9 @@
       const x = s * 0.266;
       egg(chest, gold, x, 0.201, 0, 0.019, 0.018, 0.088, 0.001);
     }
-    hoop(chest, 0x409bd9, [0, 0.309, 0], 0.269, 0.017, pi * 0.723, 0, 0.0016);
-    hoop(chest, sky, [0, 0.311, 0], 0.27, 0.0164, pi * 0.723, 0, 0);
-    hoop(chest, 0xdcfeff, [0, 0.322, 0.005], 0.268, 0.006, pi * 0.723, 0, 0);
+    hoop(chest, 0x409bd9, [0, 0.309, 0], 0.269, 0.017, pi * 0.663, 0, 0.0016);
+    hoop(chest, sky, [0, 0.311, 0], 0.27, 0.0164, pi * 0.663, 0, 0);
+    hoop(chest, 0xdcfeff, [0, 0.322, 0.005], 0.268, 0.006, pi * 0.663, 0, 0);
   }
 
   function freeHand(bones, { cut, egg }, angel, sword = false, itachi = false) {
@@ -1479,6 +1649,8 @@
     // Open at the windup. Sweep the fingertips together as force is released.
     const m = actor.mode;
     let open = 0.18 + 0.06 * Math.sin(time * 2.85);
+    if (!angel && (m === 'idle' || m === 'run'))
+      open = (actor.id === 2 ? 0.44 : 0.71) + 0.042 * Math.sin(time * 2.3);
     if (actor.move) {
       const contact = actor.contactTick ?? actor.move[0];
       const windup = 1 - smooth((actor.t - contact + 4) / 7);
@@ -1486,7 +1658,8 @@
       open = gather ? 0.94 - 0.28 * windup : 0.39 + 0.55 * windup;
       if (m === 'kick' || m === 'air') open = 0.88;
       if (m === 'tag') open = 1.06 - 0.77 * smooth((actor.t - 9) / 7);
-    } else if (m === 'run' || m === 'dash') open = 0.92;
+    } else if (m === 'run') open = T.MathUtils.lerp(open, 0.89, actor[footwork]?.run ?? 1);
+    else if (m === 'dash') open = 0.92;
     else if (m === 'hit' || m === 'jump' || m === 'down') open = 0.76;
     else if (m === 'guard') open = 0.04;
     if (m === 'charge' || seal) open = 0.91;
@@ -1502,13 +1675,21 @@
             ? 0.93
             : 0.74 + 0.05 * Math.sin(time * 1.78);
     }
+    if (m === 'down' && actor.hp && actor.t > 27)
+      open += (1.04 - open) * smooth((actor.t - 27) / 3) * (1 - smooth((actor.t - 35) / 5));
     const relax = (angle, target, rate) =>
       dt < 0 ? target : T.MathUtils.damp(angle, target, m === 'tag' ? 44 : rate, dt);
     fingers.forEach((key, i) => {
       const base = bones[key],
         mid = bones[key + 'Mid'],
         tip = bones[key + 'Tip'];
-      const curl = seal ? (i < 2 ? 0.015 : 0.94) : Math.min(1, 1 - open + i * 0.034);
+      const curl = seal
+        ? i < 2
+          ? 0.015
+          : 0.94
+        : actor.portrait && angel && !actor.victory
+          ? [0.025, 0.55, 0.66, 0.71][i]
+          : Math.min(1, 1 - open + i * 0.034);
       base.rotation.x = relax(base.rotation.x, (i - 1.4) * open * 0.125, 21 - 1.6 * i);
       base.rotation.z = relax(base.rotation.z, sign * (-1.16 * curl), 25 - 1.5 * i);
       mid.rotation.z = relax(mid.rotation.z, sign * (-1.63 * curl), 20 - i);
@@ -1705,10 +1886,12 @@
     const cuff = [palm, bones.foreArmR, (y) => smooth((y + 0.026) / 0.071)];
     const rings = profile(
       [
-        [-0.045, 0.055, 0.065],
-        [-0.026, 0.052, 0.06],
-        [0.02, 0.049, 0.054],
-        [0.071, 0.054, 0.054],
+        [-0.039, 0.052, 0.058],
+        [-0.033, 0.053, 0.059],
+        [-0.026, 0.051, 0.056],
+        [0.004, 0.047, 0.052],
+        [0.029, 0.047, 0.05],
+        [0.064, 0.052, 0.056],
       ],
       2,
     );
@@ -2036,6 +2219,10 @@
     ctx.fillStyle = id ? '#b11348' : '#fffce8';
     ctx.fillRect(0, 0, 1024, 1024);
     if (!id) {
+      // Match the clasp seams and compressed folds painted on the sleeves.
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.drawImage(paint.map.image, 6, 95, 500, 258, 0, 0, 1024, 462);
+      ctx.globalCompositeOperation = 'source-over';
       // Individual tapering, three-pronged tongues along the hem.
       ctx.fillStyle = '#e92532';
       ctx.fillRect(0, 970, 1024, 54);
@@ -2117,13 +2304,13 @@
         ctx.scale(-1, 1);
       }
       ctx.globalCompositeOperation = 'multiply';
-      ctx.fillStyle = id ? '#c3bbd7' : '#e8e6ef';
+      ctx.fillStyle = id ? '#c3bbd7' : '#d8daec';
       ctx.fill(
         new Path2D(
           'M0 0 L111 0 Q69 131 52 315 L85 276 Q8 707 25 1024 L0 1024Z M239 0 Q189 102 151 428 Q193 150 290 0Z M123 1024 Q201 860 233 475 Q234 726 198 847 L240 805 198 1024Z M300 0 Q305 119 365 254 Q331 128 330 0Z',
         ),
       );
-      ctx.fillStyle = id ? '#9fa0bc' : '#d5d2df';
+      ctx.fillStyle = id ? '#9fa0bc' : '#b5b3cc';
       ctx.fill(
         new Path2D(
           'M0 0 H47 Q5 96 0 558Z M154 1024 Q191 956 212 751 L175 1024Z M302 0 Q321 141 356 207 Q312 34 325 0Z',
@@ -2133,17 +2320,93 @@
       ctx.fill(
         new Path2D('M17 0 Q34 160 9 405 L7 4Z M168 1024 L194 896 177 1024Z M297 4 L315 95 305 1Z'),
       );
+      if (!id) {
+        // Pull the outer panels into the back yoke. Leave a clear column
+        // for the lettering and a few short brush accents above the flames.
+        ctx.fillStyle = '#dee0ed';
+        ctx.fill(
+          new Path2D(
+            'M51 0H135Q49 281 69 562L56 399 34 478Q43 167 51 0Z M360 37 Q354 120 392 239 L403 293 Q385 156 381 78Z M303 1024 L322 937 312 955 Q362 807 365 653 Q374 825 341 966 L349 940 342 1024Z M10 785 Q35 632 103 518 L81 587 111 551 Q62 601 10 785Z',
+          ),
+        );
+        ctx.fillStyle = '#acadc4';
+        ctx.fill(
+          new Path2D(
+            'M96 0L138 0Q79 126 69 318Q70 109 96 0Z M282 65 Q218 204 218 294 Q231 207 282 65Z M337 923 Q355 870 360 782 L348 883Z M66 605 Q48 624 24 721Z',
+          ),
+        );
+        ctx.fillStyle = '#84859e';
+        ctx.fill(
+          new Path2D(
+            'M100 0H109L85 99Z M14 411Q17 585 11 734Z M360 190L378 246 375 233Z M333 977L322 1024H325Z M266 551Q253 614 231 658Q247 635 266 551Z',
+          ),
+        );
+      }
       ctx.restore();
     }
     ctx.strokeStyle = '#1e172a';
     ctx.lineWidth = 8;
     ctx.strokeRect(0, 0, 1024, 1024);
+    ctx.strokeStyle = id ? '#2b182b8c' : '#5d183064';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(10, 0, 1004, 1009);
     const map = new T.CanvasTexture(sheet);
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;
     return map;
   }
 
+  // Distance to the closest point on a bone, measured in pelvis space.
+  // Keep a margin for the outline and the facets between cloth samples.
+  const capsuleAxis = new V(),
+    capsuleGap = new V();
+  function deflect(p, a, b, inverseLengthSq, radius) {
+    capsuleAxis.subVectors(b, a);
+    capsuleGap.subVectors(p, a);
+    const t = T.MathUtils.clamp(capsuleGap.dot(capsuleAxis) * inverseLengthSq, 0, 1);
+    capsuleGap.addScaledVector(capsuleAxis, -t);
+    const d2 = capsuleGap.lengthSq();
+    if (d2 < radius * radius) p.addScaledVector(capsuleGap, radius / Math.sqrt(d2 + 1e-8) - 1);
+  }
+  // Shorter panels have a sewn waistband. Only their free edge can lag
+  // behind a pivot or catch a sideways gust. Integrate in small substeps
+  // so slow motion, hit stops and 120 Hz displays all keep the same weight.
+  function fabricSwing(hips, stiffness) {
+    const forward = new V();
+    let lastYaw = 0,
+      lastX = 0,
+      lastZ = 0,
+      turn = 0,
+      spin = 0,
+      drag = 0,
+      sway = 0;
+    return function advance(dt, reset) {
+      const root = hips.parent;
+      forward.set(0, 0, 1).applyQuaternion(hips.quaternion);
+      const yaw = root.rotation.y + Math.atan2(forward.x, forward.z);
+      const delta = yaw - lastYaw;
+      const angle = Math.atan2(Math.sin(delta), Math.cos(delta));
+      const side =
+        (root.position.x - lastX) * Math.cos(yaw) - (root.position.z - lastZ) * Math.sin(yaw);
+      lastYaw = yaw;
+      lastX = root.position.x;
+      lastZ = root.position.z;
+      if (reset) spin = turn = sway = drag = 0;
+      else if (dt > 0) {
+        const steps = Math.ceil(dt * 120 - 1e-8);
+        const h = dt / steps;
+        for (let i = 0; i < steps; i++) {
+          turn = T.MathUtils.clamp(turn - angle / steps, -0.82, 0.82);
+          spin -= stiffness * (stiffness * turn + spin * 1.27) * h;
+          turn += spin * h;
+          drag = T.MathUtils.clamp(drag - side / steps, -0.12, 0.12);
+          sway -= stiffness * (stiffness * drag + 1.35 * sway) * h;
+          drag += sway * h;
+        }
+      }
+      return { turn, drag };
+    };
+  }
   // Each horizontal band has its own lag. The stiff yoke follows the
   // shoulders, while the flame border can swing past the body and settle.
   // The dynamics are measured in metres and seconds, independent of draw rate.
@@ -2191,7 +2454,7 @@
       const updraft = actor.airborne
         ? 0.45 - 0.29 * Math.tanh((root.position.y - position.y) * inv * 0.38)
         : 0;
-      const lateral = -0.29 * Math.tanh(0.34 * side * inv);
+      const lateral = -0.23 * Math.tanh(0.34 * side * inv);
       const rotation = reset ? 0 : wrap(waist - lastWaist);
       const sweep = reset ? 0 : wrap(shoulder - lastShoulder);
       position.copy(root.position);
@@ -2248,17 +2511,6 @@
       }
     }
     // Thighs and shins act as capsules in the same space as the cloth.
-    const axis = new V(),
-      gap = new V();
-    function deflect(p, a, b, inverseLengthSq, radius) {
-      axis.subVectors(b, a);
-      gap.subVectors(p, a);
-      const t = T.MathUtils.clamp(gap.dot(axis) * inverseLengthSq, 0, 1);
-      gap.addScaledVector(axis, -t);
-      const d2 = gap.lengthSq();
-      if (d2 >= radius * radius) return;
-      p.addScaledVector(gap, radius / Math.sqrt(d2 + 1e-8) - 1);
-    }
     function collide(p) {
       // Keep the sash clear of the body on torso twists.
       if (p.y < 0.22 && p.y > -0.12) {
@@ -2277,8 +2529,8 @@
     return { layers, advance, collide };
   }
 
-  function garment(id, bones) {
-    const W = 64,
+  function garment(id, bones, pattern) {
+    const W = id ? 64 : 56,
       H = 29,
       count = (W + 1) * (H + 1);
     const pos = new T.BufferAttribute(new Float32Array(count * 3), 3).setUsage(T.DynamicDrawUsage);
@@ -2303,24 +2555,22 @@
       for (let i = 0; i <= W; i++) {
         const u = i / W,
           n = i + j * (W + 1);
-        const facing = smooth((v - 0.22) / 0.24) * (1 - smooth((v - 0.46) / 0.42));
-        const theta = id
-          ? (2 * u - 1) * pi
-          : (1 - 2 * u) * (1.28 + 0.75 * smooth(v * 2.4) - 0.27 * v * v + 0.37 * facing);
+        // The fitted torso flows directly into the free skirt. Shared
+        // vertices prevent gaps when the pelvis and shoulders counterturn.
+        const skirt = Math.max(0, (j - 13) / (H - 13));
+        const fit = id ? null : pattern(Math.min(j, 13), u);
+        const theta = id ? (2 * u - 1) * pi : (1 - 2 * u) * (1.76 - 0.33 * skirt);
         const x = Math.sin(theta),
           z = (id ? 1 : -1) * Math.cos(theta);
         const fold = Math.cos(theta * 9 + 2.7 * v) + 0.28 * Math.cos(theta * 16 - v * 2.1);
-        const strength = id ? 0.91 + 0.09 * fold : 0.97 + 0.03 * fold;
+        const strength = id ? 0.92 + 0.08 * fold : 0.94 + 0.06 * fold;
         cols.push(strength, strength, Math.min(1, strength + 0.054));
-        uv.push(u, 1 - v);
-        weave.push({
-          x,
-          z,
-          v,
-          theta,
-          fold,
-          facing: facing * smooth((Math.abs(theta) - 1.28) / 1.16),
-        });
+        // Pack the back lettering into a constant physical width
+        // through the waist. Transition to the wider flame border below.
+        const centre = 1 - smooth((Math.abs(u - 0.5) - 0.078) / 0.205);
+        const print = id ? u : u + (u - 0.5) * centre * (0.44 * (1 - skirt));
+        uv.push(print, fit && !skirt ? 1 - (0.535 - fit.y) / 1.205 : 1 - v);
+        weave.push({ x, z, v, theta, fold, fit, skirt });
         if (i && j) triangles.push(n - W - 2, n - 1, n, n - W - 2, n, n - W - 1);
       }
     }
@@ -2330,6 +2580,7 @@
     geometry.setIndex(triangles);
 
     const mantle = id ? null : mantleMotion(bones, H);
+    const robe = id ? fabricSwing(bones.hips, 11.6) : null;
     const pinned = new T.Quaternion(),
       point = new V(),
       left = new V(),
@@ -2347,6 +2598,7 @@
         .applyQuaternion(thigh.quaternion)
         .add(thigh.position);
     }
+    const seamPoint = new V();
     let wind = 0,
       drift = 0,
       lastTime = 0,
@@ -2366,7 +2618,7 @@
         actor.mode === 'dash'
           ? 1
           : actor.mode === 'run'
-            ? Math.min(0.85, (actor.strideStep || 0) * 26)
+            ? 0.85 * (actor[footwork]?.speed ?? 0)
             : actor.airborne && id
               ? 0.52
               : Math.min(0.86, Math.hypot(actor.vx || 0, actor.vz || 0) * 0.055);
@@ -2377,8 +2629,8 @@
         drift = 0;
       }
       animateGrip(bones, actor, time, reset ? -1 : dt, id);
+      bendLiners(bones);
       if (mantle) {
-        bendLiners(bones);
         mantle.advance(actor, speed, dt, reset);
       } else {
         topOfBoot(gaiters[0], bones.footL, bones.shinL, bones.thighL);
@@ -2388,6 +2640,7 @@
       }
       lastTime = time;
       lastActor = actor;
+      const swing = robe?.(dt, reset);
       const beat = time * 3.82;
       const root = bones.hips.parent;
       const floor = 0.022 - bones.hips.position.y - Math.max(0, root.position.y) / root.scale.y;
@@ -2396,10 +2649,9 @@
         layer,
         twistSin,
         twistCos,
-        seam,
         flow;
       for (let n = 0; n < count; n++) {
-        const { x, z, v, theta, fold, facing } = weave[n];
+        const { x, z, v, theta, fold, fit, skirt } = weave[n];
         if (id) {
           if (n % (W + 1) === 0) {
             depth = 0.778 * v - 0.088;
@@ -2408,7 +2660,11 @@
           }
           const spread = Math.max(0.092, Math.abs(left.x - right.x) * 0.5);
           const flare = smooth(v / 0.195);
-          const ripple = (0.008 + 0.015 * v) * fold * flare;
+          const slack = v * v;
+          const wave = Math.sin(beat * 1.48 - v * 6 + theta * 4);
+          const ripple =
+            (0.008 + 0.015 * v) * fold * flare +
+            (0.003 + 0.011 * wind + 0.008 * Math.abs(swing.turn)) * wave * slack;
           const dx = spread + 0.058 + 0.052 * flare + 0.072 * v * v + ripple;
           const dz = 0.123 + 0.021 * flare + 0.066 * v * v + ripple;
           const lateral = x * 0.5 + 0.5;
@@ -2425,12 +2681,20 @@
             smooth((Math.max(left.y, right.y) + depth - 0.025) / 0.16);
           const turn = raised * smooth((z + 0.27) / 0.77);
           point.set(
-            signed(x, 0.88) * dx + (left.x + right.x) * 0.5 + drift * 0.18 * v * v,
+            signed(x, 0.88) * dx +
+              (left.x + right.x) * 0.5 +
+              (drift * 0.18 + swing.drag * 0.53) * slack +
+              z * dz * swing.turn * 0.56 * slack,
             -depth +
               v * v * 0.011 * Math.cos(beat + theta * 4) +
               flare * hemLift * 0.83 +
-              turn * (0.105 + 0.15 * hemLift),
-            signed(z, 0.69) * dz + along - 0.06 * v * v * wind - turn * 0.135,
+              turn * (0.105 + 0.15 * hemLift) +
+              slack * (0.063 * Math.abs(swing.turn) + 0.02 * wind * wave),
+            signed(z, 0.69) * dz +
+              along -
+              0.06 * slack * wind -
+              turn * 0.135 -
+              x * dx * swing.turn * 0.56 * slack,
           );
           if (v > 0.67) {
             for (const boot of gaiters) {
@@ -2441,41 +2705,41 @@
               }
             }
           }
+        } else if (!skirt) {
+          point.set(fit.x, fit.y, fit.z);
+          if (fit.weight > 0) {
+            pinned.identity().slerp(bones.chest.quaternion, fit.weight);
+            point.sub(bones.chest.position).applyQuaternion(pinned).add(bones.chest.position);
+          }
+          if (fit.y < 0.048) mantle.collide(point);
         } else {
           if (n % (W + 1) === 0) {
             layer = mantle.layers[n / (W + 1)];
-            const anchor = 1 - smooth((v - 0.017) / 0.44);
-            pinned.identity().slerp(bones.chest.quaternion, anchor);
-            const twist = 0.71 * layer.twist * smooth((v - 0.1) / 0.91);
+            const twist = 0.59 * layer.twist * skirt;
             twistSin = Math.sin(twist);
             twistCos = Math.cos(twist);
-            // Tuck the first two rows under the turned-up collar.
-            seam = 1 - smooth(v / 0.124);
-            flow = v * v * (0.13 + layer.flow);
+            flow = skirt * (0.164 + 0.81 * Math.min(1.06, layer.flow));
           }
           const flutter = Math.sin(beat * 2.6 + theta * 3 - v * 8);
-          const drape = 0.007 * fold + v * 0.029 * fold + 0.03 * flutter * flow;
-          const width =
-            0.25 - 0.033 * Math.sin(v * pi) + 0.25 * v * v + drape + 0.07 * flow - 0.033 * seam;
-          const back = 0.178 + 0.24 * v * v + drape - 0.087 * seam;
-          const height = 0.541 - 1.204 * v;
+          const drape = (0.004 + 0.019 * skirt) * fold + 0.03 * flutter * flow;
+          const width = 0.341 + 0.094 * skirt + drape + 0.061 * flow;
+          const back = 0.245 + 0.105 * skirt + drape;
+          const height = -0.007 - 0.655 * skirt;
           const puff = flow * (0.55 + 0.11 * flutter + 0.19 * x * layer.twist);
-          const across = x * width + 0.041 * flutter * flow + layer.sway * v * v;
-          const trail =
-            z * back -
-            0.035 -
-            0.115 * v -
-            0.63 * flow +
-            0.019 * seam +
-            facing * (0.087 + 0.28 * flow);
+          const across = x * width + 0.041 * flutter * flow + layer.sway;
+          const trail = z * back - 0.167 - 0.55 * flow;
+          const flare = 1 - (1 - skirt) ** 1.4;
           point.set(
-            across * twistCos + trail * twistSin,
-            height + puff + 0.018 * v * Math.sin(theta * 5 + beat),
-            trail * twistCos - across * twistSin,
+            T.MathUtils.lerp(fit.x, across * twistCos + trail * twistSin, flare),
+            height + skirt * (puff + 0.018 * Math.sin(theta * 5 + beat)),
+            T.MathUtils.lerp(fit.z, trail * twistCos - across * twistSin, flare),
           );
-          // Share the spine twist down the yoke without collapsing its radius.
-          point.sub(bones.chest.position).applyQuaternion(pinned).add(bones.chest.position);
-          if (v > 0.235) mantle.collide(point);
+          // The edge can trail a change of direction but cannot stretch
+          // past the cut length of the fabric. Constrain each next row to
+          // the row above it before sliding over the legs and pouch.
+          seamPoint.fromBufferAttribute(pos, n - W - 1);
+          point.sub(seamPoint).clampLength(0, 0.056).add(seamPoint);
+          mantle.collide(point);
         }
         // Pool loose fabric along the floor during deep crouches and falls.
         const surface = floor + 0.012 * Math.cos(theta * 7);
@@ -2578,7 +2842,7 @@
       return [
         w * Math.sin(t) * fold,
         y -
-          rise * angle * (angle > 0 ? 0.035 : 0.004) -
+          rise * angle * (angle > 0 ? 0.074 : 0.004) -
           0.016 * Math.abs(Math.sin(t)) * smooth((y - 0.13) / 0.08) +
           0.018 * pinch * twist,
         d * corner * fold - 0.018 * rise,
@@ -2934,6 +3198,10 @@
     const calf = bones['shin' + side];
     let kick = 0;
     const samples = Array.from({ length: 17 }, () => new V());
+    const radii = samples.map((_, i) =>
+      i <= 8 ? 0.128 - 0.001 * i : Math.max(0.094, 0.124 - 0.0052 * (i - 8)),
+    );
+    const { sqrt, max } = Math;
     return {
       update() {
         knee.set(0, -0.43, 0).applyQuaternion(hip.quaternion).add(hip.position);
@@ -2957,14 +3225,66 @@
         for (let i = 0; i < samples.length; i++) {
           const point = samples[i];
           const dy = point.y - y;
-          const radius = i <= 8 ? 0.128 - 0.001 * i : Math.max(0.094, 0.124 - 0.0052 * (i - 8));
-          if (Math.abs(dy) > radius) continue;
-          const circle = Math.sqrt(radius * radius - dy * dy);
-          reach = Math.max(reach, point.x * sa + point.z * ca + circle);
+          const radius = radii[i];
+          if (dy < -radius || dy > radius) continue;
+          const circle = sqrt(radius * radius - dy * dy);
+          reach = max(reach, point.x * sa + point.z * ca + circle);
         }
         return reach * (1 - kick);
       },
     };
+  }
+  // Paint the creases on the pattern before it wraps around the thighs.
+  // The dark return on the slit and two rows of topstitching stay pinned
+  // to the selvage even when the two sides move in opposite directions.
+  function wrapMap() {
+    const sheet = document.createElement('canvas');
+    sheet.width = 1536;
+    sheet.height = 384;
+    const c = sheet.getContext('2d');
+    c.fillStyle = '#ffffff';
+    c.fillRect(0, 0, 1536, 384);
+    for (const side of [1, -1]) {
+      c.save();
+      if (side === -1) {
+        c.translate(1536, 0);
+        c.scale(-1, 1);
+      }
+      const paint = (tone, path) => {
+        c.fillStyle = tone;
+        c.fill(new Path2D(path));
+      };
+      paint(
+        '#cdcde4',
+        'M0 0 H769 V72 Q605 78 541 141 L566 99 Q379 96 302 81 L209 115 230 85 Q79 85 0 139Z',
+      );
+      paint('#9897bc', 'M0 0 H769 V57 Q396 81 242 64 L148 78 183 62 0 81Z');
+      c.translate(0, side === 1 ? 0 : 10);
+      paint(
+        '#d1d8ea',
+        'M0 100 L66 30 Q34 108 32 208 L65 163 Q25 294 26 384 H0 Z M117 387 Q211 219 198 72 Q264 212 172 387Z M252 26 L299 63 Q293 198 319 222 Q273 163 252 26Z M407 50 L505 67 Q414 112 374 217Z M530 384 Q578 330 568 203 L590 256 622 159 Q583 274 674 384Z M713 62 L760 42 Q699 142 717 284 Q680 184 713 62Z',
+      );
+      paint(
+        '#b0b3d0',
+        'M0 67 H44 Q17 135 14 296 L9 384 H0Z M132 384 Q203 247 203 171 Q202 291 164 384Z M428 68 L468 59 397 128Z M593 384 Q615 343 594 261 Q612 351 640 384Z',
+      );
+      paint(
+        '#8187aa',
+        'M0 81 H17 L5 302 V384 H0Z M128 384 L161 324 148 384Z M386 178 L419 80 431 73Z M567 383 L602 368 639 384Z M711 74 L722 63 696 157Z',
+      );
+      c.restore();
+    }
+    c.fillStyle = '#656485';
+    c.fillRect(0, 365, 1536, 2);
+    c.fillStyle = '#c3c7e3';
+    c.fillRect(0, 369, 1536, 2);
+    c.strokeStyle = '#292842';
+    c.lineWidth = 7;
+    c.strokeRect(0, 0, 1536, 384);
+    const map = new T.CanvasTexture(sheet);
+    map.colorSpace = T.SRGBColorSpace;
+    map.anisotropy = 4;
+    return map;
   }
   function sasukeCloth(bones) {
     const front = legEnvelope(bones, 'L'),
@@ -2976,16 +3296,16 @@
       T.DynamicDrawUsage,
     );
     const index = [],
+      uv = [],
       colors = [];
     const tone = new T.Color();
     for (let j = 0; j <= rows; j++)
       for (let i = 0; i <= cols; i++) {
         const a = j * (cols + 1) + i;
+        uv.push(i / cols, 1 - j / rows);
         if (j < rows && i < cols)
           index.push(a, a + cols + 1, a + 1, a + cols + 1, a + cols + 2, a + 1);
-        tone.setHex(
-          j === rows || !i || i === cols ? 0x1c2847 : j === rows - 1 ? 0x414b72 : 0x5d6c94,
-        );
+        tone.setHex(j === rows ? 0x223254 : j === rows - 1 ? 0x4d5986 : 0x697aa4);
         // Darken only the valleys of the pressed folds. The two narrow
         // bands at the hem move with their matching rows of vertices.
         const fold = Math.cos((i * 12 * pi) / cols - (1.1 * j) / rows);
@@ -2996,9 +3316,11 @@
         colors.push(tone.r, tone.g, tone.b);
       }
     geometry.setAttribute('position', pos);
+    geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
     geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
     geometry.setIndex(index);
     const material = new T.MeshToonMaterial({
+      map: wrapMap(),
       gradientMap: ramp,
       vertexColors: true,
       side: T.DoubleSide,
@@ -3010,6 +3332,13 @@
     bones.hips.add(panel);
     const left = new V(),
       right = new V();
+    const { hips, thighL, thighR, shinL, shinR } = bones;
+    const swing = fabricSwing(hips, 15.4);
+    const kneeL = new V(),
+      kneeR = new V(),
+      point = new V(),
+      floorNormal = new V();
+    const inverse = new T.Quaternion();
     let last = -1,
       prev,
       flow = 0;
@@ -3021,46 +3350,66 @@
         f.mode === 'dash'
           ? 1
           : f.mode === 'run'
-            ? 0.68
+            ? 0.68 * (f[footwork]?.speed ?? 0)
             : Math.min(0.9, Math.hypot(f.vx || 0, f.vz || 0) / 20);
       flow = dt < 0 ? speed : T.MathUtils.damp(flow, speed, 11, dt);
       animateGrip(bones, f, time, dt, false);
       bendLiners(bones);
       front.update();
       back.update();
+      const { turn, drag } = swing(dt, dt < 0);
+      kneeL.copy(shinL.position).applyQuaternion(thighL.quaternion).add(thighL.position);
+      kneeR.copy(shinR.position).applyQuaternion(thighR.quaternion).add(thighR.position);
+      const floor = 0.017 - hips.position.y - Math.max(0, hips.parent.position.y);
+      floorNormal.set(0, 1, 0).applyQuaternion(inverse.copy(hips.quaternion).invert());
       for (let j = 0; j < rows + 1; j++) {
         const u = j < rows - 1 ? j / (rows - 1) : j === rows - 1 ? 0.983 : 1;
-        const depth = 0.335 * u;
-        left.set(0, -depth, 0).applyQuaternion(bones.thighL.quaternion);
-        right.set(0, -depth, 0).applyQuaternion(bones.thighR.quaternion);
+        const depth = Math.max(0, 0.38 * u - 0.052);
+        left.set(0, -depth, 0).applyQuaternion(thighL.quaternion);
+        right.set(0, -depth, 0).applyQuaternion(thighR.quaternion);
+        const loose = u * u;
+        const lag = turn * 0.46 * loose;
+        const slit = 0.046 * u + (0.12 + 0.14 * flow + 0.061 * Math.abs(turn)) * loose;
         for (let i = 0; i <= cols; i++) {
-          const slit = 0.055 * u + (0.085 + 0.093 * flow) * u * u;
-          const a = ((i / cols) * 2 - 1) * (pi - slit) + pi;
+          const a = ((i / cols) * 2 - 1) * (pi - slit) + pi + lag;
           const ca = Math.cos(a),
             sa = Math.sin(a);
-          const leg = sa > 0 ? left : right;
-          const out = Math.max(0, sa * leg.x + ca * leg.z);
-          const sideLift = smooth((out + 0.03) / 0.23);
+          // Each panel is carried by the leg furthest in its direction.
+          // Blend at the tangent so the front never hooks on the midline.
+          const l = sa * left.x + ca * left.z,
+            r = sa * right.x + ca * right.z;
+          const lead = smooth(0.5 + 4 * (l - r + 0.2 * sa));
+          const out = Math.max(0, T.MathUtils.lerp(r, l, lead));
+          const sideLift = smooth((out + 0.025) / 0.17);
+          const raise = depth + T.MathUtils.lerp(right.y, left.y, lead);
+          const ripple = Math.sin(5.6 * time + a * 4 - u * 4.2);
           const crease =
             (0.013 - 0.009 * u) * Math.cos(a * 6 - 1.1 * u) +
-            u * (0.004 + 0.012 * flow) * Math.sin(5 * time + a * 4);
-          const r =
-            (0.201 + 0.087 * u + crease) * Math.abs(sa * sa) +
-            (0.147 + 0.068 * u + crease) * ca * ca;
-          const inflate = (0.81 - 0.15 * flow) * out * u;
-          const x = sa * (r + inflate);
+            u * (0.005 + 0.012 * flow + 0.011 * Math.abs(turn)) * ripple;
+          const radius = (0.209 + 0.073 * u) * sa * sa + (0.156 + 0.062 * u) * ca * ca + crease;
+          const inflate = (0.82 - 0.09 * flow) * out;
+          const x = sa * (radius + inflate) + drag * 0.52 * loose;
           const y =
             0.064 -
             0.378 * u +
-            (depth + leg.y) * sideLift * 0.86 +
-            0.014 * u * Math.sin(a * 3 + time * 2.5) +
-            0.02 * u * u * Math.sin(a + 1.3);
-          const z = ca * (r + inflate) - flow * u * u * 0.079 + 0.026 * ca * u;
-          const push = Math.max(
-            0,
-            Math.max(front.support(y, sa, ca), back.support(y, sa, ca)) - x * sa - z * ca,
-          );
-          pos.setXYZ(j * (cols + 1) + i, x + sa * push, y, z + ca * push);
+            raise * sideLift * 0.97 +
+            0.011 * u * Math.sin(a * 3 + time * 2.5) +
+            loose *
+              (0.019 * Math.sin(a + 1.3) +
+                0.047 * Math.abs(turn) +
+                flow * (0.036 + 0.021 * ripple));
+          const z = ca * (radius + inflate) - flow * loose * 0.069 + 0.017 * ca * u;
+          point.set(x, y, z);
+          const margin = 0.117 - 0.013 * u;
+          deflect(point, thighL.position, kneeL, 1 / 0.43 ** 2, margin);
+          deflect(point, thighR.position, kneeR, 1 / 0.43 ** 2, margin);
+          const tangent = Math.max(front.support(point.y, sa, ca), back.support(point.y, sa, ca));
+          const push = Math.max(0, tangent - point.x * sa - point.z * ca);
+          point.x += sa * push;
+          point.z += ca * push;
+          const lift = floor - point.dot(floorNormal);
+          if (lift > 0) point.addScaledVector(floorNormal, lift);
+          pos.setXYZ(j * (cols + 1) + i, point.x, point.y, point.z);
         }
       }
       for (const [i, s] of [
@@ -3081,8 +3430,8 @@
             Math.max(0, thigh.z) * 1.4 -
             lift * 0.35 +
             0.08 * Math.sin(3 * time + i),
-          s * 0.23 * flow,
-          s * (0.066 * Math.sin(2.7 * time + 0.9 * i) + flow * 0.11 + lift * 0.74),
+          s * 0.23 * flow + turn * (0.34 + i * 0.09),
+          s * (0.066 * Math.sin(2.7 * time + 0.9 * i) + flow * 0.11 + lift * 0.74) + drag * 1.8,
           'XYZ',
         );
       }
@@ -3138,17 +3487,17 @@
         [-0.288, 0.083, 0.086],
         [-0.24, 0.087, 0.092],
         [-0.125, 0.089, 0.093],
-        [-0.019, 0.098, 0.102],
-        [0.043, 0.083, 0.087],
-        [0.065, 0.061, 0.065],
-        [0.074, 0.011, 0.012],
+        [-0.019, 0.093, 0.097],
+        [0.023, 0.078, 0.082],
+        [0.045, 0.056, 0.061],
+        [0.059, 0.011, 0.012],
       ]),
       0.002,
       0.91,
       28,
       (v, t) => {
         const crease = 1 + 0.023 * Math.cos(t * 5 + v.y * 5) + 0.017 * Math.sin(6 * t - v.y * 9);
-        v.x = v.x * crease - s * 0.033 * smooth(v.y / 0.074);
+        v.x = v.x * crease - s * 0.044 * smooth(v.y / 0.059);
         v.z *= crease;
       },
     );
@@ -3433,7 +3782,7 @@
     const root = new T.Group();
     if (id === 3) {
       root.name = 'Itachi';
-      const bones = makeBones(root, 0),
+      const bones = makeBones(root, 0, 0.401),
         body = atelier(bones);
       limbs(0, bones, body, false, true);
       freeHand(bones, body, false, true, true);
@@ -3446,7 +3795,7 @@
     }
     if (id === 2) {
       root.name = 'Sasuke';
-      const bones = makeBones(root, 0);
+      const bones = makeBones(root, 0, 0.392);
       for (const i of [0, 1]) {
         const joint = (bones['tie' + i] = new T.Bone());
         joint.name = 'tie' + i;
@@ -3472,15 +3821,21 @@
       return { root, bones, updateCloth, sword, staff: null, kunai: null };
     }
     root.name = id ? 'Whis' : 'Minato';
-    const bones = makeBones(root, id);
+    const bones = makeBones(root, id, id ? 0.409 : 0.397);
     const body = atelier(bones);
     limbs(id, bones, body);
     fists(id, bones, body);
-    if (id) whisRobe(bones, body);
-    else minatoVest(bones, body);
+    const pattern = id ? whisRobe(bones, body) : minatoVest(bones, body);
     body.finish(root);
     const handProp = weapon(id, bones);
-    const cloth = garment(id, bones);
+    // The angel's moving silver light belongs to his costume alone.
+    if (id) {
+      const silk = paint.clone();
+      root.traverse((mesh) => {
+        if (mesh.material === paint) mesh.material = silk;
+      });
+    }
+    const cloth = garment(id, bones, pattern);
     cloth(0, {});
     return {
       root,

@@ -44,6 +44,39 @@
     key(k, true);
     key(k, false);
   };
+  const intervals = [];
+  let prior;
+  function timing() {
+    const ordered = intervals.slice().sort((a, b) => a - b);
+    const duration = (p) => ordered[Math.ceil(ordered.length * p) - 1].toFixed(1);
+    const late = ordered.filter((ms) => ms > 25).length;
+    return (
+      ` Frame intervals in ms, median ${duration(0.5)}, p95 ${duration(0.95)}, ` +
+      `max ${duration(1)}. Over 25 ms ${late}/${ordered.length}.`
+    );
+  }
+  function checkTraining() {
+    tap('Space');
+    if (!practice.frozen) throw Error('Training freeze failed');
+    const start = battle.time;
+    tap('Period');
+    if (!practice.frozen || battle.time !== start + 1) throw Error('Frame step failed');
+    for (const speed of [0.5, 0.25, 1]) {
+      tap('KeyG');
+      if (practice.speed !== speed) throw Error('Training speed ' + speed + ' unavailable');
+    }
+    tap('KeyH');
+    if (!practice.clean) throw Error('HUD still on');
+    tap('KeyH');
+    tap('KeyR');
+    tap('KeyV');
+    if (battle.time || battle.intro || !battle.finiteTraining || battle.p[0].energy !== 50)
+      throw Error('Training reset lost its settings');
+    tap('Space');
+    if (practice.frozen || practice.clean) throw Error('Training did not resume');
+    begin();
+    report('Verified training controls, freeze, step, HUD, reset and time scale.');
+  }
   let first,
     roundStart,
     roundFrames,
@@ -148,6 +181,10 @@
   function step(now) {
     try {
       if (!ready) return requestAnimationFrame(step);
+      if ((stage === 4 || stage === 5) && now > prior) {
+        intervals.push(now - prior);
+        prior = now;
+      }
       if (stage === 0) {
         tap('KeyN');
         if (!muted) throw Error('N did not mute');
@@ -165,6 +202,7 @@
         if (screenName !== 'select') throw Error('Input did not open training select');
         tap('Enter');
         if (screenName !== 'fight' || battle.kind !== 2) throw Error('Training did not start');
+        checkTraining();
         key('KeyE', true);
         key('KeyS', true);
         stage++;
@@ -266,6 +304,10 @@
         } else if (stage === 3 && !battle.intro) {
           if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== (width * 9) / 16)
             throw Error('Resolution switch failed');
+          if (surface.width !== width || surface.height !== gl.drawingBufferHeight)
+            throw Error('HUD resolution is out of sync');
+          intervals.length = 0;
+          prior = now;
           roundStart = now;
           roundFrames = frames;
           palm = initiated = false;
@@ -300,7 +342,8 @@
               gl.drawingBufferHeight +
               ' with ' +
               (((frames - roundFrames) * 1000) / (now - roundStart)).toFixed(1) +
-              ' display frames/s.',
+              ' display frames/s.' +
+              timing(),
           );
           if (width === 2560) {
             tap('KeyP');

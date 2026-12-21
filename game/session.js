@@ -118,6 +118,7 @@ class DuelSession {
     this.send({
       t: 'hello',
       v: DuelSession.protocol,
+      guardSpacing: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -161,6 +162,7 @@ class DuelSession {
           this.rival = m.fighter === 0 ? 1 : 0;
           this.seed = m.seed;
         }
+        this.guardSpacing = m.guardSpacing === true;
         this.connected = true;
         this.onStatus('ready');
         return;
@@ -194,6 +196,7 @@ class DuelSession {
     if (this.closed || this.playing || !this.localReady || !this.remoteReady) return;
     const id = ++this.id;
     const game = new Battle(3, this.fighter, 1, false, this.rival);
+    game.guardSpacing = this.guardSpacing;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

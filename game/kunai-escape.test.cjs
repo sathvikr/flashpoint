@@ -9,12 +9,13 @@ const handlers = {};
 const runtime = vm.createContext({
   window: { addEventListener: (type, callback) => (handlers[type] = callback) },
   document: { querySelector: () => ({}) },
-  surface: { style: {} },
+  surface: { style: {}, clientWidth: 1280 },
+  devicePixelRatio: 1,
   Stage: { strafeSign: () => 1 },
   Sound: { play() {}, music() {}, unlock() {} },
   Online: { leaving: false },
 });
-for (const name of ['battle', 'netcode', 'game']) {
+for (const name of ['battle', 'netcode', 'controls', 'training', 'game']) {
   const js = readFileSync(join(__dirname, name + '.js'), 'utf8').split('const lettering =')[0];
   vm.runInContext(js, runtime, { filename: name + '.js' });
 }

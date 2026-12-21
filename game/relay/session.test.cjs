@@ -117,6 +117,7 @@ async function start(peers, id) {
   for (const { session, games } of peers) {
     assert.equal(session.id, id);
     assert.equal(games.at(-1).localSeat, session.seat);
+    assert.equal(games.at(-1).guardSpacing, true);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
 }
@@ -198,6 +199,17 @@ test('only a stalled match times out and a rematch resets the input deadline', a
   assert.equal(host.closed, false);
   advance(1);
   assert.equal(host.closed, true);
+});
+
+test('a 3.4.1 peer without the spacing flag still plays with legacy collision', () => {
+  const host = client('ws://127.0.0.1', 0, 1);
+  host.session.receive(JSON.stringify({ t: 'hello', v: 7, seat: 1, fighter: 0, seed: 1 }));
+  assert.equal(host.status, 'ready');
+  host.session.localReady = true;
+  host.session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+  assert.deepEqual(host.failures, []);
+  assert.equal(host.games[0].guardSpacing, false);
+  host.session.close(false);
 });
 
 test('private room negotiates seats, exchanges attacks and reports a deliberate leave', async (t) => {

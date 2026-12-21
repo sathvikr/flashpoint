@@ -2,36 +2,10 @@
 const root = document.querySelector('main');
 const modes = ['Single Battle', 'Local Versus', 'Online Versus', 'Training', 'Cinema', 'Controls'];
 const modeIndex = [0, 1, 3, 2];
+const arenas = ['Cypress Falls', 'Fire Court'];
+let arenaIndex = 0;
 const difficulties = ['Easy', 'Normal', 'Hard'];
-const guardKeys = ['KeyE', 'Digit0'];
-const chargeKeys = ['KeyM', 'Digit7'];
-const keys = [
-  ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO'],
-  [
-    'ArrowLeft',
-    'ArrowRight',
-    'ArrowUp',
-    'ArrowDown',
-    'Digit1',
-    'Digit2',
-    'Digit3',
-    'Digit4',
-    'Digit5',
-    'Digit6',
-  ],
-];
-// Each column is an action button in keys, starting at J / 1.
-const actions = [
-  ['jab', 'jump', 'dash', 'shot', 'super', 'assist'],
-  ['rise', 'jump', 'chase', 'fan', 'barrage', 'assist'],
-  ['heavy', 'jump', 'evade', 'step', 'nova', 'assist'],
-];
-const held = new Set(),
-  request = [[], []];
-// Remember the U press for four simulation ticks. Minato's S+U and
-// Itachi's W+U should both work if the technique key lands first.
-const techniqueTap = [-Infinity, -Infinity];
-const pages = ['Controls', 'Minato', 'Whis', 'Sasuke', 'Itachi', 'Routes', 'Escapes'];
+const pages = ['Controls', 'Minato', 'Whis', 'Sasuke', 'Itachi', 'Routes', 'Escapes', 'Gamepad'];
 function nextFighter(id, dir, excluded) {
   do {
     id = (id + dir + names.length) % names.length;
@@ -57,8 +31,8 @@ const menuOptions = (name = screenName) =>
     main: modes,
     select:
       kind === 0
-        ? ['Fighter', 'Rival', 'Difficulty', 'Start Battle']
-        : ['Fighter', 'Rival', kind === 1 ? 'Start Battle' : 'Start Training'],
+        ? ['Fighter', 'Rival', 'Difficulty', 'Arena', 'Start Battle']
+        : ['Fighter', 'Rival', 'Arena', kind === 1 ? 'Start Battle' : 'Start Training'],
     pause: ['Resume', 'Restart', 'Controls', 'Main Menu'],
     results: ['Rematch', 'Change Fighter', 'Main Menu'],
     help: pages,
@@ -66,11 +40,10 @@ const menuOptions = (name = screenName) =>
 function openScreen(name, sel = 0) {
   menuTicks = screenName === 'pause' && name === 'fight' ? 20 : 0;
   screenName = name;
+  practice.dirty = true;
   slot = sel;
   regions = [];
-  held.clear();
-  techniqueTap.fill(-Infinity);
-  for (const queue of request) queue.length = 0;
+  clearControls();
   surface.style.cursor = 'default';
   if (name === 'main') Sound.music('menu');
   if (name === 'movie') {
@@ -79,6 +52,7 @@ function openScreen(name, sel = 0) {
   }
 }
 function begin() {
+  practice.reset();
   battle = new Battle(kind, choice, level, false, rival);
   openScreen('fight');
   Sound.music('battle');
@@ -145,14 +119,16 @@ function confirm() {
   else if (screenName === 'help') slot = (slot + 1) % pages.length;
 }
 function menuOptionsForStart() {
-  return kind === 0 ? 3 : 2;
+  return menuOptions('select').length - 1;
 }
 function change(dir) {
   if (screenName === 'help') {
     slot = (slot + pages.length + dir) % pages.length;
     Sound.play('move');
   } else if (screenName === 'select') {
-    if (slot === 2 && kind === 0) level = (level + dir + 3) % 3;
+    if (slot === menuOptionsForStart() - 1)
+      arenaIndex = (arenaIndex + dir + arenas.length) % arenas.length;
+    else if (slot === 2 && kind === 0) level = (level + dir + 3) % 3;
     else if (slot === 1) rival = nextFighter(rival, dir, choice);
     else {
       const next = nextFighter(choice, dir);
@@ -166,16 +142,11 @@ function full() {
   if (document.fullscreenElement) document.exitFullscreen();
   else root.requestFullscreen?.().catch(() => {});
 }
-function horizontal(map) {
-  const dir = Number(held.has(map[1])) - Number(held.has(map[0]));
-  if (!dir || map !== keys[0]) return dir;
-  return dir * Stage.strafeSign(battle, held.has(guardKeys[0]));
-}
 function toggleMute() {
   muted = !muted;
   Sound.mute(muted);
 }
-function input(k) {
+function input(k, source = k) {
   if (!ready) return;
   if (screenName === 'online') return Online.input(k);
   if (k === 'KeyN') return toggleMute();
@@ -188,72 +159,20 @@ function input(k) {
     full();
     return;
   }
-  if (pauseIllusion()) return;
+  if (pauseIllusion()) {
+    // A single step can land precisely on the false pause.
+    if (kind === 2 && practice.frozen && (k === 'Space' || k === 'Period')) practice.input(k);
+    return;
+  }
   if (k === 'Escape' || k === 'Backspace' || k === 'KeyP') {
     back();
     return;
   }
   if (screenName === 'fight') {
-    if (kind === 2 && k === 'KeyR') {
-      battle.finiteTraining = !battle.finiteTraining;
-      const player = battle.p[0];
-      const real = player.veil || player;
-      real.energy = battle.finiteTraining ? 50 : 100;
-      return;
-    }
-    if (kind === 2 && k === 'KeyT') {
-      battle.requestShot();
-      return;
-    }
+    if (kind === 2 && practice.input(k)) return;
     for (let i = 0; i < (kind === 1 ? 2 : 1); i++) {
-      const map = keys[i],
-        button = map.indexOf(k) - 4;
       const f = battle.p[kind === 3 ? battle.localSeat : i];
-      if (f.mindPause) continue;
-      if ((f.id === 0 && f.mode === 'hit' && f.hp > 0 && !f.tsuku) || canCounter(f)) {
-        const use = k === map[7];
-        const modifier = map[f.id === 3 ? 2 : 3];
-        if (use) techniqueTap[i] = t;
-        if (
-          (use && held.has(modifier)) ||
-          (k === modifier && held.has(map[7]) && t - techniqueTap[i] <= 4)
-        ) {
-          techniqueTap[i] = -Infinity;
-          // Preserve the defensive intent through the online input delay.
-          request[i].length = 0;
-          request[i].push({
-            press: f.id === 3 ? 'eyeCounter' : 'groundWarp',
-            dir: horizontal(map),
-          });
-          continue;
-        }
-      }
-      if (button < 0) continue;
-      // Snapshot the chord on keydown. Both keys can be up by the next tick.
-      const row = held.has(map[3]) ? 2 : held.has(map[2]) ? 1 : 0;
-      const fighter = f.id;
-      const action =
-        fighter === 2 && button === 5 && row
-          ? row === 1
-            ? 'susanoo'
-            : 'amaterasu'
-          : actions[row][button];
-      const whis = fighter === 1;
-      const press = whis && action === 'chase' ? 'dash' : action;
-      // A key tapped under cover must not fire if E comes up before the next tick.
-      if (
-        held.has(guardKeys[i]) &&
-        press !== 'step' &&
-        !(fighter === 0 && press === 'chase') &&
-        !(whis && press === 'nova')
-      )
-        continue;
-      // Keep a tapped dash heading through keyup, but allow late steering on a bare L.
-      // Warps also distinguish a deliberately neutral cast from a steered one.
-      let dir;
-      if (press === 'dash') dir = horizontal(map) || undefined;
-      else if (!whis && (press === 'step' || press === 'chase')) dir = horizontal(map);
-      if (request[i].length < 20) request[i].push({ press, dir });
+      if (!f.mindPause) controls[i].down(k, f, source, t, heading(i));
     }
     return;
   }
@@ -277,13 +196,13 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault();
   Sound.unlock();
   if (e.repeat) return;
-  const k = code(e);
-  held.add(k);
-  input(k);
+  const key = code(e);
+  const seat = kind === 1 && screenName === 'fight' && keys[1].includes(key) ? 1 : 0;
+  pads.active[seat] = false;
+  input(key, e.code);
 });
 window.addEventListener('keyup', (e) => {
-  held.delete(code(e));
-  held.delete(e.code);
+  for (const control of controls) control.up(e.code);
 });
 window.addEventListener('paste', (e) => {
   if (screenName === 'online') {
@@ -301,10 +220,8 @@ window.addEventListener('copy', (e) => {
 });
 window.addEventListener('pagehide', () => Online.session?.close());
 window.addEventListener('blur', () => {
-  held.clear();
-  techniqueTap.fill(-Infinity);
+  clearControls();
   if (screenName === 'fight' && kind !== 3) openScreen('pause');
-  if (kind === 3) request[0].length = 0;
   if (screenName === 'movie') Film.pause();
 });
 function point(e) {
@@ -326,6 +243,7 @@ surface.onpointermove = (e) => {
 surface.onpointerdown = (e) => {
   if (!ready) return;
   Sound.unlock();
+  pads.active[0] = false;
   const r = at(e);
   if (r) {
     if (r.i >= 0) slot = r.i;
@@ -338,7 +256,10 @@ function region(x, y, w, h, i, fn) {
 function hints(list) {
   rect(0, 632, 1280, 88, shade(0, 632, 0, 720, ['#02091800', '#030713e6', '#030713ff']));
   let x = 57;
-  for (const [key, label, fn] of list) {
+  for (const [binding, label, fn] of list) {
+    const key = pads.active[0]
+      ? { Enter: 'A', Space: 'A', Esc: 'B', P: 'Menu' }[binding] || binding
+      : binding;
     const w = 12 + Math.max(14, key.length * 9);
     poly('#ffffff40', x - 2, 668, x + w + 4, 668, x + w, 693, x - 6, 693);
     poly(paper, x, 669, x + w + 2, 669, x + w - 2, 691, x - 4, 691);
@@ -363,7 +284,7 @@ function menuList(x, y, items, w = 360, gap = 58, interactive = true) {
         -26,
         w + 35,
         49,
-        shade(-35, 0, w, 0, ['#ff7626', '#ffca36', '#f7980ee6', '#ff8d1000']),
+        shade(0, 0, 1, 0, ['#ff7626', '#ffca36', '#f7980ee6', '#ff8d1000']),
       );
       const xx = -39 + Math.sin(t / 10) * 4;
       poly(black, xx, -9, xx + 21, 0, xx, 9, xx + 5, 0);
@@ -404,80 +325,196 @@ function title() {
     ['N', muted ? 'Unmute' : 'Mute', toggleMute],
   ]);
 }
+// Keep the two choices visible while the full rig previews the active row.
 function selectScreen() {
   const featured = slot === 1 ? rival : choice;
-  Stage.portrait(featured, t + carry * 0.06);
-  const fadeWidth = 618;
+  const time = t + carry * 0.06;
+  const beat = 0.5 + 0.5 * Math.sin(time * 0.077);
+  const hue = colors[featured];
+  Stage.portrait(featured, time);
+  mote(time, 47, hue, 8);
   rect(
     0,
     0,
-    fadeWidth,
+    734,
     720,
-    shade(0, 0, fadeWidth, 0, ['#030919f7', '#081127df', '#0c19249d', '#00061500']),
+    shade(0, 0, 711, 120, ['#030613ff', '#08102afc', '#0b1023ed', '#0911279e', '#0b101b00']),
   );
-  txt(modes[modeIndex[kind]], 68, 101, 52, paper, 'left', brushTitle, 6, 0.035);
-  brush(46, 148, 421, 5, gold);
+  // The title and footer bracket the menu in two matching nib strokes.
+  c.save();
+  c.translate(67, 84);
+  c.rotate(-0.038);
+  brush(-70, -23, 500, 77, shade(0, 0, 1, 0, ['#060712e0', '#0910259d', '#06071200']));
+  brush(-72, 46, 503, 7, shade(0, 0, 1, 0, ['#9f1a21', '#ff8731', '#ffcd5a']), 11);
+  ribbon(-38, 44, -0.005, 493, 2, paper);
+  txt(modes[modeIndex[kind]], 0, -1, 53, paper, 'left', brushTitle, 7, 0.035);
+  c.restore();
+  const labels = [
+    'PLAYER 1',
+    kind === 0 ? 'CPU RIVAL' : kind === 1 ? 'PLAYER 2' : 'TRAINING DUMMY',
+    'DIFFICULTY',
+  ];
   const opts = menuOptions();
-  for (let i = 0; i < opts.length - 1; i++) {
-    const y = 222 + i * 73;
-    if (slot === i) brush(34, y - 27, 513, 56, '#141a30');
-    txt(opts[i], 72, y, 26, slot === i ? gold : paper, 'left', display, 3, 0.08);
-    txt(
-      i === 0 ? names[choice] : i === 1 ? names[rival] : difficulties[level],
-      376,
-      y,
-      31,
-      paper,
-      'center',
-      display,
-      3,
-      0.08,
-    );
-    for (let side of [-1, 1]) {
-      const a = 378 + side * 116;
-      poly(slot === i ? gold : paper, a + 9 * side, y, a - 5 * side, y - 10, a - 5 * side, y + 10);
-      region(a - 29, y - 31, 58, 62, i, () => change(side));
+  const go = opts.length - 1;
+  for (let i = 0; i < go; i++) {
+    const hot = i === slot,
+      fighter = i < 2;
+    const id = i ? rival : choice;
+    const location = i === go - 1;
+    const y = go === 4 ? 180 + i * 90 : 205 + i * 110;
+    const x = 74 + (hot ? 9 : 0);
+    const accent = fighter ? colors[id] : gold;
+    c.save();
+    c.translate(x, y);
+    if (hot) {
+      brush(-66, -38, 497, 84, '#a22c18', 9);
+      brush(-68, -42, 499, 84, shade(0, 0, 1, 0, ['#ff6c26', '#ffd761', '#ffb32c', '#fa5e0c']), 12);
+      ribbon(-65, -38, -0.008, 412 + beat * 55, 1.7, paper);
+      poly(paper, -62, -16, -43, 0, -62, 16, -54, 0);
+    } else {
+      brush(-60, -41, 492, 84, shade(0, 0, 1, 0, ['#1d2748d9', '#202940dd', '#0e162e6f']), i + 21);
+      ribbon(-29, 43, -0.009, 432, 1.25, accent + '99');
     }
-    region(45, y - 30, 476, 60, i);
+    if (fighter) {
+      c.save();
+      c.translate(-33, -53);
+      duelMedallion({ id, assistCD: 0 }, 1, hot ? beat : 0);
+      c.restore();
+    } else if (location) {
+      c.save();
+      c.beginPath();
+      c.arc(24, 0, 32, 0, 2 * pi);
+      c.clip();
+      const scene = arenaIndex ? image.arena : image.summits;
+      c.drawImage(scene, scene.width * 0.16, 0, scene.height, scene.height, -9, -33, 66, 66);
+      c.lineWidth = 5;
+      c.strokeStyle = hot ? black : gold;
+      c.stroke();
+      c.restore();
+    } else {
+      // Three ascending lacquered stripes show the CPU setting.
+      for (let j = 0; j < 3; j++) {
+        const u = 6 + j * 14,
+          h = 16 + j * 9;
+        const active = j <= level;
+        poly(
+          active ? (hot ? black : gold) : hot ? '#91451a77' : '#3f516c',
+          u - 4,
+          18,
+          u + 6,
+          18,
+          u + 10,
+          18 - h,
+          u,
+          18 - h,
+        );
+      }
+    }
+    txt(location ? 'ARENA' : labels[i], 93, -19, 14, hot ? '#672513' : accent, 'left', plain);
+    txt(
+      fighter ? names[id] : location ? arenas[arenaIndex] : difficulties[level],
+      91,
+      11,
+      location ? 26 : 32,
+      hot ? black : paper,
+      'left',
+      brushTitle,
+      hot ? 0 : 4,
+      0.04,
+    );
+    for (const side of [-1, 1]) {
+      const a = 341 + side * (35 + (hot ? beat * 3 : 0));
+      c.save();
+      c.translate(a, 0);
+      c.scale(side, 1);
+      poly(hot ? black : paper, -10, -14, 11, 0, -10, 14, -4, 0);
+      c.restore();
+      region(x + a - 31, y - 39, 62, 78, i, () => change(side));
+    }
+    region(x - 60, y - 44, 480, 88, i);
+    c.restore();
   }
-  const save = slot,
-    go = opts.length - 1;
-  slot = save === go ? 0 : -1;
-  menuList(78, 465, [opts[go]], 421);
-  slot = save;
-  regions.at(-1).i = go;
-  const label = fighterNames[featured];
-  brush(600, 546, 532, 72, '#04091dec');
-  txt(label, 855, 581, 41, paper, 'center', brushName, 5, 0.05);
-  txt(
-    [
-      'Flying Raijin  •  Rasengan',
-      'Ultra Instinct  •  Divine Light',
-      'Rinnegan  •  Amenotejikara',
-      'Genjutsu  •  Tsukuyomi',
-    ][featured],
-    855,
-    634,
-    24,
-    colors[featured],
-    'center',
-    display,
-    4,
-    0.09,
+  const ready = slot === go;
+  c.save();
+  c.translate(245, 548);
+  c.rotate(-0.031);
+  brush(-236, -36, 492, 81, ready ? '#9c121d' : '#080b1d', 44);
+  brush(
+    -240,
+    -41,
+    498,
+    82,
+    ready
+      ? shade(0, 0, 1, 0, ['#ff7227', '#ffd342', '#ffad22', '#ff6124'])
+      : shade(0, 0, 1, 0, ['#284566', '#1d3156', '#122543']),
+    38,
   );
+  if (ready) {
+    ribbon(-201, -36, -0.006, 390 + beat * 52, 2, '#fffaaf');
+    glow(-191 + beat * 4, 0, 49, '#fff08f', 0.31);
+  }
+  for (let i = 0; i < 2; i++) {
+    const x = -188 + 16 * i + (ready ? 6 * beat : 0);
+    poly(ready ? black : gold, x, -14, x + 18, 0, x, 14, x + 6, 0);
+  }
   txt(
-    (kind === 0 ? 'CPU' : kind === 1 ? 'PLAYER 2' : 'DUMMY') +
-      '    /    ' +
-      names[rival].toUpperCase(),
-    71,
-    562,
-    19,
-    '#c7defd',
-    'left',
+    opts[go],
+    15,
+    -5,
+    ready ? 42 : 38,
+    ready ? black : paper,
+    'center',
+    brushTitle,
+    ready ? 0 : 4,
+    0.04,
+  );
+  c.restore();
+  region(24, 501, 493, 92, go, confirm);
+  txt(
+    ['First to two rounds', 'First to two rounds', 'Unlimited Ki'][kind],
+    244,
+    608,
+    17,
+    '#bccce2',
+    'center',
     plain,
     3,
   );
+
+  c.save();
+  c.translate(901, 571);
+  c.rotate(-0.055);
+  const label = fighterNames[featured];
+  brush(
+    -316,
+    -38,
+    635,
+    85,
+    shade(0, 0, 1, 0, ['#0809181c', '#040718fa', '#050719', '#040718fb', '#04071824']),
+    51,
+  );
+  brush(-279, 38, 531, 7, hue, 10);
+  ribbon(-241, 42, -0.027, 568, 2, paper);
+  txt(label, 0, -4, 49, paper, 'center', brushName, 6, 0.04);
+  txt(
+    [
+      'Flying Raijin   /   Rasengan',
+      'Ultra Instinct   /   Divine Light',
+      'Rinnegan   /   Amenotejikara',
+      'Genjutsu   /   Tsukuyomi',
+    ][featured],
+    0,
+    67,
+    24,
+    hue,
+    'center',
+    display,
+    5,
+    0.09,
+  );
+  c.restore();
   hints([
+    ['↑↓', 'Select'],
     ['← →', 'Change'],
     ['Enter', 'Confirm', confirm],
     ['Esc', 'Back', back],
@@ -686,10 +723,31 @@ const guides = [
     ],
     tip: 'Escape before knockdown. Only Whis can rewind after a knockdown. All escapes are locked for the 3 seconds of Tsukuyomi.',
   },
+  {
+    heading: 'Standard controller',
+    columns: ['Keyboard', 'Gamepad'],
+    rows: [
+      ['Move or circle', 'WASD', 'Stick / D-pad'],
+      ['Guard / Charge', 'E / M', 'RT / LB'],
+      ['Basic combo', 'J J J J', 'B B B B'],
+      ['Launcher', 'W+J', '↑+B'],
+      ['Heavy strike', 'S+J', '↓+B'],
+      ['Jump or double jump', 'K', 'A'],
+      ['Dash / Retreat', 'L / S+L', 'LT / ↓+LT'],
+      ['Seal or projectile', 'U', 'X'],
+      ['Swap, warp or barrier', 'S+U', '↓+X'],
+      ['Special', 'I', 'Y'],
+      ['Assist', 'O', 'RB'],
+      ['Pause', 'P', 'Menu'],
+    ],
+    tip: 'Use stick up for W and down for S. A confirms, B goes back. Button names use the Xbox layout.',
+  },
 ];
 function keySequence(seq, x, y, color) {
   const tokens = seq.split(' ');
-  const widths = tokens.map((key) => (key === '/' ? 14 : key.length > 1 ? 61 : 36));
+  const widths = tokens.map((key) =>
+    key === '/' ? 14 : key.length > 1 ? Math.max(61, key.length * 13) : 36,
+  );
   let left = x - (widths.reduce((a, b) => a + b, 0) + 9 * (tokens.length - 1)) / 2;
   tokens.forEach((key, i) => {
     const width = widths[i];
@@ -726,19 +784,19 @@ function help() {
   rect(0, 0, 1280, 720, '#030a1ae8');
   txt('Battle Guide', 68, 75, 42, paper, 'left', brushTitle, 5, 0.04);
   pages.forEach((page, i) => {
-    const x = 391 + 126 * i,
+    const x = 378 + 113 * i,
       active = i === slot;
-    brush(x - 58, 50, 118, 51, active ? gold : '#273952c9');
-    txt(page, x, 76, 22, active ? black : paper, 'center', brushTitle, active ? 0 : 3, 0.03);
-    region(x - 62, 45, 124, 61, -1, () => {
+    brush(x - 54, 50, 109, 51, active ? gold : '#273952c9');
+    txt(page, x, 76, 21, active ? black : paper, 'center', brushTitle, active ? 0 : 3, 0.03);
+    region(x - 56, 45, 112, 61, -1, () => {
       slot = i;
       Sound.play('move');
     });
   });
   const guide = guides[slot];
   txt(guide.heading, 76, 146, 26, paper, 'left', display, 0, 0.1);
-  txt('Player 1', 715, 146, 26, gold, 'center', display, 0, 0.1);
-  txt('Player 2', 1050, 146, 26, colors[1], 'center', display, 0, 0.1);
+  txt(guide.columns?.[0] ?? 'Player 1', 715, 146, 26, gold, 'center', display, 0, 0.1);
+  txt(guide.columns?.[1] ?? 'Player 2', 1050, 146, 26, colors[1], 'center', display, 0, 0.1);
   rect(68, 166, 1144, 1, '#8bbcff66');
   const gap = 396 / guide.rows.length;
   guide.rows.forEach(([name, p1, p2, note], i) => {
@@ -760,12 +818,16 @@ function help() {
   ]);
 }
 function play() {
+  if (screenName === 'results') return victory();
   if (screenName === 'fight') fightSubframe = carry * 0.06;
-  arena(battle, fightSubframe);
+  const clean = kind === 2 && practice.clean && screenName === 'fight';
+  arena(battle, fightSubframe, clean);
   if (screenName === 'fight') {
     const remaining = pauseIllusion();
     if (remaining) return roundMenu(remaining);
+    if (clean) return;
     if (kind === 3) return Online.hud();
+    if (openingSeat(battle) >= 0) return;
     if (kind === 1 && !battle.ending) {
       const side = battle.p.findIndex((f) => f.mindPause);
       if (side >= 0) roundMenu(battle.p[side].mindPause, side);
@@ -774,7 +836,8 @@ function play() {
     rect(1238, 672, 4, 17, paper);
     rect(1246, 672, 4, 17, paper);
     region(1211, 649, 65, 62, -1, back);
-    if (!battle.cut && !battle.impactSide && !battle.ending && (kind === 2 || battle.time < 357)) {
+    if (kind === 2) return practice.draw();
+    if (!battle.cut && !battle.impactSide && !battle.ending && battle.time < 357) {
       const fighter = battle.p[0].id;
       const defense = ['Guard', 'Instinct', 'Guard', 'Genjutsu'][fighter];
       let technique;
@@ -791,26 +854,15 @@ function play() {
           ? 'U  Slash / Kunai    W+L  Warp'
           : 'U  Seal / Kunai    S+U  Warp';
       rect(0, 607, 1280, 113, shade(0, 607, 0, 720, ['#070a1500', '#070a15a6']));
-      if (kind === 2) {
-        brush(425, 635, 430, 32, '#0c1225df');
-        txt(
-          `T  Dummy shot       R  Meter  /  ${battle.finiteTraining ? 'Normal' : 'Unlimited'}`,
-          640,
-          651,
-          17,
-          gold,
-          'center',
-          plain,
-          3,
-        );
-      }
       txt(
-        kind === 1
-          ? 'P1   WASD     E  Defend     M  Charge     J K L   U I O          P2   Arrows     0  Defend     7  Charge     1 2 3   4 5 6          P  Pause'
-          : `W/S  In/out    A/D  Strafe    E  ${defense}    M  Charge    J  Attack    K  Jump    L  Dash    ${technique}    I  Special    O  Assist`,
+        pads.active[0] || (kind === 1 && pads.active[1])
+          ? 'Stick  Move    RT  Defend    LB  Charge    B  Attack    A  Jump    LT  Dash    X  Technique    Y  Special    RB  Assist    Menu  Pause'
+          : kind === 1
+            ? 'P1   WASD     E  Defend     M  Charge     J K L   U I O          P2   Arrows     0  Defend     7  Charge     1 2 3   4 5 6          P  Pause'
+            : `W/S  In/out    A/D  Strafe    E  ${defense}    M  Charge    J  Attack    K  Jump    L  Dash    ${technique}    I  Special    O  Assist`,
         640,
         681,
-        kind === 2 ? 16 : 17,
+        17,
         paper,
         'center',
         plain,
@@ -820,9 +872,107 @@ function play() {
   } else roundMenu();
 }
 
+function victory() {
+  const seat = battle.win;
+  const id = battle.p[seat].id;
+  const age = menuTicks + carry * 0.06;
+  const ease = (start, length) => 1 - (1 - clamp((age - start) / length, 0, 1)) ** 3;
+  const stamp = ease(1, 22);
+  const rise = ease(14, 23);
+  const lost = kind === 0 && seat === 1;
+  const accent = lost ? '#ff684d' : gold;
+  const title = kind === 1 ? 'P' + (seat + 1) + ' Wins' : lost ? 'Defeat' : 'Victory';
+  Stage.portrait(id, age, true);
+  mote(age, 54, colors[id], 37);
+  rect(
+    0,
+    0,
+    786,
+    720,
+    shade(0, 0, 726, 80, ['#020514', '#061023f7', '#070b20eb', '#080c20a8', '#10082700']),
+  );
+  rect(0, 386, 1280, 334, shade(0, 386, 0, 715, ['#04061700', '#04071941', '#040513dc']));
+  // A sweeping dry-brush mark settles before the winner catches their prop.
+  c.save();
+  c.translate(83 - 170 * (1 - stamp), 160);
+  c.rotate(-0.072);
+  c.globalAlpha = stamp;
+  brush(-117, -69, 650, 163, '#090811de', 11);
+  brush(-103, 44, 622, 24, shade(0, 0, 1, 0, ['#be2114', '#f4501a', accent, '#ffbd3200']), 19);
+  ribbon(-63, 68, -0.036, 575, 3, paper);
+  c.scale(1 + 0.53 * (1 - stamp), 1 + 0.47 * (1 - stamp));
+  txt(title, 4, 1, 101, '#731c1d', 'left', brushTitle, 10, 0.057);
+  txt(
+    title,
+    0,
+    -6,
+    101,
+    shade(0, -56, 0, 45, [paper, accent, lost ? '#de3440' : '#ff8022']),
+    'left',
+    brushTitle,
+    6,
+    0.057,
+  );
+  c.restore();
+  c.save();
+  c.globalAlpha = ease(6, 18);
+  c.translate(0, 20 * (1 - stamp));
+  for (let i = 0; i < 2; i++) {
+    const hero = battle.p[i];
+    const x = i ? 388 : 118;
+    c.save();
+    c.translate(x - 62, 253);
+    duelMedallion({ id: hero.id, assistCD: 0 }, i ? -1 : 1, 0.5 + 0.5 * Math.sin(age * 0.08));
+    c.restore();
+    txt(
+      i ? (kind === 1 ? 'P2' : 'CPU') : 'P1',
+      x,
+      361,
+      16,
+      i === seat ? accent : paper,
+      'center',
+      plain,
+      3,
+    );
+    txt(
+      battle.score[i],
+      i ? 309 : 196,
+      308,
+      64,
+      i === seat ? accent : paper,
+      'center',
+      brushTitle,
+      6,
+    );
+  }
+  brush(229, 303, 46, 9, paper, 43);
+  c.restore();
+  c.save();
+  c.translate(885 + 323 * (1 - rise), 582 + 23 * (1 - rise));
+  c.rotate(-0.061);
+  c.globalAlpha = rise;
+  brush(
+    -350,
+    -53,
+    706,
+    113,
+    shade(0, 0, 1, 0, ['#03041400', '#050717f7', '#060819', '#040719f1', '#04071b15']),
+    41,
+  );
+  brush(-272, 44, 571, 7, colors[id], 31);
+  ribbon(-304, 52, -0.02, 605, 2, paper);
+  txt(fighterNames[id], 0, -4, 55, paper, 'center', brushName, 5, 0.036);
+  c.restore();
+  menuList(112, 435, menuOptions(), 404, 65);
+  hints([
+    ['↑↓', 'Select'],
+    ['Enter', 'Confirm', confirm],
+    ['Esc', 'Main Menu', back],
+  ]);
+}
+
 function roundMenu(remaining = 0, side = -1) {
   const fake = remaining > 0;
-  const pause = fake || screenName === 'pause';
   c.save();
   // The illusion uses the same paint and lettering, without creating any
   // clickable actions or changing the real screen, selection or match clock.
@@ -833,42 +983,26 @@ function roundMenu(remaining = 0, side = -1) {
   }
   if (side === -1) rect(0, 0, 1280, 720, '#050913aa');
   brush(305, 93, 670, 501, '#050916d9');
-  txt(
-    pause ? 'Paused' : names[battle.p[battle.win].id] + ' wins!',
-    640,
-    180,
-    60,
-    gold,
-    'center',
-    display,
-    6,
-    0.14,
-  );
-  if (!pause) txt(battle.score.join('    —    '), 640, 247, 32, paper, 'center', display, 3);
-  menuList(515, pause ? 278 : 328, menuOptions(pause ? 'pause' : 'results'), 368, 62, !fake);
+  txt('Paused', 640, 180, 60, gold, 'center', display, 6, 0.14);
+  menuList(515, 278, menuOptions('pause'), 368, 62, !fake);
   if (side === -1)
     hints([
       ['↑↓', 'Select'],
       ['Enter', 'Confirm', fake ? null : confirm],
-      ['Esc', pause ? 'Resume' : 'Main Menu', fake ? null : back],
+      ['Esc', 'Resume', fake ? null : back],
     ]);
   c.restore();
 }
-function readControls(a, i) {
+function heading(i) {
+  return i ? 1 : Stage.strafeSign(battle, controls[i].guarded());
+}
+function readControls(map, i) {
+  const control = controls[i];
   if (battle.p[kind === 3 ? battle.localSeat : i].mindPause) {
-    request[i].length = 0;
-    techniqueTap[i] = -Infinity;
+    control.clear();
     return { dir: 0, depth: 0, walk: true, press: '' };
   }
-  const command = request[i].shift();
-  return {
-    dir: command?.dir ?? horizontal(a),
-    depth: Number(held.has(a[3])) - Number(held.has(a[2])),
-    guard: held.has(guardKeys[i]),
-    charge: held.has(chargeKeys[i]),
-    walk: true,
-    press: command?.press || '',
-  };
+  return control.read(heading(i));
 }
 function tick() {
   t++;
@@ -882,8 +1016,43 @@ function tick() {
   battle.tick(keys.map(readControls));
   if (battle.done) openScreen('results');
 }
+// Paint type and strokes at the output resolution too. All interaction
+// remains in the same 1280 × 720 design coordinate system.
+function scaleHUD() {
+  const width =
+    window.flashpointWidth ||
+    Math.max(1920, Math.min(3840, Math.round((surface.clientWidth * devicePixelRatio) / 16) * 16));
+  if (surface.width !== width) {
+    surface.width = width;
+    surface.height = (width * 9) / 16;
+    practice.dirty = true;
+  }
+}
+scaleHUD();
+window.addEventListener('resize', scaleHUD);
 let prev = 0,
   carry = 0;
+let gamepadsAvailable =
+  typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function';
+function pollPads() {
+  if (!gamepadsAvailable || !document.hasFocus()) return;
+  let devices;
+  try {
+    devices = navigator.getGamepads();
+  } catch {
+    // The embedding page can disable access to gamepads.
+    gamepadsAvailable = false;
+    return;
+  }
+  if (!devices.length && pads.devices[0] === null && pads.devices[1] === null) return;
+  const fighting = screenName === 'fight' && !(kind === 3 && Online.leaving);
+  const menu = screenName;
+  pads.poll(devices, fighting, kind === 1, (k, source) => {
+    if (screenName !== menu) return;
+    Sound.unlock();
+    input(k, source);
+  });
+}
 function loop(ms) {
   // A failed effect must not cancel the next simulation tick or strand the
   // other client. Report the original exception and discard partial paint.
@@ -900,17 +1069,29 @@ function loop(ms) {
   }
 }
 function drawFrame(ms) {
-  carry += Math.min(72, ms - (prev || ms));
+  pollPads();
+  const delta = Math.min(72, ms - (prev || ms));
   prev = ms;
+  if (screenName === 'fight' && battle?.kind === 2) {
+    if (practice.frozen && !practice.dirty) return;
+    if (!practice.frozen) carry += delta * practice.speed;
+    practice.dirty = false;
+  } else carry += delta;
   while (carry >= 1000 / 60) {
     tick();
     carry -= 1000 / 60;
   }
   regions = [];
-  c.setTransform(1.5, 0, 0, 1.5, 0, 0);
+  const pixelScale = surface.width / 1280;
+  c.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);
   c.imageSmoothingQuality = 'high';
   Sound.charge?.(
-    screenName === 'fight' && !battle.cut && !battle.rewind && !battle.stop && !battle.ending
+    screenName === 'fight' &&
+      !(battle.kind === 2 && practice.frozen) &&
+      !battle.cut &&
+      !battle.rewind &&
+      !battle.stop &&
+      !battle.ending
       ? battle.p
       : undefined,
   );
@@ -921,7 +1102,12 @@ function drawFrame(ms) {
   else if (screenName === 'select') selectScreen();
   else if (screenName === 'help') help();
   else play();
-  if (menuTicks < 15 && screenName !== 'pause' && screenName !== 'results') {
+  if (
+    menuTicks < 15 &&
+    screenName !== 'pause' &&
+    screenName !== 'results' &&
+    !(screenName === 'fight' && battle.kind === 2 && practice.frozen)
+  ) {
     const u = menuTicks / 15,
       x = 1330 * Math.pow(1 - u, 3);
     if (x > 4) {
@@ -941,6 +1127,8 @@ Promise.all([
     cover: 'cover.png',
     arena: 'arena.png',
     valley: scenery.valley,
+    summits: scenery.summits,
+    meadow: scenery.meadow,
     turf: scenery.turf,
     logo: 'logo.png',
     faces: 'art/1.png',

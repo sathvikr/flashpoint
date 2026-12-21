@@ -804,7 +804,9 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
       : ultimate
         ? damp(-37, -12, t)
         : damp(-1, min(hit - 2, 5), t);
-    const fade = ultimate ? damp(41, 58, t) : damp(6, min(14, f.move[2] - hit), age);
+    const fade = ultimate
+      ? damp(41, 58, t)
+      : damp(red ? 6 : 1.5, min(red ? 14 : 8, f.move[2] - hit), age);
     const strength = bloom * (1 - fade);
     if (strength < 0.012) return;
     root.visible = true;
@@ -921,8 +923,11 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
       const down = f.mode === 'heavy' || f.mode === 'dive' || f.route === 'down';
       const sweep = f.mode === 'cross';
       const mass = sweep ? 0.96 : down ? 1.18 : 1.057;
-      const height = up ? 0.46 : down ? 1.8 : 1.32;
-      size = mass * (0.58 + 0.42 * strength);
+      // A full hand at point blank would hide both faces. Keep the
+      // spectral forearm behind the shoulder and below the sight line.
+      const room = damp(0.65, 1.66, reach);
+      const height = up ? 0.46 : down ? 1.53 : 1.08;
+      size = mass * (0.64 + 0.32 * room) * (0.58 + 0.42 * strength);
       shoulder.set(-0.14, height - 0.23, -0.51);
       elbow.set(
         -0.85 + 0.24 * wind + (0.1 + 0.21 * reach) * strike,
@@ -930,11 +935,11 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
         -0.67 + 0.31 * strike,
       );
       const arc = sin(PI * strike);
-      const room = damp(0.65, 1.4, reach);
+      uniforms.show.value *= 0.76 + 0.18 * room;
       const k = reach - (sweep ? 0.8 : 0.498) * size + 0.04;
       wrist.set(
         lerp(-0.48, k, strike) + 0.24 * over - 0.63 * fade,
-        lerp(height + 0.12 * wind, 1.19 + vertical + (up ? -0.27 : down ? 0.26 : 0), strike) +
+        lerp(height + 0.12 * wind, 1.08 + vertical + (up ? -0.23 : down ? 0.18 : 0), strike) +
           (up ? -0.18 : down ? 0.21 : 0.18) * arc +
           (up ? 0.53 : down ? -0.53 : 0.07) * over,
         lerp(-0.64, sweep ? 0.32 : 0.216, strike) +

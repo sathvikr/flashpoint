@@ -12,6 +12,7 @@ function captiveView(b) {
 const Stage = (() => {
   const T = THREE,
     unit = 1 / 143;
+  const sight = new T.Vector3();
   let renderer,
     scene,
     camera,
@@ -24,7 +25,8 @@ const Stage = (() => {
     preview,
     unable = false;
 
-  const sole = new T.Vector3();
+  const sole = new T.Vector3(),
+    shine = new T.Vector3();
   let lastExtra = null;
   function shadows(model) {
     // Project the actual skinned silhouette onto the courtyard. Stencil rejects
@@ -109,7 +111,9 @@ const Stage = (() => {
     try {
       renderer = new T.WebGLRenderer({
         canvas,
-        antialias: true,
+        // The linear scene target owns MSAA. The final pass is one
+        // fullscreen triangle with no exposed edge to multisample.
+        antialias: false,
         stencil: true,
         powerPreference: 'high-performance',
       });
@@ -158,6 +162,7 @@ const Stage = (() => {
     preview = [0, 1, 2, 3].map((id) => {
       const b = new Battle(2, id, 1, true);
       b.portrait = true;
+      b.p[0].portrait = true;
       b.intro = 0;
       return b;
     });
@@ -266,7 +271,11 @@ const Stage = (() => {
       );
       r.head.emote?.(pose, time, action);
       r.shadow.position.set(body.position.x, 0.012, body.position.z);
-      r.shadow.material.opacity = 0.74 / (1 + body.position.y * 2.1);
+      // Spread the contact shadow under the back during a knockdown.
+      const prone = 1 - THREE.MathUtils.smoothstep(r.bones.hips.position.y, 0.18, 0.58);
+      r.shadow.rotation.z = body.rotation.y;
+      r.shadow.scale.set(1 - 0.27 * prone, 1 + 1.51 * prone, 1);
+      r.shadow.material.opacity = (0.74 + 0.2 * prone) / (1 + body.position.y * 2.1);
       for (const { spot, bone } of r.contact) {
         sole.set(0, -0.065, 0.05).applyMatrix4(bone.matrixWorld);
         spot.visible = body.visible && sole.y < 0.235;
@@ -275,26 +284,75 @@ const Stage = (() => {
         const softness = T.MathUtils.smoothstep(sole.y, 0, 0.235);
         spot.material.opacity = 0.94 * (1 - softness);
         spot.scale.set(0.31 + softness * 0.24, 0.44 + softness * 0.22, 1);
-        spot.rotation.z = -body.rotation.y;
+        spot.rotation.z = body.rotation.y;
       }
     }
     lastExtra = extraPose;
     direct(b, rigs, time, dt, reset, portrait);
-    lighting.update(b, time, rigs);
+    for (const f of b.p) {
+      const r = rigs[f.id];
+      if (!r.root.visible) continue;
+      const rival = rigs[(f === b.p[0] ? b.p[1] : b.p[0]).id];
+      // Evaluate both heads first. Looking up last frame's target on one
+      // side introduces a very visible delay during a fast cross-up.
+      const closeup = portrait || (b.intro && b.kind !== 2 && b.round === 1 && time < 58);
+      const catchBlade = b.victory && !f.id && time - b.arrived < 23;
+      if (catchBlade) r.kunai.getWorldPosition(sight);
+      else if (closeup) sight.copy(camera.position);
+      else rival.bones.head.getWorldPosition(sight);
+      r.head.lookAtPoint(sight, dt, reset, closeup && !catchBlade ? 0.7 : 1);
+    }
     animateWorld(time / 60, portrait, b, captive, privateView);
     fx.update(b, time, action);
+    lighting.update(b, time, rigs, fx.spark);
     compose(scene, camera, b, rigs, time, portrait);
     if (!portrait) fx.overlay(b, time);
   }
   return {
     draw,
-    portrait(id, time) {
+    portrait(id, time, victory = false) {
       if (!renderer && !unable) build();
       if (unable) return;
       const b = preview[id];
+      if (b.victory !== victory) previous = null;
+      b.victory = b.p[0].victory = victory;
       b.time = Math.floor(time);
       b.p[0].t = b.time;
+      if (previous !== b.p) b.arrived = time;
+      b.entrance = 1 - T.MathUtils.smoothstep(time - b.arrived, 0, 18);
       draw(b, time - b.time, true);
+      // The sparkle lives on a point along the actual prop. Even on a
+      // camera move it can never drift over the fingers or off the blade.
+      const cycle = (time - b.arrived + (victory ? 154 - [18, 29, 0, 9][id] : 6)) % 154;
+      if (cycle < 37) {
+        const rig = rigs[id];
+        const u = cycle / 37;
+        const strength = Math.sin(Math.PI * u) ** 3;
+        const prop = rig.kunai || rig.staff || rig.sword;
+        const y =
+          id === 1
+            ? 0.987
+            : id === 2
+              ? 0.16 + 0.62 * u
+              : id === 3
+                ? 0.07 + 0.12 * u
+                : 0.099 + 0.19 * u;
+        if (id === 3)
+          shine.set(-0.037, -0.011, 0.085).applyMatrix4(rig.head.matrixWorld).project(camera);
+        else shine.set(0, y, 0).applyMatrix4(prop.matrixWorld).project(camera);
+        const x = 640 * (1 + shine.x),
+          row = 360 * (1 - shine.y);
+        c.save();
+        c.translate(x, row);
+        if (id === 3) c.scale(0.57, 0.57);
+        c.rotate(-0.32 + 0.24 * u);
+        glow(0, 0, 88, colors[id], strength * 0.44);
+        glow(0, 0, 88, '#e4faff', strength * 0.71, 10);
+        c.globalAlpha = strength;
+        ribbon(-59, 0, 0, 118, 2.6, '#fffdf5');
+        ribbon(0, -24, Math.PI / 2, 48, 2.1, '#fffef1');
+        c.restore();
+      }
     },
     hide() {
       if (renderer) renderer.domElement.hidden = true;
@@ -307,17 +365,37 @@ const Stage = (() => {
     },
   };
 })();
-function arena(b, sub = 0) {
+function arena(b, sub = 0, clean = false) {
   // Keep the attacker's charge pose, effects and timing even when the
   // local player watches from behind Itachi instead of the close-up.
   const view = battleView(b);
   Stage.draw(view, sub, false, b);
+  if (clean) return;
   if (b.film) {
     rect(0, 0, 1280, 38, '#040614');
     rect(0, 682, 1280, 38, '#040614');
     return;
   }
   if (view.impactSide) return;
+  const seat = openingSeat(b);
+  if (seat >= 0) {
+    const f = b.p[seat],
+      u = (b.time + sub) / ENTRANCE_TICKS - seat;
+    const x = seat ? 68 : 1212;
+    const bars = seat ? 39 * THREE.MathUtils.smoothstep(1 - u, 0, 0.21) : 39;
+    rect(0, 0, 1280, bars, black);
+    rect(0, 720 - bars, 1280, bars, black);
+    c.save();
+    c.globalAlpha = clamp(Math.min(u * 5, (1 - u) * 8), 0, 1);
+    c.translate(x + (seat ? -1 : 1) * (1 - u) ** 3 * 129, 557);
+    c.rotate(-0.056);
+    const start = seat ? -108 : -387;
+    brush(start, -41, 495, 84, '#080c20ed', 7);
+    brush(start, 44, 489, 6, colors[f.id], 11);
+    txt(names[f.id], 0, -4, 58, paper, seat ? 'left' : 'right', brushTitle, 5);
+    c.restore();
+    return;
+  }
   if (!view.cut) drawDuelHUD(view);
   if (b.cut) {
     const namesByMove = {
@@ -346,5 +424,5 @@ function arena(b, sub = 0) {
     txt(title, 0, 5, 40, paper, 'left', brushTitle, 7, 0.04);
     c.restore();
   }
-  roundCall(b);
+  roundCall(b, sub);
 }

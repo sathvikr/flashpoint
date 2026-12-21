@@ -20,6 +20,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     point = new V();
   const pools = new Map(),
     sprites = [];
+  const spark = { position: new V(), color: new T.Color(), intensity: 0 };
   const light = new T.PointLight(0x71dcff, 0, 1.85, 1);
   scene.add(light);
   function take(type, factory) {
@@ -598,70 +599,143 @@ window.makeEffects3D = function (scene, camera, rigs) {
         return out.set(0, -0.11, 0.04).applyMatrix4(rig.bones.handL.matrixWorld);
       return out.set(0, 0.74, 0).applyMatrix4(rig.sword.matrixWorld);
     }
-    if (rig.staff && ['cross', 'heavy', 'step'].includes(move))
+    if (rig.staff && ['cross', 'heavy', 'finish', 'step'].includes(move))
       return out.set(0, 0.965, 0).applyMatrix4(rig.staff.matrixWorld);
     if (rig.kunai?.visible && ['cross', 'heavy', 'step', 'rise'].includes(move))
       return out.set(0, 0.281, 0).applyMatrix4(rig.kunai.matrixWorld);
     return out.set(0, -0.096, 0.028).applyMatrix4(rig.bones.handR.matrixWorld);
   }
-  // The leading edge is rigidly matched to the striking limb. Its short tail
-  // sweeps about the hip or shoulder and thins away in the plane of the move.
-  function weaponSweep(f, rig, dt) {
-    if (dt < -3.25 || dt > 4.4) return;
-    const move = bladeMode(f),
-      foot = move === 'kick' || move === 'air',
-      rise = move === 'rise';
-    const punch = move === 'jab' || move === 'finish';
-    const cool = f.id === 1 || !foot;
-    const root = rig.root;
-    contactPoint(rig, move, tip);
-    start.set(0, foot ? 0.82 : 1.18, 0).applyMatrix4(root.matrixWorld);
-    offset.subVectors(tip, start);
-    const radius = offset.length();
-    const strength = ease(-3.25, -0.8, dt) * (1 - ease(0.22, 4.4, dt));
+  // Measure the sweep on the posed weapon in world space. Its former
+  // positions must stay behind when the camera tracks or the wielder turns.
+  // Time is in simulation ticks, independent of display refresh rate.
+  const sweeps = new WeakMap();
+  const samples = Array.from({ length: 25 }, () => ({ edge: new V(), axis: new V() }));
+  function sweepCurve(out, key, a, b, c, d, t) {
+    // Non-uniform cubic Hermite. Repeated end knots yield one-sided
+    // derivatives even if one of the rendered frames took longer.
+    const dt = c.time - b.time;
+    const left = (t * (1 - t) ** 2 * dt) / (c.time - a.time);
+    const right = (t * t * (t - 1) * dt) / (d.time - b.time);
+    const v = t * t * (3 - 2 * t);
+    return out
+      .copy(b[key])
+      .multiplyScalar(1 - v - right)
+      .addScaledVector(c[key], v + left)
+      .addScaledVector(d[key], right)
+      .addScaledVector(a[key], -left);
+  }
+  function weaponSweep(f, rig, dt, time) {
+    if (dt < -7 || dt > 4.8) return;
+    const move = bladeMode(f);
+    const foot = move === 'kick' || move === 'air';
+    const staff = rig.staff && ['cross', 'heavy', 'finish'].includes(move);
+    const palm = move === 'tag';
+    const weapon =
+      foot || palm ? null : staff || rig.sword || (rig.kunai?.visible && move !== 'jab');
+    const pivot = foot
+      ? rig.bones.shinR
+      : palm
+        ? rig.bones.foreArmL
+        : staff
+          ? rig.bones.handL
+          : weapon
+            ? rig.bones.handR
+            : rig.bones.foreArmR;
+    const edge = contactPoint(rig, move, tip);
+    if (rig.sword && !foot && !palm) edge.set(0, 0.856, 0).applyMatrix4(rig.sword.matrixWorld);
+    let trail = sweeps.get(f);
+    if (!trail) {
+      trail = { points: [], spare: [] };
+      sweeps.set(f, trail);
+    }
+    const points = trail.points;
+    const head = points[points.length - 1];
+    // A warp, a discontinuous sample or a different move starts a new
+    // path. Never draw a bridge across opponents during a cross-up.
+    if (
+      head &&
+      (trail.move !== move ||
+        dt < head.dt ||
+        time < head.time ||
+        time - head.time > 3 ||
+        head.root.distanceToSquared(rig.root.position) > 1.1)
+    ) {
+      while (points.length) trail.spare.push(points.pop());
+    }
+    trail.move = move;
+    const lifetime = weapon ? 4.65 : foot ? 3.75 : 2.94;
+    while (points.length > 1 && points[1].time <= time - lifetime) trail.spare.push(points.shift());
+    // Resampling a paused frame is idempotent. Retain at most four
+    // intervals per tick while always using the exact current tip.
+    if (
+      points.length &&
+      (head.time === time || (points.length > 1 && time - points[points.length - 2].time <= 0.25))
+    )
+      trail.spare.push(points.pop());
+    const knot = trail.spare.pop() || { edge: new V(), axis: new V(), root: new V() };
+    knot.time = time;
+    knot.dt = dt;
+    knot.root.copy(rig.root.position);
+    knot.edge.copy(edge);
+    knot.axis.setFromMatrixPosition(pivot.matrixWorld).sub(edge).normalize();
+    points.push(knot);
+    if (points.length < 2) return;
+    const strength = ease(-4.6, -1, dt) * (1 - ease(0.65, 4.8, dt));
     if (strength < 0.01) return;
-    const angle = (foot ? 2.21 : rise ? 2.05 : punch ? 0.47 : 1.74) * (0.4 + 0.6 * strength);
-    // Blade passes obliquely. On the rising attack travel from low to high.
-    normal
-      .set(rise ? 1 : foot ? 0.24 : 0.47, foot ? 1 : rise ? 0.07 : 0.93, punch ? 0.2 : 0.15)
-      .normalize()
-      .applyQuaternion(root.quaternion);
-    for (let j = 0; j < 3; j++) {
-      for (let i = 0; i <= 24; i++) {
-        const u = i / 24;
-        const a = angle * (1 - u);
-        tangent.copy(offset).applyAxisAngle(normal, a);
-        tangent.normalize();
-        const r = radius * (punch ? 0.18 + 0.82 * u : 1) - j * 0.015 * sin(pi * u);
-        end.copy(start).addScaledVector(tangent, r);
-        const breadth = sin(u * pi) * strength;
-        const w = (foot ? 0.143 : rise ? 0.132 : 0.095) * breadth;
-        if (j === 0)
+    const duration = min(lifetime, time - points[0].time);
+    let segment = 1;
+    let length = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const at = time - duration * (1 - i / (samples.length - 1));
+      while (segment < points.length - 1 && points[segment].time < at) segment++;
+      const a = points[max(0, segment - 2)],
+        b = points[segment - 1],
+        c = points[segment],
+        d = points[min(points.length - 1, segment + 1)];
+      const t = (at - b.time) / (c.time - b.time);
+      const sample = samples[i];
+      sweepCurve(sample.edge, 'edge', a, b, c, d, t);
+      sweepCurve(sample.axis, 'axis', a, b, c, d, t).normalize();
+      if (i) length += sample.edge.distanceTo(samples[i - 1].edge);
+      sample.distance = length;
+    }
+    const alpha = strength * ease(0.065, weapon ? 0.84 : 0.42, length);
+    if (alpha < 0.01) return;
+    const hue = f.id === 1 ? aqua : f.id ? lilac : lemon;
+    const width = (weapon ? (rig.kunai ? 0.166 : 0.255) : foot ? 0.152 : 0.088) * alpha;
+    // Ink wash, an almost white cutting edge and one broken dry line.
+    for (let layer = 0; layer < 3; layer++) {
+      for (let i = 0; i < samples.length; i++) {
+        const { edge, axis, distance } = samples[i];
+        const u = distance / length;
+        const taper = Math.sqrt(sin(pi * u)) * (0.46 + 0.54 * u);
+        const w = width * taper;
+        const fade = alpha * ease(0, 0.28, u);
+        if (layer === 0)
+          pair(!i, edge, axis, w, 0, f.id ? brushBlue : goldEdge, 0, hue, 0.75 * fade);
+        if (layer === 1) pair(!i, edge, axis, -0.014 * taper, 0.012 * taper, hot, 0.96 * fade);
+        if (layer === 2) {
+          const offset = w * (1.18 + 0.21 * sin(u * 8));
           pair(
             !i,
-            end,
-            tangent,
-            -w,
-            0.003,
-            cool ? brushBlue : goldEdge,
-            0,
-            cool ? aqua : lemon,
-            0.75 * strength,
+            edge,
+            axis,
+            offset,
+            offset + 0.009 * taper,
+            hue,
+            0.62 * fade * ease(0.33, 0.51, u),
           );
-        if (j === 1) pair(!i, end, tangent, -0.01 * breadth, 0.013 * breadth, hot, 0.88 * strength);
-        if (j === 2)
-          pair(!i, end, tangent, -w * 1.44, -w * 1.33, cool ? aqua : lemon, 0.62 * strength);
+        }
       }
     }
     sprites.push({
       kind: 'light',
-      p: tip.clone(),
-      color: cool ? '#49dafb' : '#ffc430',
-      size: foot ? 0.21 : 0.31,
-      alpha: 0.69 * strength,
+      p: edge.clone(),
+      color: f.id === 1 ? '#49dafb' : f.id ? '#bd92ff' : '#ffc430',
+      size: foot ? 0.21 : 0.29,
+      alpha: 0.65 * alpha,
     });
   }
-
   // Tongues of chakra rise independently around the fighter. Each curl has
   // a soft interior and a flickering knife-edge on its windward side.
   function aura(root, heat, time, tint) {
@@ -2224,6 +2298,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     const rig = rigs[f.id],
       root = rig.root;
     if (f.id === 3 && !b.cut && (f.flight || f.mode === 'reform')) flyingCrows(f, b, time, root);
+    if (!root.visible || !f.move || b.cut || b.rewind) sweeps.delete(f);
     if (!root.visible) return;
     const t = f.t + (!b.cut && !b.stop ? time - b.time : 0);
     if (f.id === 2) sasuke(f, rig, b, t, time);
@@ -2395,7 +2470,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
             alpha: 0.78 * heat,
           });
         }
-      } else if (!(flashCombo && f.slice === 3)) weaponSweep(f, rig, t - t0);
+      } else if (!(flashCombo && f.slice === 3)) weaponSweep(f, rig, t - t0, time);
     }
   }
 
@@ -2744,6 +2819,86 @@ window.makeEffects3D = function (scene, camera, rigs) {
       }
     }
   }
+  const strikes = new WeakMap();
+  const iron = new T.Color(0xff6225);
+  function strikeArt(e, move, cool) {
+    // A multi-hit attack can be in its next pose before the first spark
+    // fades. Preserve the original shape and palette through the tail.
+    const cached = strikes.get(e);
+    if (cached) return cached;
+    const id = e.attackerId;
+    const guard = e.size < 0.8,
+      launch = e.size > 1.4;
+    const foot = move === 'kick' || move === 'air' || move === 'wheel';
+    const blade =
+      !guard && !foot && (id === 2 || ['rise', 'cross', 'step', 'heavy'].includes(move));
+    const style = guard ? 'guard' : blade ? 'cut' : foot ? 'kick' : launch ? 'burst' : 'punch';
+    const spin = (noise(e.seed + 71) - 0.5) * 0.26;
+    const angle =
+      spin +
+      (guard
+        ? 0
+        : move === 'rise'
+          ? -1.21
+          : move === 'dive'
+            ? 0.92
+            : blade
+              ? e.slice % 2
+                ? -0.53
+                : 0.51
+              : foot
+                ? -0.26
+                : launch
+                  ? -0.17
+                  : 0.013);
+    const palette = guard || id === 1 ? 1 : id === 2 ? 2 : id === 3 ? 3 : cool ? 1 : 0;
+    const art = {
+      style,
+      angle,
+      launch,
+      tint: ['#ffad15', '#52eaff', '#b28aff', '#ff5622'][palette],
+      edge: ['#fff28b', '#d5ffff', '#f7e1ff', '#ffd45b'][palette],
+      spark: [goldEdge, aqua, lilac, iron][palette],
+    };
+    strikes.set(e, art);
+    return art;
+  }
+  // Thin fragments leave the impact plane and fall in world space. Half
+  // of the spray curls behind the rival, even on a camera reversal.
+  function strikeSpray(e, origin, art, age) {
+    const life = art.launch ? 15 : 10;
+    if (age < 0.3 || age >= life) return;
+    const u = age / life,
+      power = 1 - u * u;
+    const guard = art.style === 'guard';
+    forward.set(e.axis.x, 0, e.axis.z).multiplyScalar(e.dir * (guard ? -1 : 1));
+    lateral.set(-forward.z, 0, forward.x);
+    const count = guard ? 7 : art.launch ? 22 : 12;
+    camera.getWorldDirection(aim);
+    for (let i = 0; i < count; i++) {
+      const seed = e.seed + i * 7;
+      const roll = noise(seed) * tau;
+      const speed = noise(seed + 1);
+      const spread = 0.42 + noise(seed + 2) * 1.03;
+      tangent
+        .copy(forward)
+        .multiplyScalar(0.49 + 0.58 * speed)
+        .addScaledVector(lateral, sin(roll) * spread);
+      tangent.y = cos(roll) * spread + 0.22 - 0.66 * art.angle;
+      tangent.normalize();
+      const distance = (0.27 + 0.93 * speed) * e.size * (1 - (1 - u) ** 2);
+      start.copy(origin).addScaledVector(tangent, distance);
+      start.y -= 0.32 * u * u;
+      normal.crossVectors(tangent, aim).normalize();
+      const size = (0.005 + 0.01 * noise(seed + 3)) * e.size * power;
+      const length = (0.12 + 0.28 * speed) * e.size * power;
+      pair(true, start, normal, 0, 0, art.spark, 0);
+      start.addScaledVector(tangent, length * 0.71);
+      pair(false, start, normal, -size, 0.8 * size, art.spark, power, hot, power);
+      start.addScaledVector(tangent, length * 0.29);
+      pair(false, start, normal, 0, 0, hot, power);
+    }
+  }
   function impact(e, time, b) {
     if (e.type === 'flashDash') {
       // Cinematic pauses and hit-stop do not advance collision or the dash.
@@ -2887,12 +3042,23 @@ window.makeEffects3D = function (scene, camera, rigs) {
         const follow = 0.94 * (1 - 0.58 * ease(0.52, 1.25, reach));
         p.lerp(tip, follow * weight);
       }
+      const art = strikeArt(e, move, cool);
+      if (!art.origin) art.origin = p.clone();
+      if (close && !b.impactSide) strikeSpray(e, art.origin, art, elapsed);
+      // One light at the point where the 2D spark meets the animated
+      // weapon. A trade uses the brighter hit, with no extra draw pass.
+      const strength = (1 - ease(0.35, 6, elapsed)) * e.size;
+      if (strength > spark.intensity) {
+        spark.intensity = strength;
+        spark.position.copy(p);
+        spark.color.copy(art.spark);
+      }
       const direction =
         e.axis.x * camera.matrixWorld.elements[0] + e.axis.z * camera.matrixWorld.elements[2];
       sprites.push({
         kind: 'burst',
         p,
-        cool,
+        art,
         move,
         dir: e.dir * (direction < 0 ? -1 : 1),
         size: b.impactSide ? e.size * 0.36 : e.size * 0.84,
@@ -2910,6 +3076,15 @@ window.makeEffects3D = function (scene, camera, rigs) {
       launchOrb(p, 0.12, time, !e.id, 1 - u);
     } else if (e.type === 'dust') {
       dust(p, u, e.size, e.seed);
+      if (e.slam) {
+        // Two low sliding dust plumes, with chips following ballistic arcs.
+        debris(p, u, 0.42, 13, e.seed);
+        for (const sign of [-1, 1]) {
+          const drift = sign * (0.2 + 1.33 * Math.sqrt(u));
+          offset.set(p.x + drift * e.axis.x, 0.01, p.z + drift * e.axis.z);
+          dust(offset, u, 1.08, e.seed + sign);
+        }
+      }
     } else if (e.type === 'break') sprites.push({ kind: 'break', p, u });
   }
   const showDragon = window.makeKirin?.(scene, rigs, camera);
@@ -2917,7 +3092,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
   function update(b, time, action = b) {
     showGuardian?.(b, time);
     showDragon?.(b, time);
-    light.intensity = 0;
+    spark.intensity = light.intensity = 0;
     vertices = indices = 0;
     sprites.length = 0;
     for (const pool of pools.values()) pool.index = 0;
@@ -3465,126 +3640,251 @@ window.makeEffects3D = function (scene, camera, rigs) {
     c.restore();
   }
 
+  // Draw the contact itself on top of the striking hand. Its long edge
+  // follows the action. Keep the victim's reaction visible on the next beat.
   function contactBloom(piece, pos) {
-    const { seed, elapsed, move, dir, size, cool } = piece;
-    const life = move === 'finish' ? 16 : 11;
+    const { seed, elapsed, dir, size, art } = piece;
+    const { style, angle, tint, edge, launch } = art;
+    const slash = style === 'cut',
+      foot = style === 'kick',
+      guard = style === 'guard';
+    const life = launch ? 15 : guard ? 9 : 10;
     const u = clamp(elapsed / life, 0, 1);
     if (u >= 1) return;
-    const fade = (1 - u) ** 1.42,
-      pulse = 1 - ease(0.65, 4.9, elapsed);
+    const pulse = 1 - ease(0.39, guard ? 3.3 : launch ? 5.1 : 3.95, elapsed);
+    const pressure = 1 - ease(1.6, guard ? 7.3 : 6.9, elapsed);
+    const expand = 1 - (1 - u) ** 3;
     const scale =
-      clamp(pos.k / 195, 0.42, 1.38) * size * (move === 'jab' ? 0.77 : move === 'kick' ? 0.93 : 1);
-    const tint = cool ? '#4deaff' : '#ffbe16';
-    const edge = cool ? '#dcffff' : '#fff68a';
+      clamp(pos.k / 195, 0.42, 1.39) *
+      size *
+      (guard ? 1.03 : launch ? 0.9 : foot ? 0.96 : slash ? 1 : 0.84);
     c.save();
     c.translate(pos.x, pos.y);
     c.scale(scale * dir, scale);
-    c.rotate(move === 'rise' ? -1.13 : move === 'kick' ? 0.12 : move === 'cross' ? 0.55 : -0.23);
-    // A sharp, torn flash on contact and a curved front of compressed
-    // air in the direction of follow-through. Paper flecks linger after it.
-    if (elapsed < 7.5) {
-      const pressure = 1 - ease(1.8, 7.5, elapsed);
-      const compression = ease(0, 6, elapsed);
-      const range = 46 + 102 * compression;
+    c.rotate(angle);
+    if (pressure > 0.01) {
       c.save();
-      c.scale(0.72, 1);
       c.globalAlpha = pressure;
-      const cloud = cool ? '#397fd8' : '#ff690e';
-      const arc = -1.38 + sin(seed) * 0.22;
-      crescent(range, arc, 2.62, 11 * pressure, cloud + 'b8', 0.98, 1.95);
-      crescent(range - 1, arc + 0.09, 2.21, 7 * pressure, edge, 0.98, 1.95);
-      crescent(range + 9, arc - 0.14, 1.65, 1.4, '#ffffff', 1, 1.1);
-      crescent(range + 15, arc + 1.48, 1.45, 1.7, edge);
-      c.restore();
-      if (pulse > 0.024) {
-        c.globalAlpha = pulse;
-        c.save();
-        const mult = 1 + 0.38 * compression;
-        const cut = move === 'rise' || move === 'cross' || move === 'step';
-        c.scale(mult * (cut ? 1.38 : move === 'kick' ? 1.12 : 0.84), mult * (cut ? 0.56 : 1));
-        for (let side = 0; side < 2; side++) {
-          c.scale(side ? 0.76 : 1, side ? 0.72 : 1);
-          poly(
-            side ? '#fffef7' : edge,
-            -42,
-            -5,
-            -20,
-            -7,
-            -78,
-            -41,
-            -21,
-            -18,
-            -29,
-            -31,
-            -9,
-            -15,
-            -4,
-            -46,
-            2,
-            -20,
-            17,
-            -32,
-            11,
-            -12,
-            72,
-            -29,
-            25,
-            -7,
-            135,
-            1,
-            21,
-            14,
-            39,
-            27,
-            12,
-            16,
-            22,
-            46,
-            -1,
-            21,
-            -18,
-            30,
-            -12,
-            13,
-            -51,
-            28,
-            -21,
-            8,
-            -109,
-            5,
-          );
-        }
-        c.restore();
-      }
-    }
-    if (pulse > 0.01) {
-      glow(0, 0, 149, tint, pulse * 0.89, 101);
-      glow(0, 0, 160, edge, pulse * 0.96, 13);
-      glow(0, 0, 47, '#ffffff', pulse * 0.92);
-      c.globalAlpha = pulse;
-      poly('#fffde5', -67, 1, -9, -4, 1, -11, 11, -4, 87, 0, 9, 3, 1, 14, -7, 4);
-    }
-    c.globalAlpha = fade;
-    const travel = 1 - (1 - u) ** 2;
-    for (let i = 0; i < 14; i++) {
-      const n = noise(seed + i + 34),
-        speed = noise(i + seed + 203);
-      const a = (n - 0.5) * 2.9 + (i % 4 ? 0 : pi);
-      const d = 7 + (91 + 88 * speed) * travel;
-      const x = cos(a) * d,
-        y = sin(a) * d + 36 * u * u;
-      const len = (24 + 96 * noise(seed + i)) * fade;
-      if (i % 3) {
-        ribbon(x, y, a + 0.15 * u, len, 1.7 + 1.43 * speed, tint);
-        ribbon(x, y, a + 0.15 * u, len * 0.74, 1.24, edge);
+      if (guard) {
+        // A block folds the strike back towards its source. The bright
+        // rim collapses, leaving two pieces of the shield to travel out.
+        c.scale(0.44 + 0.18 * expand, 1);
+        const r = 65 + 44 * expand;
+        crescent(r, 1.72, 2.97, 13 * pressure, tint + 'aa', 1, 0.81);
+        crescent(r + 2, 1.84, 2.57, 5 * pressure, edge, 1, 1.45);
+        crescent(r + 14, 2.2, 1.33, 1.8, '#ffffff');
+        crescent(r * 0.73, 2.85, 1.5, 2, tint);
+      } else if (slash) {
+        // A split sliver of light peels away from the blade.
+        const travel = 51 * expand;
+        c.translate(travel, -11 * expand);
+        c.rotate(0.21 * expand);
+        c.scale(1, 0.67);
+        const span = 117 + 83 * expand;
+        poly(tint + '84', -span * 0.75, 6, -7, -24 * pressure, span, 0, 13, 14 * pressure);
+        poly(edge, -span, 13, 0, -8 * pressure, span, 0, 7, 4 * pressure);
+        ribbon(-span * 0.68, 24, -0.17, span * 1.62, 3 * pressure, edge);
+        ribbon(-span * 0.14, -28, 0.049, span * 0.77, 2.7, tint);
       } else {
-        // Split ink flecks travel with the blow, rather than radiating
-        // as a large uniform pinwheel that hides the silhouettes.
+        // A heel opens a long fan. A jab leaves a compact bent rim.
+        const r = 32 + (foot ? 129 : 92) * expand;
+        const start = foot ? -1.79 : -1.25 + sin(seed) * 0.31;
+        const arc = foot ? 2.94 : 2.26;
+        c.scale(foot ? 0.69 : 0.62, foot ? 1.04 : 0.92);
+        crescent(r, start, arc, 11 * pressure, tint + 'ad', 1, 1.7);
+        crescent(r - 1, start + 0.23, arc * 0.76, 5.4 * pressure, edge, 1, 1.45);
+        crescent(r + 9, start - 0.18, arc * 0.57, 1.4, '#ffffff', 1, 0.75);
+        if (foot || launch) {
+          crescent(r + 23, start + 1.71, 1.17, 2.5 * pressure, edge);
+          crescent(r - 12, start - 0.12, 1.97, 1.9 * pressure, paper);
+        }
+      }
+      c.restore();
+    }
+    if (pulse > 0.008) {
+      c.save();
+      c.globalAlpha = pulse;
+      const reach = 1 + expand * 0.57;
+      glow(0, 0, 136, tint, 0.7, slash ? 46 : 84);
+      glow(0, 0, slash ? 210 : 129, edge, 0.78, slash ? 10 : 21);
+      glow(0, 0, 36, '#ffffff', 1);
+      c.scale(reach, 1);
+      if (slash) {
+        poly('#ffffff', -134, 5, -12, -4, 5, -16, 4, -5, 149, 0, 8, 5, -3, 16, -2, 5);
+        poly(edge, -35, 11, -11, 6, 18, 41, -16, 14, -66, 29);
+      } else if (guard) {
+        poly(
+          '#f3ffff',
+          -77,
+          -4,
+          -17,
+          -8,
+          -32,
+          -37,
+          8,
+          -9,
+          20,
+          1,
+          1,
+          16,
+          -17,
+          51,
+          -12,
+          12,
+          -72,
+          29,
+          -24,
+          7,
+        );
+      } else if (foot) {
+        poly(
+          edge,
+          -113,
+          6,
+          -22,
+          -12,
+          -51,
+          -32,
+          5,
+          -17,
+          48,
+          -66,
+          25,
+          -17,
+          141,
+          -19,
+          42,
+          -1,
+          75,
+          8,
+          25,
+          12,
+          49,
+          41,
+          -8,
+          18,
+          -74,
+          37,
+          -26,
+          10,
+        );
+        poly(
+          '#ffffff',
+          -98,
+          4,
+          -14,
+          -8,
+          3,
+          -28,
+          8,
+          -12,
+          74,
+          -35,
+          24,
+          -6,
+          105,
+          -2,
+          8,
+          11,
+          -4,
+          32,
+          -9,
+          13,
+          -43,
+          24,
+          -22,
+          8,
+        );
+      } else {
+        poly(
+          edge,
+          -54,
+          -7,
+          -16,
+          -12,
+          -19,
+          -38,
+          6,
+          -13,
+          62,
+          -36,
+          32,
+          -8,
+          112,
+          1,
+          22,
+          13,
+          46,
+          32,
+          8,
+          19,
+          -4,
+          48,
+          -11,
+          17,
+          -35,
+          25,
+          -23,
+          5,
+          -62,
+          1,
+        );
+        poly(
+          '#fffef7',
+          -51,
+          0,
+          -9,
+          -6,
+          -29,
+          -23,
+          6,
+          -8,
+          14,
+          -25,
+          13,
+          -9,
+          78,
+          1,
+          22,
+          8,
+          32,
+          19,
+          5,
+          12,
+          -2,
+          34,
+          -6,
+          12,
+          -32,
+          15,
+          -17,
+          5,
+        );
+      }
+      c.restore();
+    }
+    // Jagged split fragments on the foreground side of the impact.
+    // The larger, slower trails live in the 3D strip batch.
+    const fade = (1 - u) ** 1.13;
+    c.globalAlpha = fade;
+    for (let i = 0; i < (launch ? 14 : 9); i++) {
+      const seedI = seed + i * 13;
+      const v = noise(seedI);
+      const a =
+        (noise(seedI + 7) - 0.5) * (slash ? 1.64 : 2.77) + ((i % 4 === 0) !== guard ? pi : 0);
+      const d = 12 + (42 + 109 * v) * expand;
+      const x = cos(a) * d,
+        y = sin(a) * d + 35 * u * u;
+      const l = (24 + 82 * noise(seedI + 4)) * fade;
+      if (i % 3) {
+        ribbon(x, y, a + 0.23 * u, l, 2.3 + 1.81 * v, tint);
+        ribbon(x, y, a + 0.23 * u, l * 0.8, 1.43, edge);
+      } else {
         c.save();
         c.translate(x, y);
         c.rotate(a + u * 4);
-        c.globalAlpha *= ease(0.02, 0.17, u);
-        poly('#242034', -6, 0, -2, -2, 8 + 6 * speed, -1, 3, 2, 1, 1);
+        c.globalAlpha *= ease(0.01, 0.2, u);
+        poly('#242034', -6, 0, -2, -2, 9 + 6 * v, -1, 3, 3, 1, 1);
         poly('#16192c', -7, 3, -4, 3, -3, 5, -7, 4);
         c.restore();
       }
@@ -3763,5 +4063,5 @@ window.makeEffects3D = function (scene, camera, rigs) {
     if (b.flash > 0.004 && !captiveView(b))
       rect(0, 0, 1280, 720, 'rgba(245,253,255,' + b.flash + ')');
   }
-  return { update, overlay };
+  return { update, overlay, spark };
 };

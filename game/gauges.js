@@ -576,7 +576,15 @@ function duelRinnegan(f, side, pulse, controls, combo, swapReady, cast) {
   c.save();
   c.scale(side, 1);
   if (prompt) {
-    txt(controls === 1 ? '↓+4' : 'S+U', 312 * side, 22, 15, violet, 'center', plain);
+    txt(
+      controls === 2 ? '↓+X' : controls === 1 ? '↓+4' : 'S+U',
+      312 * side,
+      22,
+      controls === 2 ? 13 : 15,
+      violet,
+      'center',
+      plain,
+    );
   }
   txt(swap, (prompt ? 350 : 336) * side, 22, 15, violet, 'center', display, 2, 0.09);
   const storm = f.storm > 0;
@@ -590,15 +598,16 @@ function duelRinnegan(f, side, pulse, controls, combo, swapReady, cast) {
         ? 'AMATERASU'
         : 'GENJUTSU';
   const key = storm
-    ? ['W+U', '↑+4']
+    ? ['W+U', '↑+4', 'LB+X']
     : guardian
-      ? ['W+O', '↑+6']
+      ? ['W+O', '↑+6', 'LB+RB']
       : fire
-        ? ['S+O', '↓+6']
-        : ['S+I', '↓+5'];
+        ? ['S+O', '↓+6', 'RT+RB']
+        : ['S+I', '↓+5', 'RT+Y'];
   const accent = storm ? '#79f4ff' : guardian ? '#d9bcff' : fire ? '#ff8ba1' : crimson;
   const showKey = human && (cast || (!storm && fire && !f.stun));
-  if (showKey) txt(key[controls], 416 * side, 22, 14, accent, 'center', plain);
+  if (showKey)
+    txt(key[controls], 416 * side, 22, controls === 2 ? 11 : 14, accent, 'center', plain);
   txt(
     label,
     (showKey ? 466 : 445) * side,
@@ -741,7 +750,7 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
     }
     icon = count ? gold : mutedInk;
     const target = b.p[1 - index];
-    const key = controls === 1 ? '4' : 'U';
+    const key = controls === 2 ? 'X' : controls === 1 ? '4' : 'U';
     const close = canTag(f, target);
     stamp = target.mark || (human && close && !combo);
     if (target.mark) {
@@ -806,7 +815,15 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
   c.scale(side, 1);
   if (f.id) {
     if (rewind && human)
-      txt(controls === 1 ? '↓+5' : 'S+I', 205 * side, 22, 15, black, 'center', plain);
+      txt(
+        controls === 2 ? 'RT+Y' : controls === 1 ? '↓+5' : 'S+I',
+        205 * side,
+        22,
+        15,
+        black,
+        'center',
+        plain,
+      );
     txt(count, 307 * side, 23, 15, icon, 'center', display, 2.5, 0.09);
   } else txt('×' + count, 350 * side, 23, 16, icon, 'center', display, 2.5, 0.09);
   txt(label, (stamp ? 401 : 411) * side, 21, 15, accent, 'center', display, stamp ? 0 : 2, 0.11);
@@ -817,7 +834,17 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
 
 // Use the strip below the meter only while a player can act on the prompt.
 function duelComboPrompt(f, controls, side) {
-  const key = f.id ? (controls === 1 ? '↓+4' : 'S+U') : controls === 1 ? '↑+3 / ↓+4' : 'W+L / S+U';
+  const key = f.id
+    ? controls === 2
+      ? '↓+X'
+      : controls === 1
+        ? '↓+4'
+        : 'S+U'
+    : controls === 2
+      ? '↓+X'
+      : controls === 1
+        ? '↑+3 / ↓+4'
+        : 'W+L / S+U';
   const action = f.stun ? 'ESCAPE' : ['WARP', 'SHIELD', 'SWAP', 'CROWS'][f.id];
   const left = f.id ? 413 : 377;
   c.save();
@@ -848,7 +875,13 @@ function duelSide(b, f, index, pulse) {
   // Online seats share the WASD layout. Only local versus uses the number row.
   const online = b.kind === 3;
   const local = online ? index === b.localSeat : index === 0 || b.kind === 1;
-  const controls = local && !f.tsuku && !f.mindPause ? (online ? 0 : index) : null;
+  const seat = online ? 0 : index;
+  const controls =
+    local && !f.tsuku && !f.mindPause
+      ? typeof pads !== 'undefined' && pads.active[seat]
+        ? 2
+        : seat
+      : null;
   // On a shared screen even the controlling player sees the decoy's meter.
   // Derive every warning, price marker and prompt from the same view.
   const veil = f.veil && b.showTruth(f) ? f.veil : null;
@@ -914,7 +947,7 @@ function duelSide(b, f, index, pulse) {
     c.save();
     c.scale(side, 1);
     txt(
-      controls === 1 ? '1   PURSUIT' : 'J   PURSUIT',
+      controls === 2 ? 'B   PURSUIT' : controls === 1 ? '1   PURSUIT' : 'J   PURSUIT',
       477 * side,
       85,
       16,

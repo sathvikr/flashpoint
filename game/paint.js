@@ -192,33 +192,68 @@ function flashStar(x, y, color, age, size = 1) {
   c.restore();
 }
 
-function roundCall(b) {
-  if ((b.intro > 0 && b.kind !== 2) || b.ending > 12) {
-    const s = b.ending ? b.ending : b.intro;
-    c.save();
-    c.globalAlpha = clamp(Math.min(s / 10, (110 - s) / 14), 0, 1);
-    c.translate(640, 319);
-    c.rotate(-0.055);
-    brush(-278, -59, 556, 115, '#070b17e8');
-    txt(
-      b.ending
-        ? b.win === -1
-          ? 'DRAW'
-          : b.clock
-            ? 'K.O.'
-            : 'TIME UP'
-        : s > 36
-          ? 'ROUND ' + b.round
-          : 'FIGHT!',
-      0,
-      -3,
-      87,
-      s > 36 && !b.ending ? paper : gold,
-      'center',
-      brushTitle,
-      8,
-      0.05,
+function roundCall(b, sub = 0) {
+  const end = b.ending > 12;
+  if (!end && (!b.intro || b.kind === 2)) return;
+  const smooth = THREE.MathUtils.smoothstep;
+  const left = b.intro - sub;
+  // The opening shot ends with 41 ticks left. Later rounds start wide.
+  const cue = b.round === 1 ? 23 : 36;
+  const number = !end && left > cue;
+  const age = end
+    ? b.ending + sub - 12
+    : number
+      ? b.time + sub - (b.round === 1 ? 2 * ENTRANCE_TICKS : 0)
+      : cue - left;
+  const fade = end
+    ? smooth(110 - b.ending - sub, 0, 14)
+    : smooth(left - (number ? cue : 0), 0, number ? 4 : 7);
+  const attack = 1 - smooth(age, 0, 5);
+  const hold = smooth(age, 4, 19);
+  const word = end
+    ? b.win === -1
+      ? 'DRAW'
+      : b.clock
+        ? 'K.O.'
+        : 'TIME UP'
+    : number
+      ? 'ROUND ' + b.round
+      : 'FIGHT!';
+  c.save();
+  c.globalAlpha = fade * smooth(age, -0.8, 2.6);
+  c.translate(640 - 128 * attack + 90 * (1 - fade), number ? 281 : 314);
+  c.rotate(-0.073 + 0.017 * hold);
+  const scale = (number ? 0.78 : 1.05) * (1 + 0.29 * attack - 0.034 * hold);
+  c.scale(scale, scale);
+  const ink = end ? '#3a0e1eea' : '#06081bf0';
+  // Bristle tracks run ahead of the lettering and turn into fine tails.
+  const accent = end ? '#fa452a' : number ? '#fff2d6' : '#ff7633';
+  const run = 1 - attack;
+  for (let i = 0; i < 12; i++) {
+    const x = -480 + noise(i + 5) * 295;
+    const y = (i % 2 ? -1 : 1) * (31 + noise(i) * 41);
+    ribbon(
+      x,
+      y,
+      -0.025 + noise(i + 31) * 0.046,
+      (-x + 300 + noise(i + 21) * 183) * run,
+      i % 4 ? 2 : 4,
+      i % 3 ? '#0b0d1ec9' : accent,
     );
-    c.restore();
   }
+  brush(-310, -66, 620, 128, ink, 20);
+  brush(-223, 51, 412, 9, number ? gold : accent, 13);
+  txt(word, 1, 1, 86, '#501f20', 'center', brushTitle, 12, 0.065);
+  txt(
+    word,
+    0,
+    -5,
+    86,
+    number ? paper : shade(0, -49, 0, 44, ['#fffbe9', '#ffde51', '#ff9320']),
+    'center',
+    brushTitle,
+    6,
+    0.065,
+  );
+  c.restore();
 }

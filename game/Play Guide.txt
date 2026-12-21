@@ -1,21 +1,22 @@
-FLASHPOINT 3.4.1    /    MINATO  ·  WHIS  ·  SASUKE  ·  ITACHI
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    BASE VERSION 3.4.1
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
-The Mac Graphics menu changes 3D resolution during play and saves it.
+The Mac Graphics menu sets the resolution for the arena and HUD.
 The default is 2560 × 1440 on Apple silicon and 1920 × 1080 on Intel.
 Try 3840 × 2160 for extra detail, or 1600 × 900 for smoother play.
-Use a keyboard for local or online play. Some attacks and movie cuts flash brightly.
+Use a keyboard or standard controller. Some attacks and movie cuts flash brightly.
 
 GET STARTED
 
 Use the arrows and Enter, or click menu items. On the fighter screen,
 move Up or Down between rows. Use Left and Right to change each choice.
 Pick two different characters for Fighter and Rival. Set the difficulty
-for a CPU opponent, then choose Start Battle.
+for a CPU opponent. Select Cypress Falls or Fire Court in the Arena row,
+then choose Start Battle. This setting changes the scenery in offline modes.
 
 Single Battle    First to two rounds against the CPU
-Local Versus     Two players on one keyboard
+Local Versus     Two players on one keyboard or two controllers
 Online Versus    Private matches on two computers
 Training         Practice against a recovering dummy
 Cinema           A live 3D exhibition. Space pauses. Esc exits.
@@ -28,7 +29,20 @@ In Training, press T for a dummy shot. Try a moving block, Angel
 Barrier or Itachi's double. Your HP resets after three seconds
 without damage. Energy is unlimited by default. Press R for a normal
 meter starting at 50, or press R again to refill and restore unlimited
-energy. The gold hint at the bottom shows the current setting.
+energy. The bottom row shows the current setting.
+
+TRAINING TOOLS
+
+V                Reset positions and health. Keep meter and speed settings.
+G                Cycle through half speed, quarter speed and normal speed.
+Space            Freeze or resume the action.
+Period (.)       Advance one frame and freeze. Tap again to keep stepping.
+H                Hide or show the HUD, including the training toolbar.
+
+Queue an attack while frozen, then step through it. At reduced speed
+or while frozen, the panel shows the move and its current frame.
+The yellow section marks the active frames. The white line tracks time.
+T, R, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
 
@@ -62,6 +76,14 @@ service for address discovery. If either network blocks a direct
 connection, press Tab in the lobby to switch back to room codes.
 
 CONTROLS
+
+For a standard gamepad, use the left stick or D-pad to move and circle.
+The bottom face button (A) confirms or jumps. The right button (B) goes
+back or attacks. The left button (X) uses a technique, the top button
+(Y) triggers a special. LT dashes, RT guards, LB charges and RB calls an assist.
+For a chord, hold stick or D-pad up for W or down for S. Menu pauses and
+View makes the Training dummy shoot. Controls > Gamepad lists the layout.
+Two standard gamepads can play Local Versus. Room codes need a keyboard.
 
 Hold the direction before tapping the button after +. Spaces separate
 taps. Player 2 can use the number row or the number pad.

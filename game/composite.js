@@ -73,6 +73,23 @@ window.makeComposite = (renderer, matte) => {
     }`,
     { source: target.texture, pixel: uvStep },
   );
+  // Wide focus falloff for face shots only. The five bilinear samples
+  // reconstruct a nine-tap Gaussian. Include coverage in both passes so
+  // the hair and ink stay sharp against even a very bright environment.
+  const axis = new T.Vector2();
+  const soften = pass(
+    `
+    uniform vec2 axis;
+    void main(){
+      vec2 a = axis*1.38461538;
+      vec2 b = axis*3.23076923;
+      vec4 soft = texture2D(source,st)*.22702703;
+      soft += (texture2D(source,st+a)+texture2D(source,st-a))*.31621622;
+      soft += (texture2D(source,st+b)+texture2D(source,st-b))*.07027027;
+      gl_FragColor = soft;
+    }`,
+    { source: soft.texture, axis },
+  );
   const threshold = pass(
     `
     vec3 bright(vec2 at){
@@ -102,6 +119,47 @@ window.makeComposite = (renderer, matte) => {
     }`,
     { source: shine.texture, pixel: uvStep },
   );
+  // A single dry-brush circle. Uneven pressure opens up the tail, with
+  // separate bristle tracks and a few flecks of ink outside the stroke.
+  function inkRing() {
+    const sheet = document.createElement('canvas');
+    sheet.width = sheet.height = 1024;
+    const pen = sheet.getContext('2d');
+    pen.translate(512, 512);
+    for (let i = 0; i < 119; i++) {
+      const fine = i >= 82;
+      const radius = (fine ? 433 : 389) + (noise(i) - 0.5) * (fine ? 117 : 73);
+      const start = 0.71 + noise(i + 1) * 0.29;
+      const sweep = 5.1 + noise(i + 22) * 1.27;
+      pen.lineWidth = fine ? 0.6 + noise(i + 16) * 2 : 2.7 + noise(i) * 6.6;
+      pen.strokeStyle = '#ffffff';
+      pen.globalAlpha = 0.09 + 0.37 * noise(i + 29);
+      pen.beginPath();
+      for (let j = 0; j <= 176; j++) {
+        const u = j / 176;
+        const a = start + sweep * u;
+        const r =
+          radius +
+          14 * Math.sin(a * 2 + 0.7) +
+          4.1 * Math.sin(7 * a) +
+          1.4 * Math.sin(17 * a + i) +
+          (1 - u) ** 3 * (radius - 410) * 0.45;
+        pen.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      pen.stroke();
+    }
+    for (let i = 0; i < 560; i++) {
+      const a = noise(i + 433) * Math.PI * 2;
+      const r = 336 + noise(i) * 154;
+      const size = 0.38 + 4 * noise(i + 123) ** 4;
+      pen.fillStyle = '#fff';
+      pen.globalAlpha = 0.14 + noise(i + 74) * 0.86;
+      pen.beginPath();
+      pen.ellipse(r * Math.cos(a), r * Math.sin(a), size, size * 1.41, a, 0, Math.PI * 2);
+      pen.fill();
+    }
+    return new T.CanvasTexture(sheet);
+  }
   const print = pass(
     `
     uniform sampler2D depthMap, softMap, glowMap, haloMap;
@@ -109,9 +167,26 @@ window.makeComposite = (renderer, matte) => {
     uniform vec3 action;
     uniform vec2 dream;
     uniform float storm, captivity;
+    uniform vec3 backdrop;
+    uniform vec2 ringAngle;
+    uniform sampler2D inkRing;
     float depthAt(vec2 uv) {
       float d=texture2D(depthMap,uv).r;
       return clipRange.x*clipRange.y/(clipRange.y+d*(clipRange.x-clipRange.y));
+    }
+    // A resolved depth attachment only preserves a single sample. Integrate
+    // the angular coverage of a discontinuity instead of letting one texel
+    // paint a whole line. The second ring is rotated by 45 degrees.
+    vec4 breaks(vec2 uv,vec2 x,vec2 y,float z){
+      return vec4(depthAt(uv+x),depthAt(uv-x),depthAt(uv+y),depthAt(uv-y))/z-1.;
+    }
+    vec4 maskAt(vec2 uv,vec2 x,vec2 y){
+      return vec4(texture2D(source,uv+x).a,texture2D(source,uv-x).a,
+                  texture2D(source,uv+y).a,texture2D(source,uv-y).a);
+    }
+    float spread(vec4 card, vec4 diag){
+      vec4 v=card+diag;
+      return min(1.,dot(v,vec4(.31)));
     }
     void main(){
       vec2 eyeUV=st;
@@ -135,9 +210,9 @@ window.makeComposite = (renderer, matte) => {
       float speed=action.z*radial;
       vec4 local=texture2D(softMap,eyeUV);
       // Background defocus and very short impact streaks respect the matte.
-      float blur=farScene*(.24+.76*focusRange.y)*(1.-actor)*smoothstep(.44,.98,local.a);
-      vec2 distance=pixel*(3.+focusRange.y*6.);
-      if(blur>.01 || speed>.01){
+      float blur=farScene*(.4+.60*focusRange.y)*(1.-actor)*smoothstep(.44,.98,local.a);
+      vec2 distance=pixel*2.7;
+      if(speed>.01){
         vec2 a=distance*vec2(.96,.28);
         vec2 b=distance*vec2(-.28,.96);
         vec2 trail=delta*speed*.078;
@@ -146,25 +221,26 @@ window.makeComposite = (renderer, matte) => {
         wide/=6.;
         vec3 soft=mix(local.rgb/max(.001,local.a),wide.rgb/max(.001,wide.a),clamp(.14+.81*focusRange.y+speed,0.,1.));
         col=mix(col,soft,max(blur,speed*.86*(1.-actor))*smoothstep(.71,.98,wide.a));
+      } else if(blur>.01) {
+        // Defocus is already filtered at reduced resolution. Only radial
+        // streaks need extra taps in the full-resolution pass.
+        col=mix(col,local.rgb/max(.001,local.a),blur);
       }
       // Thin, resolution-independent ink on the foreground side of depth
       // breaks. Reject ordinary slopes and soften the line at highlights.
       if(actor>.012){
-        vec2 stepUV=vec2(1./1920.,1./1080.)*1.32;
-        vec4 dz=vec4(depthAt(eyeUV+vec2(stepUV.x,0.)),depthAt(eyeUV-vec2(stepUV.x,0.)),
-                     depthAt(eyeUV+vec2(0.,stepUV.y)),depthAt(eyeUV-vec2(0.,stepUV.y)))-z;
-        float edge=max(max(dz.x,dz.y),max(dz.z,dz.w));
-        float internal=smoothstep(.009,.036,edge/z);
-        float contour=smoothstep(.09,.26,edge/z);
+        vec2 stepUV=vec2(1./1920.,1./1080.)*1.36;
+        vec2 x=vec2(stepUV.x,0.), y=vec2(0.,stepUV.y);
+        vec2 p=.7071*(x+y), q=.7071*(x-y);
+        vec4 card=breaks(eyeUV,x,y,z), diag=breaks(eyeUV,p,q,z);
+        float internal=spread(smoothstep(.011,.05,card),smoothstep(.011,.05,diag));
+        float contour=spread(smoothstep(.075,.24,card),smoothstep(.075,.24,diag));
         float ink=(internal*.46+contour*.42)*actor;
         if(crown>.02) {
-          vec4 neighbors=vec4(texture2D(source,eyeUV+vec2(stepUV.x,0.)).a,
-             texture2D(source,eyeUV-vec2(stepUV.x,0.)).a,
-             texture2D(source,eyeUV+vec2(0.,stepUV.y)).a,
-             texture2D(source,eyeUV-vec2(0.,stepUV.y)).a);
-          vec4 difference=abs(neighbors-.32);
-          float hairEdge=max(max(difference.x,difference.y),max(difference.z,difference.w));
-          ink=mix(ink,.9*smoothstep(.015,.305,hairEdge),crown);
+          vec4 a=abs(maskAt(eyeUV,x,y)-.32);
+          vec4 b=abs(maskAt(eyeUV,p,q)-.32);
+          float hairEdge=spread(smoothstep(.09,.52,a),smoothstep(.09,.52,b));
+          ink=mix(ink,.77*hairEdge,crown);
         }
         col=mix(col,min(col,vec3(.009,.005,.027)),ink);
       }
@@ -174,13 +250,43 @@ window.makeComposite = (renderer, matte) => {
       col=max(vec3(0.),mix(vec3(gray),col,1.+.066*actor));
       vec3 narrow=texture2D(glowMap,st).rgb;
       vec3 wide=texture2D(haloMap,st).rgb;
-      float radiance=.088+.11*focusRange.y+.075*action.z;
+      float radiance=.076+.08*focusRange.y+.08*action.z;
       vec3 glow=(.5*narrow+.88*wide)*radiance;
       // Cool aerial perspective and a warm key. Preserve the ink black point.
-      col=mix(col,col*vec3(.942,.991,1.016)+vec3(.006,.016,.028),farScene);
+      // Push the galleries back a value step. The warm floor keeps its
+      // contrast at the feet, where distance is the player's main cue.
+      float air=farScene*(1.-actor);
+      vec3 haze=mix(col,vec3(gray),.12)*vec3(.835,.875,.98)+vec3(.009,.017,.037);
+      col=mix(col,haze,air);
+      if(backdrop.b>0.){
+        // Colour the painted sky behind the live rig. The head and the
+        // weapon stay in the original light, including the MSAA fringe.
+        vec2 v=(st-vec2(.705,.61))*vec2(1.78,1.);
+        float sun=exp(-5.*dot(v,v));
+        float mist=smoothstep(.13,.50,st.y)*(1.-smoothstep(.51,1.,st.y));
+        vec3 dusk=mix(col,vec3(gray)*backdrop,.5)*.53;
+        dusk+=backdrop*(.032+.19*sun+.064*mist);
+        vec2 ringUV = (st-vec2(.716,.509))*vec2(1.778,1.)*.92;
+        mat2 turn=mat2(ringAngle.x,ringAngle.y,-ringAngle.y,ringAngle.x);
+        float trail=texture2D(inkRing,.5+turn*ringUV).a;
+        float wash=texture2D(inkRing,.5+turn*(ringUV*1.075)).a;
+        float light=smoothstep(-.43,.44,ringUV.y-.61*ringUV.x);
+        dusk*=1.-wash*.47;
+        dusk+=mix(.057*backdrop,vec3(.062)+.33*backdrop,light)*trail;
+        col=mix(col,dusk,(1.-actor)*smoothstep(2.9,5.,z));
+      }
+      // An outside stroke on exposed silhouettes. Its coverage comes
+      // from the resolved matte, so tiny moving details stay antialiased.
+      if(actor<.99 && z>1. && local.a<.999){
+        vec2 d=vec2(1./1920.,1./1080.)*1.13;
+        vec4 crossMask=maskAt(eyeUV,vec2(d.x,0.),vec2(0.,d.y));
+        vec4 diagMask=maskAt(eyeUV,.7071*d,.7071*vec2(d.x,-d.y));
+        float line=spread(1.-crossMask,1.-diagMask);
+        col=mix(col,vec3(.006,.004,.021),.88*line*(1.-actor));
+      }
       vec2 corners=(st-.5)*vec2(1.12,1.);
       col*=1.-.16*smoothstep(.16,.62,dot(corners,corners));
-      col+=glow*(1.-col)*(.43+.57*sampleColor.a);
+      col+=glow*(1.-col)*(.24+.76*sampleColor.a);
       col=col*(1.031-.044*col)+vec3(.001,.0016,.0045);
       if (storm>0.) {
         float sky=smoothstep(.13,.83,st.y);
@@ -227,6 +333,9 @@ window.makeComposite = (renderer, matte) => {
       dream: illusion,
       storm: 0,
       captivity: 0,
+      backdrop: new T.Color(),
+      ringAngle: new T.Vector2(),
+      inkRing: inkRing(),
     },
   );
   // Preserve counters across the scene and every fullscreen pass.
@@ -257,7 +366,15 @@ window.makeComposite = (renderer, matte) => {
       }
     }
     matte.value = 0;
-    const close = portrait || (b.cut && b.action?.mode !== 'susanoo') || b.impactSide;
+    print.material.uniforms.backdrop.value.setHex(
+      portrait ? [0xffa548, 0x53dfff, 0xa484ff, 0xff4238][b.p[0].id] : 0,
+    );
+    if (portrait) {
+      const angle = time * 0.00165 + b.p[0].id * 2.06;
+      print.material.uniforms.ringAngle.value.set(Math.cos(angle), Math.sin(angle));
+    }
+    const close =
+      portrait || openingSeat(b) >= 0 || (b.cut && b.action?.mode !== 'susanoo') || b.impactSide;
     const sky = b.p.find((f) => f.id === 2 && ['kirin', 'planet', 'susanoo'].includes(f.mode));
     print.material.uniforms.storm.value =
       !sky || portrait
@@ -301,6 +418,17 @@ window.makeComposite = (renderer, matte) => {
       renderer.render(mesh, camera2D);
     }
     filter(reduce, soft, target);
+    if (close) {
+      // Share the bloom target as scratch before its bright pass. Keep
+      // the circle of confusion constant in display space at all sizes.
+      const radius = portrait ? 2.22 : 3.32;
+      soften.material.uniforms.source.value = soft.texture;
+      axis.set(radius / 1920, 0);
+      filter(soften, shine, soft);
+      soften.material.uniforms.source.value = shine.texture;
+      axis.set(0, radius / 1080);
+      filter(soften, soft, shine);
+    }
     filter(threshold, shine, target);
     filter(scatter, halo, shine);
     filter(print, null, target);

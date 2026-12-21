@@ -6,6 +6,12 @@ const sign = (x) => (x < 0 ? -1 : 1),
   random = (n) => Math.random() * n;
 const names = ['Minato', 'Whis', 'Sasuke', 'Itachi'],
   colors = ['#ffbf38', '#70efff', '#ae92ff', '#f05356'];
+// Camera cuts, poses and the name brush share the same simulation clock.
+const ENTRANCE_TICKS = 29;
+function openingSeat(b) {
+  if (!b.intro || b.kind === 2 || b.round !== 1 || b.time >= 2 * ENTRANCE_TICKS) return -1;
+  return b.time < ENTRANCE_TICKS ? 0 : 1;
+}
 // Stage units per tick, in roster order. Dash timing and recovery stay shared.
 const movement = [
   { run: 9.25, dash: 48, retreat: 34 },
@@ -54,6 +60,45 @@ const KIRIN_TICKS = 360,
   KIRIN_RADIUS = 221;
 const enders = { brand: 'burial', lift: 'fireball', snare: 'planet' };
 const airRoute = { air: 'arc', arc: 'wheel', wheel: 'dive' };
+// Visual gait is sampled independently from the distance counter used
+// for seeded dust events in 2.1. Each snapshot owns an immutable sample.
+const footwork = Symbol('footwork');
+const easeUnit = (u) => ((u = clamp(u, 0, 1)), u * u * (3 - 2 * u));
+function travelSample(f, other) {
+  const stride = f[footwork];
+  const moving = f.mode === 'run';
+  if (!moving && f.mode !== 'idle') {
+    f[footwork] = null;
+    return;
+  }
+  const x = f.x - f.lastX,
+    z = f.z - f.lastZ;
+  const speed = Math.hypot(x, z);
+  const gap = separation(f, other);
+  const near = 1 - easeUnit((gap - 100) / 163);
+  // Ground control applies 41% of the velocity difference per tick,
+  // retaining 81% after motion. Normalize by that steady-state speed.
+  const pace = speed / ((movement[f.id].run * 0.41) / (1 - 0.59 * 0.81));
+  const exertion = easeUnit((pace - 0.31) / 0.63);
+  // Take short, guarded steps for the last body length. A stationary
+  // fighter displaced by contact takes a real supporting step backwards.
+  const run = moving ? exertion * (1 - near) : 0;
+  const shuffle = easeUnit((speed - 0.22) / 3.25);
+  const length = lerp(153, f.id === 1 ? 317 : 278, run);
+  const step = shuffle ? Math.min(0.065, speed / length) : 0;
+  const old = stride?.phase ?? 0.425;
+  const yaw = speed > 0.2 ? Math.atan2(x, z) : (stride?.yaw ?? 0);
+  f[footwork] = {
+    phase: (old + step) % 1,
+    step,
+    yaw,
+    length,
+    run,
+    shuffle,
+    near,
+    speed: Math.min(1, pace),
+  };
+}
 const fieldRadius = 142;
 const dashCommands = ['dash', 'chase', 'evade'];
 const ranged = ['shot', 'fan'];
@@ -169,6 +214,7 @@ class Actor {
       drift: null,
       stride: 0,
       strideStep: 0,
+      [footwork]: null,
       side,
       y: 0,
       z: 0,
@@ -338,6 +384,9 @@ class Actor {
 }
 // Only the opponent's location and visible pose are recorded. No health,
 // resources, hitboxes or live input queues can be restored by playback.
+// Symbols survive pose copies without changing the version 2.1 online
+// checksum, which includes the oldest sample as a JSON object.
+const replayJumps = Symbol('jump pose');
 function rewindSample(f, axis) {
   const { x, y, z, mode, t, face, travelYaw, stride, vy, slice, tagged, reaction } = f;
   return {
@@ -353,6 +402,8 @@ function rewindSample(f, axis) {
     slice,
     tagged,
     reaction,
+    [replayJumps]: f.jumps,
+    [footwork]: f[footwork],
     strideStep: f.strideStep,
     route: f.route,
     stage: f.stage,
@@ -367,6 +418,8 @@ class Battle {
       throw new RangeError('Choose two distinct fighters.');
     this.silent = silent;
     this.kind = kind;
+    // Online peers opt into the same movement rules during the handshake.
+    this.guardSpacing = kind !== 3;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -382,6 +435,7 @@ class Battle {
     this.moveAxis = this.axis;
     this.settle = 0;
     this.fx = [];
+    this.scars = [];
     this.shots = [];
     this.dummyShot = false;
     this.history = [];
@@ -432,6 +486,14 @@ class Battle {
     };
     this.fx.push(fx);
     return fx;
+  }
+  // Only the six newest marks can be visible. Use immutable records so
+  // rollback can restore the old array without retriggering an impact or
+  // drawing random numbers from the match seed.
+  markFloor(point, radius, scorch = false) {
+    const { x, z } = point;
+    const kept = this.scars.filter((s) => s.scorch !== scorch || Math.hypot(s.x - x, s.z - z) > 64);
+    this.scars = [...kept.slice(-5), { x, z, radius, scorch, born: this.time }];
   }
   // The signed combat axis drives facing, knockback and hitboxes. It can
   // turn significantly in a single step at close range.
@@ -1176,6 +1238,7 @@ class Battle {
   // Recasting Amaterasu replaces the earlier fire, limiting area denial.
   blackFire(point, id = 2) {
     this.zones = this.zones.filter((z) => z.type !== 'fire' || (z.id ?? 2) !== id);
+    this.markFloor(point, 1.52, true);
     this.zones.push({
       type: 'fire',
       id,
@@ -1416,7 +1479,17 @@ class Battle {
     a.vz = z * this.axis.x - x * this.axis.z;
   }
   locomotion(a, input, scale = 1) {
-    const speed = movement[a.id].run * scale;
+    // Only brake a straight approach. A side chord, hidden pass or dash
+    // must still be able to carry the fighter past the opponent.
+    const other = this.p[a === this.p[0] ? 1 : 0];
+    const approaching = input.walk
+      ? input.depth === -1 && !input.dir
+      : input.dir === a.face && !input.depth;
+    const approach =
+      this.guardSpacing && !a.airborne && other.y < 86 && approaching
+        ? clamp((separation(a, other) - 110) / 53, 0, 1)
+        : 1;
+    const speed = movement[a.id].run * scale * approach;
     const rate = a.airborne ? 0.14 : 0.41;
     if (input.walk) {
       const rival = this.p[a === this.p[0] ? 1 : 0];
@@ -1963,7 +2036,8 @@ class Battle {
     f.strideStep = step;
     const landing = Math.floor((f.stride + step) * 2) !== Math.floor(f.stride * 2);
     f.stride = (f.stride + step) % 1;
-    if (landing && distance > 3) this.effect('dust', f.x, 0, sign(f.vx), '#98b8da', 0.45, 14, f.z);
+    if (!this.guardSpacing && landing && distance > 3)
+      this.effect('dust', f.x, 0, sign(f.vx), '#98b8da', 0.45, 14, f.z);
   }
   physics(a) {
     if (a.tsuku) return;
@@ -1985,9 +2059,12 @@ class Battle {
       }
       a.vy -= 0.96;
       if (a.y <= 0) {
+        const slam = a.mode === 'down' && a.vy < -7;
+        if (slam) this.markFloor(a, clamp(-a.vy / 8, 1.19, 1.86));
         a.y = a.vy = a.jumps = 0;
         Sound.play('land', this.pan(a.x));
-        this.effect('dust', a.x, 0, a.face, '#c7d8fb', 1.3, 24, a.z);
+        const cloud = this.effect('dust', a.x, 0, a.face, '#c7d8fb', 1.3, 24, a.z);
+        if (slam) cloud.slam = true;
         // A confirmed aerial cut retains its follow-up window on landing.
         if (a.mode === 'jump' || (a.mode === 'air' && !a.connected)) a.set('idle');
       }
@@ -2345,6 +2422,8 @@ class Battle {
         this.impactSide = dir;
         this.stop = 26;
       }
+      if (b.y < 42 || mode === 'kirin' || (a.id === 1 && mode === 'barrage'))
+        this.markFloor(b, mode === 'nova' || mode === 'kirin' ? 2.58 : 1.87);
       this.effect('shockwave', b.x, 0, dir, '#6ceaff', mode === 'nova' ? 1.17 : 1, 36, b.z);
     }
     if (mode === 'chain' && !a.finisher) this.stop = a.slice ? 2 : 1;
@@ -2588,6 +2667,17 @@ class Battle {
     this.trackTravel(a);
     this.trackTravel(b);
     this.updateMoveAxis();
+    for (const f of this.p) {
+      travelSample(f, f === a ? b : a);
+      const gait = f[footwork];
+      if (this.guardSpacing && gait?.run > 0.32 && gait.phase % 0.5 < gait.step) {
+        const side = gait.phase < 0.5 ? 1 : -1;
+        const front = 0.146 * gait.length;
+        const x = f.x + front * Math.sin(gait.yaw) + side * 15 * Math.cos(gait.yaw);
+        const z = f.z + front * Math.cos(gait.yaw) - side * 15 * Math.sin(gait.yaw);
+        this.effect('dust', x, 0, sign(f.vx), '#ceb596', 0.36, 13, z);
+      }
+    }
     // Resolve simultaneous contacts from one snapshot. Heavy trades keep their knockback.
     const hits = this.p.map((f, i) =>
       this.contact(f, this.p[1 - i]) ? [f, this.p[1 - i], f.move, f.mode] : null,

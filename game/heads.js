@@ -56,7 +56,7 @@
 
   // Keep the neutral pose at full resolution. Each additional column
   // stores two short-lived expressions at half scale.
-  const expressions = ['neutral', 'blink', 'hurt', 'shout', 'smile'];
+  const expressions = ['neutral', 'blink', 'hurt', 'shout', 'smile', 'lower', 'brace'];
   const swordExpressions = [...expressions, 'focus', 'exhale'];
   const faceFrames = new Map();
   function features(whis, sasuke, itachi) {
@@ -78,17 +78,7 @@
       });
     });
   }
-  function paintFace(c, whis, pose, sasuke, itachi) {
-    // Canvas coordinates increase toward the chin.
-    const pain = pose === 'hurt',
-      yell = pose === 'shout',
-      smile = pose === 'smile';
-    c.lineJoin = c.lineCap = 'round';
-    const ink = sasuke ? '#171526' : whis ? '#231b3b' : '#31151d';
-    const shadow = whis ? '#697dae' : '#b46a5b';
-    const crease = whis ? '#5c628f' : '#935348';
-    const wash = whis ? '#7a8dbc63' : '#b7554850';
-    const bright = whis ? '#f2fbff' : '#fff0cd';
+  function brushes(c) {
     const path = (d, fill = null, stroke = null, w = 1) => {
       const p = new Path2D(d);
       if (fill) {
@@ -113,6 +103,141 @@
       stops.forEach((v, i) => g.addColorStop(i / (stops.length - 1), v));
       return g;
     };
+    return { path, ellipse, grad };
+  }
+  // The expression atlas holds linework, lid shadow and sclera. Mark the
+  // aperture in its alpha channel, preserving opaque ink above the eye.
+  function openIris(c, shape) {
+    c.save();
+    c.globalCompositeOperation = 'destination-out';
+    c.globalAlpha = 0.63;
+    c.fillStyle = '#fff';
+    c.fill(shape);
+    c.restore();
+  }
+  // One strip per actor. Both eyes are drawn complete, so gaze can lead a
+  // body turn or a weapon catch without deforming the lid or the lashes.
+  const pupils = new Map();
+  function irisTexture(id) {
+    if (pupils.has(id)) return pupils.get(id);
+    const whis = id === 1,
+      sasuke = id === 2;
+    const ink = sasuke ? '#191129' : whis ? '#271940' : '#122445';
+    const texture = canvasTexture(768, 192, (c) => {
+      const { path, ellipse, grad } = brushes(c);
+      c.translate(384, 96);
+      c.scale(4, 4);
+      for (const side of [-1, 1]) {
+        c.save();
+        c.scale(side, 1);
+        const x = 36,
+          y = 0,
+          r = whis ? 8.8 : 9.64;
+        if (id === 3) {
+          c.translate(x, y);
+          ellipse(0, 0, 10.6, 10.6, ink);
+          ellipse(0, 0, 9.3, 9.3, grad(-7, 9, ['#950925', '#fe1e32', '#ff5b5a']));
+          for (let i = 0; i < 3; i++) {
+            c.rotate(tau / 3);
+            ellipse(0, -5.9, 1.6, 1.6, ink);
+            path('M-1.5 -6 Q-1 -9 2.9 -8 Q1.3 -7 1.3 -6Z', ink);
+          }
+          ellipse(0, 0, 3, 3, '#0d0b14');
+          ellipse(side * 4, -2, 1.1, 1, '#fffaff');
+        } else if (sasuke) {
+          const violet = side === 1;
+          if (violet) {
+            ellipse(x, y, 29, 29, grad(y - 13, y + 10, ['#73658d', '#ad96da', '#c5b1ed']));
+            for (const r of [4.65, 9.25, 13.85, 18.45, 23]) {
+              c.beginPath();
+              c.arc(x, y, r, 0, tau);
+              c.strokeStyle = '#39294e';
+              c.lineWidth = 1;
+              c.stroke();
+            }
+          } else {
+            ellipse(x, y, 12, 12, ink);
+            ellipse(x, y, 10.6, 10.6, grad(y - 12, y + 10, ['#450627', '#d8162e', '#ff6154']));
+            c.beginPath();
+            c.arc(x, y, 6.5, 0, tau);
+            c.strokeStyle = '#590929';
+            c.lineWidth = 0.65;
+            c.stroke();
+          }
+          ellipse(x, y, 2.85, 2.85, '#0a0b11');
+          for (let i = 0; i < (violet ? 6 : 3); i++) {
+            c.save();
+            c.translate(x, y);
+            c.rotate((i * tau) / 3 + (i >= 3 ? pi / 3 : 0));
+            c.translate(0, violet ? (i < 3 ? -4.65 : -9.25) : -6.5);
+            if (violet) {
+              ellipse(0, 0, 1.43, 1.43, ink);
+              path('M-1.3 0 Q-1.1 -2.5 2.4 -2.6 Q.8 -1.7 1.2 0Z', ink);
+            } else {
+              // The three interlaced ellipses form the six points of the eye.
+              c.translate(0, 6.5);
+              c.beginPath();
+              c.ellipse(0, 0, 4, 10.8, 0, 0, tau);
+              c.strokeStyle = '#1a0c22';
+              c.lineWidth = 1.55;
+              c.stroke();
+            }
+            c.restore();
+          }
+          ellipse(x + side * 3.6, y - 1.8, 1.36, 1.32, '#fffdfa');
+          ellipse(x - side * 4, y + 5, 0.77, 0.65, violet ? '#ffdefe' : '#ff987f');
+        } else {
+          ellipse(x, y, r + 0.55, r + 0.55, ink);
+          ellipse(
+            x,
+            y,
+            r - 0.69,
+            r - 0.69,
+            grad(
+              y - r,
+              y + r,
+              whis
+                ? ['#322351', '#8b65be', '#dcc4ff']
+                : ['#10152d', '#142e59', '#206fa6', '#8fe9ff'],
+            ),
+          );
+          c.globalAlpha = whis ? 0.42 : 0.22;
+          for (let i = 0; i < 19; i++) {
+            const a = (i * tau) / 19;
+            c.beginPath();
+            c.moveTo(x + 3.7 * cos(a), y + 3.7 * sin(a));
+            c.lineTo(x + (r - 1.6) * cos(a), y + (r - 1.6) * sin(a));
+            c.strokeStyle = i % 2 ? '#f2feff' : '#161731';
+            c.lineWidth = 0.47;
+            c.stroke();
+          }
+          c.globalAlpha = 1;
+          ellipse(x, y, whis ? 2.8 : 3.75, whis ? 3.2 : 4.1, '#161b32');
+
+          // Sharp key reflection with a smaller bounce from the ground.
+          ellipse(x + side * 4, y - 0.82, whis ? 2.4 : 1.82, whis ? 1.96 : 1.76, '#ffffff');
+          ellipse(x - side * 3, y + 5.45, 1.07, 0.83, '#f3ffff');
+          path('M31 5Q36 9 42 4 Q38 11 31 5Z', whis ? '#ffdcffee' : '#93faffdc');
+        }
+        c.restore();
+      }
+    });
+    pupils.set(id, texture);
+    return texture;
+  }
+  function paintFace(c, whis, pose, sasuke, itachi) {
+    // Canvas coordinates increase toward the chin.
+    const pain = pose === 'hurt',
+      lower = pose === 'lower',
+      yell = pose === 'shout' || pose === 'brace',
+      smile = pose === 'smile';
+    c.lineJoin = c.lineCap = 'round';
+    const ink = sasuke ? '#171526' : whis ? '#231b3b' : '#31151d';
+    const shadow = whis ? '#697dae' : '#b46a5b';
+    const crease = whis ? '#5c628f' : '#935348';
+    const wash = whis ? '#7a8dbc63' : '#b7554850';
+    const bright = whis ? '#f2fbff' : '#fff0cd';
+    const { path, ellipse, grad } = brushes(c);
     c.fillStyle = grad(
       -87,
       110,
@@ -120,7 +245,7 @@
         ? ['#9b747f', '#e8bfb8', '#ffe5db', '#ffded4']
         : whis
           ? ['#adbee9', '#c1d8fa', '#cbe2ff', '#c5deff']
-          : ['#e4a18e', '#f9c8b1', '#f8c8af', '#f9c4a9'],
+          : ['#cc8574', '#f1b192', '#ffcaab', '#f4b292'],
     );
     c.fillRect(-101, -126, 202, 252);
     // Contact shadow under the head protector or swept-back hairline.
@@ -130,9 +255,16 @@
         'M-93 -74 H93 L86 64 68 27 59 -4 65 -3 39 -28 45 -2 17 -14 9 -16 21 10 -8 -5 -22 -26 -21 -8 -45 -22 -55 -3 -60 38 -75 68 -87 59Z',
         '#71405767',
       );
-    else if (!whis)
-      path('M-94 -49 L94 -49 L89 10 Q54 -4 21 -4 L10 1 L6 -3 Q-60 -7 -89 10 Z', '#90454774');
-    else path('M-89 -84 Q-27 -83 0 -65 Q32 -80 90 -84 L95 -122 L-95 -122Z', wash);
+    else if (!whis) {
+      path('M-94 -49 L94 -49 L89 19 Q52 0 21 0 L10 5 L4 2 Q-60 2 -89 17 Z', '#85373992');
+      path(
+        'M-89 -34 H87L83 79 64 38 59 -4 49 15 43 -8 28 -14 28 6 8 -12 -4 -19 -25 1 -26 -14 -46 11 -50 -6 -64 18 -66 -5 -73 46 -88 60Z',
+        '#71323f83',
+      );
+      // Broken creases along the bridge. Keep the brow well above the
+      // lower lid even at the tightest point of a shout.
+      path('M-9 -6 L-4 9 -9 4Z M10 -4 L7 8 6 6Z M-4 12 L-3 22 -7 26Z', '#7b373c9b');
+    } else path('M-89 -84 Q-27 -83 0 -65 Q32 -80 90 -84 L95 -122 L-95 -122Z', wash);
     for (const side of [-1, 1]) {
       c.save();
       c.scale(side, 1);
@@ -204,27 +336,36 @@
       if (itachi) {
         path('M10 -4 L16 -3 Q49 -18 65 -13 Q50 -13 18 1 L12 0Z', ink);
         path('M14 8 Q32 -5 58 -5 Q34 -3 14 8Z', '#73434a');
-        const eye = path('M14 14 Q29 2 61 2 L55 14 Q38 22 14 14Z', '#fff8ec', ink, 1.3);
-        c.save();
-        c.clip(eye);
-        c.translate(35.4, 9);
-        ellipse(0, 0, 10.6, 10.6, ink);
-        ellipse(0, 0, 9.3, 9.3, grad(-1, 9, ['#950925', '#fe1e32', '#ff5b5a']));
-        for (let i = 0; i < 3; i++) {
-          c.rotate(tau / 3);
-          if (pose === 'focus') path('M0 -2 Q5 -4 3 -10 Q12 1 0 3Z', '#170f1b');
-          else {
-            ellipse(0, -5.9, 1.6, 1.6, ink);
-            path('M-1.5 -6 Q-1 -9 2.9 -8 Q1.3 -7 1.3 -6Z', ink);
-          }
-        }
-        ellipse(0, 0, 3, 3, '#0d0b14');
-        ellipse(side * 4, -2, 1.1, 1, '#fffaff');
-        c.restore();
-        path(
-          'M11 16 Q23 2 56 1 L65 -1 L56 13 58 4 Q31 3 11 16Z M16 16 Q36 21 54 15 Q39 23 16 16Z',
+        const eye = path(
+          lower
+            ? 'M14 14 Q34 10 60 7 L55 14 Q38 22 14 14Z'
+            : 'M14 14 Q29 2 61 2 L55 14 Q38 22 14 14Z',
+          '#fff8ec',
           ink,
+          1.3,
         );
+        // The altered pupil is locked in a stare. In all other poses
+        // the gaze moves under the lid independently for each decoy.
+        if (pose === 'focus') {
+          c.save();
+          c.clip(eye);
+          c.translate(35.4, 9);
+          ellipse(0, 0, 10.6, 10.6, ink);
+          ellipse(0, 0, 9.3, 9.3, grad(-1, 9, ['#950925', '#fe1e32', '#ff5b5a']));
+          for (let i = 0; i < 3; i++) {
+            c.rotate(tau / 3);
+            path('M0 -2 Q5 -4 3 -10 Q12 1 0 3Z', '#170f1b');
+          }
+          ellipse(0, 0, 3, 3, '#0d0b14');
+          ellipse(side * 4, -2, 1.1, 1, '#fffaff');
+          c.restore();
+        } else openIris(c, eye);
+        if (lower) path('M13 15 Q33 9 64 4 L55 12 55 8 Q43 9 13 15Z', ink);
+        else
+          path(
+            'M11 16 Q23 2 56 1 L65 -1 L56 13 58 4 Q31 3 11 16Z M16 16 Q36 21 54 15 Q39 23 16 16Z',
+            ink,
+          );
         c.restore();
         continue;
       }
@@ -242,67 +383,17 @@
         path('M10 4 L15 8 L11 7Z M9 10 L5 7 L7 12Z M18 8 Q38 -4 52 -3 Q35 -1 18 8Z', '#823f46');
         if (yell) path('M13 10L5 6 7 10 4 9 7 16Z M5 4L3 0 2 -4 3 7Z', '#7f454b');
         const eye = path(
-          'M13 17 Q30 4 61 0 L56 13 Q44 23 13 17Z',
+          lower
+            ? 'M13 17 Q38 12 59 8 L56 13 Q44 23 13 17Z'
+            : 'M13 17 Q30 4 61 0 L56 13 Q44 23 13 17Z',
           violet ? '#d7c9f8' : '#fff8f1',
           ink,
           1.16,
         );
-        c.save();
-        c.clip(eye);
-        const x = 34.9,
-          y = 10;
-        if (violet) {
-          ellipse(x, y, 29, 29, grad(-3, 19, ['#73658d', '#ad96da', '#c5b1ed']));
-          for (const r of [4.65, 9.25, 13.85, 18.45, 23]) {
-            c.beginPath();
-            c.arc(x, y, r, 0, tau);
-            c.strokeStyle = '#39294e';
-            c.lineWidth = 1;
-            c.stroke();
-          }
-        } else {
-          ellipse(x, y, 12, 12, ink);
-          ellipse(
-            x,
-            y,
-            10.6,
-            10.6,
-            grad(
-              -2,
-              19,
-              focus ? ['#ba0020', '#ff171f', '#ff6852'] : ['#510c26', '#cf1831', '#fc413a'],
-            ),
-          );
-          c.beginPath();
-          c.arc(x, y, 6.5, 0, tau);
-          c.strokeStyle = '#590929';
-          c.lineWidth = 0.65;
-          c.stroke();
-        }
-        ellipse(x, y, 2.85, 2.85, '#0a0b11');
-        for (let i = 0; i < (violet ? 6 : 3); i++) {
-          c.save();
-          c.translate(x, y);
-          c.rotate((i * tau) / 3 + (i >= 3 ? pi / 3 : 0));
-          c.translate(0, violet ? (i < 3 ? -4.65 : -9.25) : -6.5);
-          if (violet) {
-            ellipse(0, 0, 1.43, 1.43, ink);
-            path('M-1.3 0 Q-1.1 -2.5 2.4 -2.6 Q.8 -1.7 1.2 0Z', ink);
-          } else {
-            // The three interlaced ellipses form the six points of the eye.
-            c.translate(0, 6.5);
-            c.beginPath();
-            c.ellipse(0, 0, 4, 10.8, 0, 0, tau);
-            c.strokeStyle = '#1a0c22';
-            c.lineWidth = 1.55;
-            c.stroke();
-          }
-          c.restore();
-        }
-        path('M10 -12 H69 L64 4 Q41 4 12 14Z', '#13152a4a');
-        ellipse(x + side * 3.2, y - 2, 1.1, 1.06, '#fffdfa');
-        c.restore();
-        path('M11 19 Q20 10 38 4 Q54 -1 65 -3 L61 1 L56 13 L58 2 Q34 5 11 19Z', ink);
+        openIris(c, eye);
+        path('M11 16 Q30 5 59 1 L56 6 Q35 7 11 16Z', '#13152a58');
+        if (lower) path('M11 18 Q29 12 61 5 L57 13 L56 9 Q39 13 11 18Z', ink);
+        else path('M11 19 Q20 10 38 4 Q54 -1 65 -3 L61 1 L56 13 L58 2 Q34 5 11 19Z', ink);
         path('M15 18 Q43 23 57 12 Q45 24 15 18Z', '#271a2a');
         path('M28 22 L49 19 L38 23Z M53 18 L60 13 L55 18Z', '#9e59615e');
         path('M18 21 Q22 23 30 23 M51 20 L54 19', null, '#915459', 0.59);
@@ -317,51 +408,34 @@
         continue;
       }
       // The upper lid clips the iris. The lower lid follows its rim.
-      const aperture = whis
-        ? 'M15 12 Q29 -1 60 3 L54 12 Q38 14 15 12Z'
-        : smile
-          ? 'M22 17 Q30 2 57 3 Q58 11 54 17 Q40 19 22 17Z'
-          : 'M18 17 Q28 2 59 0 Q58 10 54 16 Q37 20 18 17Z';
-      const eye = path(aperture, '#fffefa', ink, whis ? 1.37 : 0.77);
-      c.save();
-      c.clip(eye);
-      const x = whis ? 35 : smile ? 39.6 - side * 4.15 : 38.5,
-        y = whis ? 6 : 9.7,
-        r = whis ? 8.55 : 10.35;
-      ellipse(x, y, r + 0.55, r + 0.55, ink);
-      ellipse(
-        x,
-        y,
-        r - 0.69,
-        r - 0.69,
-        grad(
-          y - r,
-          y + r,
-          whis ? ['#322351', '#8b65be', '#dcc4ff'] : ['#3f5182', '#6e8cb9', '#87a2c2'],
-        ),
+      const aperture = lower
+        ? whis
+          ? 'M15 12 Q38 9 58 7 L54 12 Q38 14 15 12Z'
+          : 'M18 17 Q33 10 57 10 L54 16 Q37 20 18 17Z'
+        : whis
+          ? 'M15 12 Q29 -1 60 3 L54 12 Q38 14 15 12Z'
+          : smile
+            ? 'M18 17 Q33 4 58 4 L53 15 Q38 20 18 17Z'
+            : 'M15 17 Q34 4 62 1 L55 14 Q41 20 15 17Z';
+      const eye = path(
+        aperture,
+        whis ? '#fffefa' : grad(2, 17, ['#a199ae', '#e2e3eb', '#fffef1']),
+        ink,
+        whis ? 1.37 : 1.04,
       );
-      c.globalAlpha = whis ? 0.42 : 0.055;
-      for (let i = 0; i < 19; i++) {
-        const a = (i * tau) / 19;
-        c.beginPath();
-        c.moveTo(x + 3.7 * cos(a), y + 3.7 * sin(a));
-        c.lineTo(x + (r - 1.6) * cos(a), y + (r - 1.6) * sin(a));
-        c.strokeStyle = i % 2 ? '#f2feff' : '#161731';
-        c.lineWidth = 0.47;
-        c.stroke();
-      }
-      c.globalAlpha = 1;
-      ellipse(x, y, whis ? 2.8 : 2.05, whis ? 3.2 : 2.3, '#161b32');
+      openIris(c, eye);
       path(
-        whis ? 'M10 -4 L67 -9 L64 7 Q33 3 12 14Z' : 'M8 -10 L68 -12 L62 2 Q25 3 12 15Z',
-        '#2c294e55',
+        whis ? 'M16 11 Q32 0 57 4 L55 7 Q32 4 16 11Z' : 'M17 16 Q39 2 59 2 L57 6 Q37 6 17 16Z',
+        '#2c294e58',
       );
-      ellipse(x + side * 4, y - 1.35, whis ? 2.27 : 1.32, whis ? 1.87 : 1.27, '#ffffff');
-      ellipse(x - side * 3, y + 5.45, 0.98, 0.7, '#f3ffff');
-      c.restore();
       if (whis) {
-        path('M13 13 Q27 -2 55 1 Q60 1 68 -1 L62 4 L65 3 Q60 5 54 12 Q55 9 57 5 Q32 1 13 13Z', ink);
-        path('M44 2 Q53 3 58 -5 L55 2 Q59 1 64 -5 L61 1Z', ink);
+        if (lower) path('M13 13 Q26 8 59 6 L66 3 L57 10 L56 8 Q28 11 13 13Z', ink);
+        else
+          path(
+            'M13 13 Q27 -2 55 1 Q60 1 68 -1 L62 4 L65 3 Q60 5 54 12 Q55 9 57 5 Q32 1 13 13Z',
+            ink,
+          );
+        if (!lower) path('M44 2 Q53 3 58 -5 L55 2 Q59 1 64 -5 L61 1Z', ink);
         path('M46 13 L55 12 L60 15 L55 14 L56 17 L52 14Z', ink);
         path(
           'M10 -8 Q30 -23 44 -25 Q50 -25 65 -11 Q49 -22 45 -22 Q32 -19 14 -5Z',
@@ -372,13 +446,35 @@
         path('M20 15 Q31 18 45 15 Q28 20 20 15Z', '#8a90bd85');
       } else {
         if (smile) {
-          path('M21 17 Q27 1 46 2 Q54 2 60 0 L57 10 L56 4 Q32 3 21 17Z', '#281c30');
-          path('M15 2 Q31 -9 62 -10 L40 -6 Q24 -2 17 3Z', '#a56640', '#693e34', 0.54);
+          path('M17 18 Q31 2 52 2 L61 1 57 10 56 5 Q32 5 17 18Z', '#281c30');
+          path(
+            'M11 -1 L16 -1 Q39 -13 65 -11 L49 -8 Q31 -5 17 3 L14 3Z',
+            '#bf7a30',
+            '#6e3b32',
+            0.98,
+          );
         } else {
-          path('M17 17 Q27 0 44 0 Q58 -1 63 -4 L58 8 L57 1 Q30 3 17 17Z', '#221a2c');
-          path('M9 -1 L15 0 Q35 -11 62 -13 L46 -10 Q34 -8 16 3 L11 2Z', '#c79038', '#623f32', 0.85);
+          if (lower) path('M17 18 Q33 8 55 8 L62 6 L57 13 L56 10 Q34 11 17 18Z', ink);
+          else path('M13 18 Q30 3 54 0 L66 -3 59 7 60 2 Q34 6 13 18Z', '#1f1520');
+          path(
+            'M9 -2L13 1 Q40 -10 66 -12 L63 -9 Q39 -6 23 2 L16 6 11 4Z',
+            '#bc7825',
+            '#4d2930',
+            1.23,
+          );
+          path('M15 2Q40 -10 65 -11L48 -9 21 2Z', '#fdd05c');
+          path('M10 4L15 8L19 7L15 10Z M15 11Q33 -1 51 -2Q34 0 15 11Z', '#813936');
         }
-        path('M21 17 Q39 19 54 16 Q44 20 21 17Z', '#9c6558');
+        path('M17 17Q37 19 55 14L57 11 56 15Q37 21 17 17Z', '#42212b');
+        path('M22 20Q45 21 51 18L37 23Z M53 18L61 11 56 18Z', '#ac5249aa');
+        path('M30 22Q38 23 47 20 M57 17L61 14', null, '#854434', 0.6);
+        if (yell || pain)
+          path(
+            'M17 26L13 31 M22 24L18 30 M55 41L46 54 M59 40L53 49 M57 46L55 50 M49 48L42 57',
+            null,
+            '#8d4846b5',
+            0.73,
+          );
       }
       c.restore();
     }
@@ -393,9 +489,10 @@
       path('M-5 27 L-9 18 L-5 21Z', '#a567685e');
     } else {
       // A single tapered bridge and a fine turn at the tip.
-      path('M-1 36 Q2 33 4 36 L11 54 L12 61 L3 68 L-.3 70 L3 64 L1 57 Z', '#99554a');
-      path('M1 35 Q5 42 9 55 L10 61 L2 68 L-1 70', null, '#7d4135', 0.86);
-      path('M-13 66 Q-8 69 -3 70 M-16 64 L-15 65', null, '#854437', 0.84);
+      path('M1 18 L4 36 L11 53 L5 59 L-1 62 L4 54 L1 46 Z', '#b86955');
+      path('M1 29L7 53 2 59 -1 61 M-12 58 L-8 60 M9 57L12 55', null, '#643135', 1.03);
+      path('M-3 43L-1 51 -7 54Z M-4 25L-4 36 -6 31Z', '#fff2cf');
+      path('M-7 62L6 62 1 65Z', '#b75a4951');
     }
     c.save();
     if (!whis && !sasuke && (pain || yell)) c.translate(0, 7);
@@ -403,6 +500,10 @@
       path('M-20 73 Q-5 61 16 69 L22 76 Q10 74 0 75 L-17 78Z', '#fff4df', ink, 1.5);
       path('M-15 74 Q-6 70 11 71 L-9 73Z', crease);
       path('M-8 82 Q-1 80 9 81 L0 84Z', wash);
+    } else if (pose === 'brace') {
+      path('M-19 75 Q-8 70 3 70 L17 72 L20 76 L4 77 Q-9 76 -17 79Z', '#fdf2e0', ink, 1.52);
+      path('M-18 76 L-10 74 L-7 75 L-16 77Z M17 74 L9 75 L19 76Z', crease);
+      path('M-8 84 Q0 81 9 83 L2 85Z M20 70 L25 72 L27 78Z', wash);
     } else if (pose === 'exhale') {
       path(
         'M-16 77 Q-12 70 -5 71 L8 71 Q15 72 16 77 Q13 84 8 85 Q-14 85 -16 77Z',
@@ -446,13 +547,8 @@
         path('M-10 78 Q-1 80 10 76 L3 81Z', wash);
         path('M20 63 L24 59 L25 64Z', crease);
       } else {
-        path(
-          'M-26 80 Q-14 85 -6 85 M-3 85 L1 85 M8 84 Q13 83 16 81 M18 80 L19 79',
-          null,
-          '#8a493e',
-          0.92,
-        );
-        path('M-25 80 Q-15 84 -8 85 L-16 84Z', '#824337');
+        path('M-24 77 Q-10 83 4 81 M6 81 Q17 79 22 74', null, '#572931', 1.4);
+        path('M-24 76 Q-21 78 -17 79 L-23 78Z M-7 88 Q-1 86 6 88 L-2 90Z', '#824337');
       }
     } else if (whis) {
       path('M-20 68 Q-4 65 0 67 Q6 66 20 68 Q2 79 -20 68Z', '#7052a6');
@@ -476,7 +572,8 @@
     const { position, normal, uv } = base.attributes;
     const entries = id >= 2 ? swordExpressions : expressions;
     const columns = (entries.length - 1) / 2;
-    const frames = entries.map((_, index) => {
+    const frames = {};
+    entries.forEach((key, index) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', position);
       g.setAttribute('normal', normal);
@@ -491,36 +588,71 @@
           oy + uv.getY(j) * (index ? 0.5 : 1),
         );
       g.setAttribute('uv', coords);
+      g.morphAttributes.position = base.morphAttributes.position;
+      g.morphTargetsRelative = true;
       g.computeBoundingSphere();
-      return g;
+      frames[key] = g;
     });
     faceFrames.set(id, frames);
-    return frames[0];
+    return frames.neutral;
   }
 
+  // Changing the eye aperture takes two drawings on either side of a
+  // blink. The iris stays round, clipped by the travelling lid.
+  function blink(phase, rest) {
+    return phase < 1.55 ? 'lower' : phase < 4.7 ? 'blink' : phase < 7 ? 'lower' : rest;
+  }
   function expressionFor(id, f, time, b) {
-    if (!id && b?.portrait) return time % 207 > 202 ? 1 : 4;
-    if (b?.ending && b.win >= 0 && b.p?.[b.win] === f) return 4;
-    if (f.mode === 'hit' || f.mode === 'down') return 2;
+    if (b?.portrait) {
+      if (b.victory) {
+        const age = time - b.arrived;
+        if (id === 1 && age > 9 && age < 42) return age < 12 || age > 39 ? 'lower' : 'blink';
+        if (id === 3)
+          return age < 13
+            ? 'blink'
+            : age < 16
+              ? 'lower'
+              : age < 44
+                ? 'focus'
+                : blink((age + 7) % 249, 'neutral');
+        if (id === 2 && age < 36) return age < 33 ? 'blink' : 'lower';
+        if (!id && age < 26) return age < 20 ? 'neutral' : age < 23 ? 'blink' : 'lower';
+        return blink((age + 43) % 223, id === 2 ? 'neutral' : 'smile');
+      }
+      const rest = id === 1 ? 'smile' : 'neutral';
+      return blink((time + [27, 100, 153, 114][id]) % (205 + id * 8), rest);
+    }
+    if (b?.intro && b.kind !== 2 && b.round === 1) {
+      const cue = time - (f.side === 1 ? 0 : ENTRANCE_TICKS);
+      return cue < 4 ? 'blink' : cue < 6.4 ? 'lower' : id === 1 && cue < 25 ? 'smile' : 'neutral';
+    }
+    if (b?.ending && b.win >= 0 && b.p?.[b.win] === f) return 'smile';
+    if (f.mode === 'hit' || f.mode === 'down') return 'hurt';
     if (id === 3) {
-      if (f.mode === 'super' || f.mode === 'barrage') return f.t < 3 && !b?.cut ? 1 : 5;
-      if (f.mode === 'nova') return f.t < 18 ? 5 : 3;
+      if (f.mode === 'super' || f.mode === 'barrage') return f.t < 3 && !b?.cut ? 'blink' : 'focus';
+      if (f.mode === 'nova') return f.t < 18 ? 'focus' : 'shout';
       if (f.mode === 'chain' && f.finisher && ['neutral', 'flame'].includes(f.route))
-        return f.t >= (f.contactTick ?? f.move?.[0] ?? 8) - 2 ? 6 : 0;
+        return f.t >= (f.contactTick ?? f.move?.[0] ?? 8) - 2 ? 'exhale' : 'neutral';
     }
     if (id === 2) {
-      if (f.mode === 'amaterasu' || f.mode === 'burial') return f.t < 5 ? 1 : f.t < 23 ? 5 : 0;
-      if (f.mode === 'fireball') return f.t >= 5 && f.t < 22 ? 6 : 0;
-      if (f.mode === 'susanoo') return b?.cut ? (b.cut < 14 ? 3 : 0) : f.t < 37 ? 3 : 0;
-      if (f.mode === 'planet') return f.t > 10 && f.t < 25 ? 3 : 0;
-      if (f.mode === 'nova') return 0;
+      if (f.mode === 'amaterasu' || f.mode === 'burial')
+        return f.t < 4 ? 'blink' : f.t < 6 ? 'lower' : f.t < 23 ? 'focus' : 'neutral';
+      if (f.mode === 'fireball') return f.t >= 5 && f.t < 22 ? 'exhale' : 'neutral';
+      if (f.mode === 'susanoo')
+        return b?.cut ? (b.cut < 14 ? 'shout' : 'neutral') : f.t < 37 ? 'shout' : 'neutral';
+      if (f.mode === 'planet') return f.t > 10 && f.t < 25 ? 'shout' : 'neutral';
+      if (f.mode === 'nova') return 'neutral';
     }
     if (f.mode === 'super' || f.mode === 'barrage' || f.mode === 'nova') {
-      if (b?.cut && b.action === f) return b.cut < 12 ? 3 : 0;
-      return f.t <= (f.move?.[1] ?? 25) + 3 ? 3 : 0;
+      if (b?.cut && b.action === f) return b.cut < 12 ? 'shout' : b.cut < 19 ? 'brace' : 'neutral';
+      return f.t <= (f.move?.[1] ?? 25) + 3 ? 'shout' : 'neutral';
     }
-    if (f.mode === 'idle' && (time + (id ? 101 : 42)) % (id ? 241 : 193) < 6) return 1;
-    return 0;
+    if (f.move && ['heavy', 'rise', 'finish', 'dive'].includes(f.mode)) {
+      const at = f.t - f.contactTick;
+      if (at >= -4 && at <= 5) return id === 1 ? 'smile' : at >= -1 && at <= 2 ? 'shout' : 'brace';
+    }
+    if (f.mode === 'idle') return blink((time + (id ? 101 : 42)) % (id ? 241 : 193), 'neutral');
+    return 'neutral';
   }
 
   function leafPlate(slashed) {
@@ -689,15 +821,16 @@
           [125, 0.2, -4, -4, -4],
         ]
       : [
-          [-119, 1, 75, 74, 74],
-          [-118, 7, 78, 65, 73],
-          [-114, 16, 78, 46, 65],
-          [-104, 29, 79, 22, 56],
-          [-89, 44, 81, -11, 36],
-          [-73, 55, 83, -43, 18],
-          [-48, 69, 85, -81, 8],
-          [-25, 80, 86, -98, -2],
-          [0, 83, 86, -107, -4],
+          [-119, 1.7, 67, 64, 66],
+          [-118, 9.5, 73, 48, 59],
+          [-114, 17, 76, 32, 53],
+          [-105, 29, 79, 10, 42],
+          [-94, 43, 80, -11, 27],
+          [-83, 56, 82, -33, 15],
+          [-72, 65, 84, -52, 8],
+          [-50, 74, 86, -80, 2],
+          [-25, 81, 87, -100, -2],
+          [0, 84, 86, -107, -4],
           [25, 86, 89, -105, -5],
           [49, 88, 90, -98, -6],
           [79, 80, 79, -84, -4],
@@ -709,14 +842,14 @@
       // The jaw angles away from the cheekbone into a short pointed chin.
       head.splice(
         0,
-        9,
-        [-119, 1, 72, 71, 71],
-        [-117, 6, 76, 66, 71],
-        [-112, 13, 78, 54, 65],
-        [-102, 28, 80, 24, 53],
-        [-86, 49, 83, -5, 38],
-        [-69, 63, 86, -36, 19],
-        [-49, 72, 88, -78, 9],
+        10,
+        [-119, 2, 66, 64, 65],
+        [-117, 12, 73, 47, 58],
+        [-112, 21, 78, 34, 52],
+        [-102, 34, 80, 12, 40],
+        [-86, 52, 83, -22, 19],
+        [-69, 65, 86, -52, 9],
+        [-49, 73, 88, -78, 4],
         [-26, 82, 89, -96, -1],
         [0, 86, 88, -106, -4],
       );
@@ -737,12 +870,12 @@
         );
       if (!whis)
         return (
-          2 * g(41, 13, 23, 16) -
-          2 * g(37, -4, 27, 11) +
+          3.8 * g(41, 13, 23, 16) -
+          3.8 * g(37, -4, 27, 11) +
           2.7 * g(44, -28, 32, 20) +
           4 * g(0, -22, 10, 29) +
-          10.5 * g(0, -55, 8.3, 12) +
-          5.9 * g(0, -44, 5.7, 22) +
+          15 * g(0, -55, 8.3, 9) +
+          8.7 * g(0, -44, 5.7, 22) +
           1.4 * g(0, -81, 18, 6)
         );
       const tip = 13.9;
@@ -772,6 +905,7 @@
               : 54 + ((i - 87) * 71) / 9,
       ),
     );
+    const jawStart = bucket(ink).pos.length / 3;
     patch(
       textures,
       136,
@@ -791,7 +925,7 @@
           x = w * sin(a),
           front = co > 0;
         const z = front
-          ? m + (f - m) * pow(co, 0.8) + faceProfile(x, y) * smooth(co * 4)
+          ? m + (f - m) * pow(co, whis ? 0.76 : 0.655) + faceProfile(x, y) * smooth(co * 4)
           : m + (m - b) * co;
         const uv = [0.5 + x / 200, co >= -0.05 ? 0.5 + y / 250 : 0.64];
         return [[x, y, z], white, uv, unit([sin(a), (whis ? 0.72 : 1.75) * (v - 0.5), co])];
@@ -799,53 +933,103 @@
       whis ? 1.36 : 1.62,
       true,
     );
+    const jawEnd = bucket(ink).pos.length / 3;
     for (const d of [-1, 1]) {
-      // Projecting outer helix, hollow concha and the antitragus.
-      const ears = [
-        [-53, 1, 1, 82, -5],
-        [-48, 6, 8, 87, -5],
-        [-34, 10, 10, 91, -7],
-        [-17, 12, 11, 94, -9],
-        [-4, 11, 10, 95, -7],
-        [2, 6, 6, 93, -5],
-        [4, 0.4, 0.4, 93, -6],
+      // Build the ear in a plane turned toward profile. A raised outer
+      // helix, separate inner ridge and shadow well read from both sides.
+      const lobe = whis ? 1.12 : 1;
+      const contour = [
+        [-1, -54],
+        [-10, -49],
+        [-17, -36],
+        [-21, -18],
+        [-18, -6],
+        [-12, 0],
+        [1, -1],
+        [10, -8],
+        [13, -18],
+        [11, -27],
+        [12, -35],
+        [9, -46],
+        [5, -52],
+        [-1, -54],
       ];
-      const earBase = bucket(paint).pos.length;
-      const lineBase = bucket(ink).pos.length;
+      const inside = whis ? color('#6a76a7') : color(sasuke ? '#cf8477' : '#bd6756');
+      const center = [-2, -26];
+      const ear = (z, y, raise) => [
+        d * (85 + 0.26 * (y + 43) - 0.21 * z + raise),
+        y * lobe - 1,
+        z * lobe - 3,
+      ];
+      const silhouette = (u) => {
+        const i = u * (contour.length - 1);
+        const k = Math.floor(i);
+        const point = (j) => contour[(j + contour.length - 1) % (contour.length - 1)];
+        const t = i - k;
+        return point(k).map(
+          (v, a) =>
+            lerp(v, point(k + 1)[a], smooth(t)) +
+            0.5 * t * sq(1 - t) * (point(k + 1)[a] - point(k - 1)[a]) -
+            0.5 * sq(t) * (1 - t) * (point(k + 2)[a] - v),
+        );
+      };
       patch(
         paint,
-        14,
-        12,
+        36,
+        11,
         (u, v) => {
-          const [y, w, h, l, z] = section(ears, -53 + 57 * v);
-          const a = tau * u;
-          return [[d * l + w * sin(a), y, z + h * cos(a)], skin, nullUV, [sin(a), v - 0.5, cos(a)]];
+          const [z, y] = silhouette(u);
+          const radius = v < 0.32 ? 0.67 + v * 0.98 : 1 - sq((v - 0.32) / 0.68);
+          const lift =
+            -19 * (1 - smooth(v / 0.32)) + 7 * sin(pi * v) - 4 * smooth((v - 0.63) / 0.26);
+          const tint = mix(skin, inside, smooth((v - 0.6) / 0.19) * 0.96);
+          const pos = ear(lerp(center[0], z, radius), lerp(center[1], y, radius), lift);
+          return [pos, tint, nullUV, unit([d * (v - 0.32) * 3, (y + 26) * 0.04, (z + 2) * 0.067])];
         },
-        1.05,
+        1.17,
         true,
+        d < 0,
       );
-      oval([d * 93, -22, 1.3], [8.6, 18.7, 3.7], shadow);
-      oval([d * 92, -23, 3.1], [6.1, 14.2, 2.5], dark);
-      oval([d * 91, -23, 4.8], [5.2, 9.8, 2.3], shadow);
-      oval([d * 87, -34, 4.2], [4.2, 7.7, 3], skin);
-      if (!whis) {
-        for (const [mat, first] of [
-          [paint, earBase],
-          [ink, lineBase],
-        ]) {
-          const points = bucket(mat).pos;
-          for (let i = first; i < points.length; i += 3) {
-            points[i] -= d * 10;
-            points[i + 1] = 0.84 * points[i + 1] + 5;
-            points[i + 2] -= 6;
-          }
-        }
-      }
+      // Offset the tapering ink ridges above the hollow, following its curve.
+      const mark = (start, bend, end, r, tone) => {
+        patch(
+          paint,
+          8,
+          12,
+          (u, v) => {
+            const [z, y] = bez(start, bend, end, v);
+            const w = (0.14 + 0.86 * Math.pow(sin(pi * v), 0.63)) * r;
+            const delta = unit(
+              add(bez(start, bend, end, v + 0.01), bez(start, bend, end, v - 0.01), -1),
+            );
+            const a = u * tau;
+            return [
+              ear(z + w * delta[1] * sin(a), y - w * delta[0] * sin(a), 6.6 + w * cos(a)),
+              tone,
+              nullUV,
+              [d * cos(a), -sin(a) * delta[0], sin(a) * delta[1]],
+            ];
+          },
+          0,
+          true,
+          d < 0,
+        );
+      };
+      mark([-13, -31], [-18, -4], [-1, -7], 1.51, dark);
+      mark([-1, -7], [6, -8], [7, -16], 1.62, dark);
+      mark([-9, -33], [-12, -20], [3, -16], 1.7, dark);
+      mark([-8, -31], [-10, -22], [3, -19], 2.07, skin);
+      mark([2, -23], [-7, -31], [3, -39], 2.82, inside);
+      mark([8, -24], [3, -31], [9, -35], 3.6, skin);
+      mark([-7, -41], [-4, -48], [4, -42], 1.06, inside);
     }
-    const blonde = color('#e1cc62');
-    const raven = color('#0b1020'),
-      sheen = color('#303d5c'),
-      jet = color('#1d2c49');
+    const blonde = color('#ffd13e'),
+      honey = color('#a75116');
+    const lightGold = color('#ffef9f'),
+      darkGold = color('#81451b');
+    const raven = color('#121426'),
+      sheen = color('#576586'),
+      jet = color('#2b3552');
     const platinum = color('#f8f8ff'),
       silver = color('#b8bfdb'),
       graphite = color('#68708d');
@@ -856,12 +1040,15 @@
       const vdir = unit(add(tip, root, -1));
       const across = unit(cross(vdir, normal));
       const out = unit(cross(across, vdir));
-      const low = uchiha ? raven : silver;
+      const low = uchiha ? raven : whis ? silver : honey;
       const lockAt = (u, t) => {
         const a = tau * u,
           sa = sin(a),
           ca = cos(a);
-        const f = pow(1 - t, uchiha ? 1.08 : 0.87) * (0.82 + 1.1 * t);
+        const f =
+          uchiha || whis
+            ? pow(1 - t, uchiha ? 1.03 : 0.87) * (0.82 + 1.1 * t)
+            : pow(1 - t, 0.937) * (0.99 + 0.28 * t);
         const n = out.map((l) => l * ca);
         const point = add(
           add(bez(root, guide, tip, t), across, w * f * sa),
@@ -870,19 +1057,32 @@
         );
         // Large connected planes of colour survive the transition from
         // a face close-up to a long shot. Darken the roots and undersides.
-        const under = smooth((0.27 - ca) * 2.6);
-        const occlusion = 0.18 * (1 - smooth(t * 3.5));
-        let tint = mix(tone, low, under * 0.53 + occlusion);
-        if (ca > 0.94 && t > 0.18) tint = mix(tint, uchiha ? sheen : white, uchiha ? 0.05 : 0.12);
+        const under = smooth((0.46 - ca + 0.24 * sa) * 2.6);
+        const occlusion = (uchiha || whis ? 0.18 : 0.36) * (1 - smooth(t * 3.5));
+        let tint = mix(tone, low, under * (uchiha || whis ? 0.53 : 0.68) + occlusion);
+        // A tapered lighter plane and a second, narrower brush stroke.
+        const plane = smooth((ca - 0.68 - 0.21 * sa) * 5) * smooth(t * 4);
+        tint = mix(tint, uchiha ? sheen : white, plane * (uchiha ? 0.16 : 0.074));
         return [point, tint, nullUV, add(n, across, sa)];
       };
-      patch(hair, uchiha ? 16 : 12, uchiha ? 11 : 7, lockAt, uchiha ? 0.93 : 1.05, true);
+      patch(hair, 14, 10, lockAt, uchiha ? 0.86 : whis ? 1.05 : 0.97, true);
       if (accent) {
         patch(flat, 1, 6, (u, v) => {
-          const a = 0.19 + 0.58 * v;
-          const p = lockAt(0.929 + 0.032 * v + u * 0.009 * sin(pi * v), a)[0];
-          return [add(p, out, 0.18), uchiha ? sheen : graphite];
+          const a = 0.24 + 0.64 * v;
+          const p = lockAt(0.865 + 0.054 * v + u * 0.013 * sin(pi * v), a)[0];
+          return [add(p, out, 0.35), uchiha ? sheen : whis ? graphite : darkGold];
         });
+      }
+      if (!whis && !uchiha) {
+        // Brush strokes run along each lock's ridge. The highlight
+        // narrows towards the point and breaks across the hairline.
+        for (const k of [0, 1])
+          patch(flat, 1, 8, (u, v) => {
+            const t = (k ? 0.16 : 0.21) + v * (k ? 0.57 : 0.49);
+            const a = k ? 0.124 - 0.049 * v : 0.957 + 0.032 * v;
+            const pos = lockAt(a + u * (k ? 0.011 : 0.019) * sin(pi * v), t)[0];
+            return [add(pos, out, 0.36), k ? honey : lightGold];
+          });
       }
     }
     const ovalStack = (rows, tint, stroke = 1) => {
@@ -904,7 +1104,8 @@
         true,
       );
     };
-    const hairOutlineStart = bucket(ink).pos.length / 3;
+    let hairOutlineStart = bucket(ink).pos.length / 3;
+    const ribbonStarts = new Map();
     if (sasuke) {
       // Continuous cap, with a receding front hairline and a full nape.
       patch(
@@ -952,7 +1153,7 @@
         side([30, 98, 19], [114, 76, 53], [102, -38, -1], [1, 0, 0.33], 31, 21, true);
         side([31, 98, 21], [115, 52, 57], [81, -82 + off, 17], [1, 0, 0.45], 27, 16);
         side([20, 109, 32], [100, 47, 71], [94, -98 + off, 39], [0.64, 0, 1], 26, 16);
-        side([36, 87, 51], [87, 22, 93], [61, -115 + off, 80], [0.52, 0, 1], 23, 13, true);
+        side([36, 87, 51], [94, 22, 81], [71, -115 + off, 56], [0.52, 0, 1], 23, 13, true);
         side([37, 112, 16], [104, 103, -22], [115, 118 + off, -95], [0.7, 0.86, 0.15], 23, 13);
         side([20, 105, 32], [75, 129, -6], [68, 145 + off, -105], [0.16, 1, 0.27], 27, 17);
         side([29, 105, 36], [98, 113, 10], [107, 48 + off, -83], [0.87, 0.57, 0.14], 32, 17);
@@ -964,15 +1165,15 @@
       // Asymmetrical fringe. Deliberately overlap the brows and cut the
       // temple locks at the jaw so the iris remains visible at quarter turn.
       for (const [root, guide, tip, w, h, line] of [
-        [[-4, 106, 28], [-98, 89, 107], [-92, -67, 60], 28, 17, true],
-        [[18, 119, 22], [-85, 79, 135], [-51, -53, 92], 21, 15, true],
-        [[4, 122, 37], [-59, 63, 135], [-58, -15, 87], 26, 17, false],
+        [[-4, 106, 28], [-98, 89, 94], [-92, -67, 41], 28, 17, true],
+        [[18, 119, 22], [-96, 79, 122], [-72, -58, 67], 21, 15, true],
+        [[4, 122, 37], [-70, 63, 118], [-65, -8, 76], 26, 17, false],
         [[22, 119, 18], [-69, 74, 128], [-28, 10, 107], 26, 18, false],
         [[42, 118, 21], [-48, 67, 145], [9, -14, 109], 27, 16, true],
         [[42, 117, 37], [1, 64, 143], [44, 3, 102], 25, 17, true],
-        [[6, 117, 22], [45, 78, 122], [67, -16, 87], 25, 14, false],
+        [[6, 117, 22], [54, 78, 119], [69, -13, 76], 25, 14, false],
         [[21, 117, 21], [69, 83, 123], [96, -42, 63], 24, 18, true],
-        [[32, 110, 20], [78, 44, 112], [58, -89, 88], 18, 11, false],
+        [[32, 110, 20], [88, 44, 93], [70, -89, 66], 18, 11, false],
       ])
         lock(root, guide, tip, [tip[0] * 0.005, 0, 1], w, h, jet, line);
     } else if (!whis) {
@@ -985,9 +1186,9 @@
           const a = u * tau,
             co = cos(a),
             sa = sin(a),
-            r = 96 + 1.6 * sin(v * pi) - 9 * pow(sa, 4);
+            r = 97 + 1.6 * sin(v * pi) - 3 * pow(sa, 4);
           return [
-            [r * sa, -12 + 57 * v + 17 * co, (r + 1) * co - 4],
+            [r * sa, -5 + 53 * v + (itachi ? 12 : 18) * co, (r + 1) * co - 4],
             itachi ? mix(raven, jet, 0.84) : mix(navy, blue, 0.57 + v * 0.36),
             nullUV,
             [sa, (v - 0.5) * 2, co],
@@ -1006,7 +1207,11 @@
             soft = max(0, (0.11 - min(v, 1 - v)) / 0.11);
           const r = 101;
           return [
-            [(r - soft * 0.6) * sin(a), 16.5 + 41 * v - 15 * (1 - cos(a)), r * cos(a) - 4],
+            [
+              (r - soft * 0.6) * sin(a),
+              (itachi ? 18.5 : 24.5) + 41 * v - 15 * (1 - cos(a)),
+              r * cos(a) - 4,
+            ],
             [1, 1, 1],
             [u, v],
             [sin(a), 0, cos(a)],
@@ -1057,15 +1262,15 @@
           strand([28, 107, 59], [81, 48, 96], [81, -111, 75], 24, 11, [0.53, 0, 1]);
           strand(
             [9, 112, 52],
-            [57, 74, 119],
-            [69, -135 + off, 94],
+            [61, 74, 101],
+            [74, -135 + off, 81],
             20,
             11,
             [0.25, 0, 1],
             silk,
             true,
           );
-          strand([4, 113, 57], [28, 78, 118], [59, -52 - off, 96], 12, 8, [0.18, 0, 1]);
+          strand([4, 113, 57], [37, 78, 111], [67, -54 - off, 84], 12, 8, [0.18, 0, 1]);
           strand([4, 110, 61], [18, 89, 109], [46, 21 + off, 100], 9, 6, [0.22, 0, 1], raven);
           strand([59, 72, -33], [115, -17, -90], [28, -116, -103], 34, 15, [0.8, 0, -0.5]);
           strand([42, 55, -68], [65, -44, -124], [4, -113, -104], 30, 16, [0.2, 0, -1], silk, true);
@@ -1074,215 +1279,96 @@
         oval([0, -101, -93], [29, 18, 24], raven, 1.1);
         lock([0, -95, -93], [-10, -143, -81], [18, -231, -62], [0, 0, -1], 32, 18, silk);
       } else {
-        // The fringe, temple panels and nape form the bottom edge of a single
-        // cap. The underside rolls back into the scalp, so the same shape is
-        // visible from above, behind, or under the chin during a jumping kick.
-        const fringe = [
-          [-82, -1, 83],
-          [-63, 50, 96],
-          [-36, 1, 108],
-          [-45, 55, 110],
-          [2, -13, 112],
-          [-9, 55, 110],
-          [42, 2, 99],
-          [33, 47, 98],
-          [63, -8, 87],
-          [65, 16, 85],
-          [87, -61, 76],
-          [107, -119, 68],
-          [111, -104, 65],
-          [114, -109, 54],
-          [110, -71, 50],
-          [101, -5, 31],
-          [135, -36, 22],
-          [101, 9, 16],
-          [136, -5, 10],
-          [93, 52, 2],
-          [116, 34, -8],
-          [102, 37, -22],
-          [102, 20, -65],
-          [110, -36, -86],
-          [97, -9, -100],
-          [88, -68, -113],
-          [68, -31, -122],
-          [61, -91, -121],
-          [42, -42, -130],
-          [23, -79, -135],
-          [10, -42, -141],
-          [-13, -86, -133],
-          [-32, -43, -132],
-          [-49, -87, -121],
-          [-63, -25, -126],
-          [-84, -59, -103],
-          [-93, -14, -90],
-          [-77, -31, -54],
-          [-82, 17, -52],
-          [-84, 5, -40],
-          [-97, 19, -22],
-          [-91, 1, -4],
-          [-92, 26, 10],
-          [-109, 7, 35],
-          [-104, 19, 35],
-          [-105, -26, 42],
-          [-103, -18, 46],
-          [-99, -49, 55],
-          [-87, -76, 71],
-          [-66, -105, 83],
-          [-63, -100, 86],
-          [-56, -120, 94],
-        ];
-        // Subdivide around the headband as well as along the length so the
-        // edges sit on a rounded forehead even between widely spaced points.
-        // Assign the long sections a root at the temple rather than
-        // directly above their tips. This keeps a clean edge at the eyes.
-        const anchors = [
-          -0.79, -0.61, -0.37, -0.345, -0.065, 0.005, 0.28, 0.316, 0.54, 0.58, 0.68, 0.74, 0.82,
-          0.88, 1, 1.12, 1.21, 1.24, 1.31, 1.36, 1.43, 1.58,
-        ];
-        const leftRoots = [
-          -1.52, -1.4, -1.25, -1.18, -1.12, -1.07, -1.02, -0.95, -0.9, -0.862, -0.819,
-        ];
-        function rootAngle(i) {
-          const p = fringe[i];
-          return (
-            anchors[i] ??
-            leftRoots[i - fringe.length + leftRoots.length] ??
-            Math.atan2(p[0], p[2] + 13)
-          );
-        }
-        const brim = [];
-        for (let i = 0; i < fringe.length; i++) {
-          const a = fringe[i],
-            b = fringe[(i + 1) % fringe.length];
-          const count = Math.ceil(Math.hypot(b[0] - a[0], (b[1] - a[1]) * 0.32, b[2] - a[2]) / 4);
-          for (let j = 0; j < count; j++) {
-            const f = j / count,
-              p = mix(a, b, f);
-            if (i < 9) p[2] += 4 * f * (1 - f) * sq((a[0] - b[0]) / 30);
-            // A slight convex edge on the two long locks keeps the
-            // forehead clear as the neck tilts back in a launch.
-            if (i === fringe.length - 1 || i === 9 || i === 10) p[2] += 14 * f * (1 - f);
-            const a0 = rootAngle(i),
-              a1 = rootAngle((i + 1) % fringe.length);
-            const angle = a0 + f * Math.atan2(sin(a1 - a0), cos(a1 - a0));
-            brim.push({ p, angle });
-          }
-        }
-        function crown(u, v) {
-          const { p, angle: a } = brim[Math.round(u * brim.length) % brim.length];
-          const rim = [sin(a) * (110 - 16 * pow(sin(a), 4)), 81, cos(a) * 117 - 11];
-          let q;
-          if (v < 0.65) {
-            const t = v / 0.65;
-            const guide = mix(p, rim, 0.57);
-            guide[0] += sin(a) * (p[1] < -80 ? 2 : 4);
-            guide[2] += cos(a) * 8;
-            q = bez(p, guide, rim, t);
-          } else {
-            const el = (Math.min(1, (v - 0.65) / 0.35) * pi) / 2;
-            q = [rim[0] * cos(el), 81 + 85 * sin(el), (rim[2] + 14) * cos(el) - 14];
-          }
-          return q;
-        }
-        patch(hair, brim.length, 20, (u, v) => [crown(u, v), blonde], 0, true);
+        hairOutlineStart = bucket(ink).pos.length / 3;
+        // A shallow undercut keeps the protector visible between the bangs.
+        // The roots of the three tiers overlap inside it. Curved guides give
+        // the ends a swept profile from both the front and the chase camera.
         patch(
           hair,
-          brim.length,
-          5,
+          56,
+          21,
           (u, v) => {
-            const p = crown(u, 0.42 * v);
-            const inset = smooth(v) * (p[2] > 0 ? 0.115 : 0.32);
-            return [[p[0] * (1 - inset), p[1] + v * 10, p[2] * (1 - inset)], blonde];
+            const a = u * tau,
+              front = cos(a);
+            const lat = lerp(-1.22 + 1.34 * smooth((front + 0.19) / 0.95), pi / 2, v);
+            return [
+              [100 * sin(a) * cos(lat), 45 + 109 * sin(lat), -10 + 112 * front * cos(lat)],
+              mix(honey, blonde, smooth(v * 1.7)),
+              nullUV,
+              [sin(a) * cos(lat), sin(lat), front * cos(lat)],
+            ];
           },
-          0,
-          true,
+          1.05,
           true,
         );
-
-        // The tufts share the cap's colour field. Each starts inside the dome
-        // and tapers along its own curved axis. No individual conical rims.
-        function tuft(root, tip, breadth, depth, front, bend = 0) {
-          const dir = unit(add(tip, root, -1)),
-            x = unit(cross(dir, front)),
-            z = unit(cross(x, dir));
-          const guide = mix(root, tip, 0.51);
-          guide[1] += bend;
-          patch(
-            hair,
-            18,
-            9,
-            (u, t) => {
-              const r = (1 - t) * (1 + 0.08 * t);
-              const p = add(
-                add(bez(root, guide, tip, t), x, breadth * r * sin(u * tau)),
-                z,
-                depth * r * cos(u * tau),
-              );
-              return [p, blonde];
-            },
-            0,
+        const goldLock = (root, bend, tip, width, depth, normal, stroke = false) =>
+          lock(root, bend, tip, normal, width, depth, blonde, stroke);
+        for (const [root, guide, tip, width, depth] of [
+          [[-16, 112, 22], [-96, 92, 63], [-121, 10, 22], 35, 17],
+          [[-3, 121, 33], [-71, 83, 109], [-69, 10, 78], 31, 16],
+          [[-11, 126, 44], [-49, 86, 126], [-44, 21, 108], 26, 14],
+          [[-31, 130, 23], [-16, 83, 121], [14, 1, 108], 30, 17],
+          [[-19, 129, 35], [34, 82, 121], [52, 18, 95], 31, 15],
+          [[18, 118, 25], [76, 72, 99], [87, 13, 65], 28, 17],
+          // Sweep the longer strands around the temple instead of putting
+          // their tips in front of the eyes and jaw in the profile view.
+          [[-23, 117, 11], [-100, 24, 92], [-87, -125, 40], 33, 17],
+          [[-47, 107, 21], [-119, 37, 44], [-101, -102, 14], 35, 16],
+          [[-31, 107, 30], [-92, 32, 108], [-75, -97, 62], 18, 13],
+          [[29, 119, 17], [94, 29, 93], [86, -128, 36], 36, 18],
+          [[58, 105, 6], [124, 22, 45], [98, -103, 12], 30, 15],
+          [[34, 98, 17], [98, 63, 120], [73, -81, 60], 19, 11],
+        ])
+          goldLock(
+            root,
+            guide,
+            tip,
+            width,
+            depth,
+            [tip[0] * (tip[1] < -35 ? 0.012 : 0.006), 0.03, 1],
             true,
           );
-        }
-        for (const [root, tip, w, d] of [
-          [[-51, 120, 16], [-85, 198, 14], 44, 36],
-          [[-19, 119, 6], [-36, 185, -9], 36, 38],
-          [[-4, 119, 13], [-12, 212, 23], 43, 46],
-          [[20, 112, 17], [55, 195, 11], 39, 32],
-          [[42, 99, -9], [117, 179, -45], 38, 39],
-          [[-46, 100, 9], [-95, 177, -10], 25, 27],
-          [[-45, 95, 23], [-110, 152, -4], 24, 25],
-          [[37, 102, 48], [118, 126, 28], 26, 25],
-          [[-57, 91, 21], [-144, 98, 24], 28, 32],
-          [[55, 64, 12], [147, 70, -3], 24, 24],
-          [[-68, 100, 41], [-132, 38, 38], 32, 26],
-          [[45, 89, 53], [98, 78, 45], 22, 22],
-          [[-63, 61, 27], [-116, 4, 39], 21, 26],
+        // Break the silhouette into long, short and split points. Avoid a
+        // ring of equal-height spikes around the part.
+        for (const [root, bend, tip, width, depth] of [
+          [[-6, 89, -4], [-21, 151, -14], [-60, 202, -96], 45, 36],
+          [[-19, 107, 9], [-53, 149, 11], [-122, 192, -34], 38, 33],
+          [[-12, 112, 41], [-66, 152, 71], [-141, 147, 56], 39, 27],
+          [[-41, 87, 38], [-107, 102, 58], [-172, 86, 43], 33, 29],
+          [[-53, 66, 21], [-113, 78, 32], [-160, 45, -14], 30, 31],
+          [[-5, 98, 31], [42, 161, 39], [43, 214, -39], 42, 32],
+          [[36, 91, 4], [82, 145, 4], [128, 198, -97], 44, 36],
+          [[30, 96, 47], [71, 128, 66], [161, 143, 23], 36, 28],
+          [[56, 69, 7], [119, 81, 37], [165, 68, 9], 35, 29],
+          [[27, 101, 36], [65, 150, 65], [100, 165, 48], 32, 23],
+          [[-22, 111, 48], [-13, 155, 69], [-29, 193, 29], 40, 27],
+          [[-26, 115, 0], [-57, 139, 71], [-89, 175, 37], 32, 22],
         ])
-          tuft(root, tip, w, d, [0, 0, 1]);
-        tuft([0, 95, 30], [-21, 156, 78], 38, 39, [1, 0, 0], 4);
-        tuft([-6, 89, 48], [-14, 156, 132], 36, 34, [1, 0, 0], 3);
-        tuft([49, 75, 44], [56, 125, 97], 33, 30, [1, 0, 0], 4);
-        tuft([-60, 71, 41], [-77, 110, 121], 34, 27, [1, 0, 0], 3);
-        for (const s of [-1, 1]) {
-          const q = (p) => [s * p[0], p[1], p[2]];
-          for (const [root, tip, w, d, bend] of [
-            [[43, 93, -51], [52, 158 + s * 5, -91], 43, 40, 3],
-            [[11, 103, -69], [23, 158 - s * 9, -150], 38, 30, 2],
-            [[52, 72, -62], [63, 102, -136], 43, 36, 2],
-            [[43, 44, -80], [64, 60 + s * 6, -188], 39, 44, 5],
-            [[68, 75, -31], [83, 88 + s * 6, -65], 38, 37, 1],
-            [[75, 50, -42], [80, 46, -71], 35, 35, 4],
-            [[65, 22, -54], [88, 0, -90], 40, 37, 5],
-            [[67, -6, -36], [82, -39, -71], 31, 32, 6],
-            [[55, -8, -72], [72, -60, -91], 30, 31, 4],
-            [[37, 2, -84], [60, -38, -160], 46, 31, 0],
-            [[12, 31, -87], [7, 23 + s * 15, -181], 37, 38, 7],
+          goldLock(root, bend, tip, width, depth, [0, 0.16, 1]);
+        for (const d of [-1, 1]) {
+          const mirror = ([x, y, z]) => [x * d, y, z];
+          const offset = d * 7;
+          for (const [root, bend, tip, width, depth] of [
+            [[42, 65, 2], [94, 55, 21], [139, 13 + offset, 21], 24, 26],
+            [[65, 64, 6], [103, 37, -5], [118, -19, -3], 22, 21],
+            [[59, 72, 5], [127, 65, -25], [172, 104 + offset, -90], 36, 33],
+            [[67, 28, -4], [114, 40, -44], [145, 19, -106], 32, 24],
+            [[34, 102, -18], [83, 135, -55], [142, 146 + offset, -142], 34, 27],
+            [[22, 109, -22], [47, 169, -73], [73, 184 - offset, -168], 38, 30],
+            [[7, 108, -40], [21, 130, -106], [42, 162 + offset, -199], 41, 32],
+            [[24, 84, -64], [60, 120, -110], [97, 133 - offset, -191], 42, 32],
+            [[11, 72, -76], [33, 80, -146], [27, 81 + offset, -213], 42, 28],
+            [[52, 48, -49], [87, 78, -111], [125, 56 - offset, -166], 33, 26],
+            [[26, 31, -74], [50, 32, -127], [68, -7 + offset, -167], 39, 30],
+            [[51, 14, -44], [91, -4, -78], [94, -57 + offset, -101], 28, 24],
+            [[13, 13, -76], [46, -19, -112], [58, -62 + offset, -96], 32, 22],
+            [[10, 14, -70], [20, -13, -122], [12, -54 - offset, -113], 26, 19],
           ])
-            tuft(q(root), q(tip), w, d, [s, 0.14, -0.18], bend);
-        }
-        // Narrow locks where the ear meets the hairline, and the
-        // short return point of the far temple.
-        tuft([45, 96, 49], [97, 76, 47], 25, 24, [0, 0, 1]);
-        tuft([70, 94, -8], [142, 105, -13], 24, 23, [0, 0, 1]);
-        tuft([85, 48, 16], [109, -13, 20], 17, 15, [0, 0, 1]);
-        tuft([-84, 29, 23], [-101, -54, 50], 23, 24, [0, 0, 1]);
-        tuft([-82, 36, 17], [-102, -26, 42], 20, 25, [0, 0, 1]);
-        tuft([-79, 23, 38], [-92, -63, 55], 25, 22, [0, 0, 1]);
-        // Round the interior of each temple so the headband and
-        // ears meet a solid scalp when the camera crosses the profile.
-        for (const side of [-1, 1]) {
-          oval([side * 86, 23, 5], [18, 46, 39], blonde, 0, hair);
-          oval([side * 87, 8, 26], [17, 35, 28], blonde, 0, hair);
-        }
-        // Close the cap behind the ears and under the knot.
-        oval([-90, -3, 17], [16, 39, 28], blonde, 0, hair);
-        oval([0, 9, -64], [97, 76, 66], blonde, 0, hair);
-        for (const side of [-1, 1]) {
-          oval([side * 83, 16, -9], [16, 31, 32], blonde, 0, hair);
-          oval([side * 71, -4, -51], [27, 30, 45], blonde, 0, hair);
+            goldLock(mirror(root), mirror(bend), mirror(tip), width, depth, [d * 0.73, 0.52, -0.5]);
         }
         // Two fabric tails turn over as they leave the knot at the back.
+        ribbonStarts.set(ink, bucket(ink).pos.length / 3);
+        ribbonStarts.set(paint, bucket(paint).pos.length / 3);
         oval([0, 4, -131], [18, 14, 16], navy, 1.1);
         for (const d of [-1, 1]) {
           patch(
@@ -1295,8 +1381,8 @@
               const normal = [cos(angle), sin(angle), 0],
                 across = [-sin(angle), cos(angle), 0];
               const p = [
-                d * (14 + 24 * v) + 14 * sin(6 * v),
-                6 - 95 * v + 10 * sin(11 * v + d),
+                d * (14 + 37 * v) + 15 * sin(6 * v),
+                6 - 68 * v + 10 * sin(11 * v + d) + 80 * sin(pi * Math.pow(v, 0.81)),
                 -127 - v * (d > 0 ? 204 : 232),
               ];
               const a = tau * u;
@@ -1319,41 +1405,66 @@
         }
       }
     } else {
-      // A brushed-up chignon with a ridged whorl, curved all the way to the tip.
+      // Sweep a single tapering section around the bend of the crest.
+      // The frame follows the guide even where the tip turns down.
       const crest = [
-        [66, 46, 68, -9],
-        [78, 65, 85, -19],
-        [112, 75, 84, -52],
-        [177, 73, 68, -68],
-        [238, 66, 38, -93],
-        [296, 50, -4, -113],
-        [343, 37, -52, -141],
-        [372, 25, -100, -157],
-        [383, 14, -123, -165],
-        [386, 0.2, -145, -145],
+        [0, 53, 26, 43, 34],
+        [0.09, 81, 33, 68, 59],
+        [0.21, 128, 19, 76, 69],
+        [0.39, 201, -3, 69, 63],
+        [0.57, 276, -36, 59, 54],
+        [0.72, 332, -80, 43, 38],
+        [0.82, 360, -114, 30, 24],
+        [0.9, 367, -145, 19, 14],
+        [0.957, 359, -169, 10, 7],
+        [1, 337, -182, 0.12, 0.18],
       ];
-      const slices = Array.from({ length: 27 }, (_, i) => section(crest, 66 + (i * 320) / 26));
-      patch(
-        hair,
-        102,
-        26,
-        (u, v) => {
-          const [y, w, front, rear] = slices[Math.round(26 * v)];
-          const a = tau * u + 0.07 * sin(v * 6) - 0.27 * v;
-          const phase = 17 * tau * u + 0.47 * sin(4 * tau * u + v * 4);
-          const valley = pow(0.5 + 0.5 * cos(phase), 4);
-          const inset = 1 - 0.048 * valley;
-          const co = cos(a),
-            sa = sin(a);
-          const p = [w * sa * inset, y, (front + rear) / 2 + ((front - rear) * co * inset) / 2];
-          const tone = mix(platinum, graphite, valley * (0.87 - 0.36 * v));
-          return [p, tone, nullUV, [sa, v * 0.75, co]];
-        },
-        1.05,
-        true,
-      );
-      // The rear lip sweeps down into a short curl.
-      lock([0, 356, -124], [0, 403, -170], [3, 323, -194], [0, 0.82, -1], 28, 16, platinum);
+      const crestAt = (u, v) => {
+        const [, y, z, w, h] = section(crest, v);
+        const [, dy, dz] = unit(
+          add(section(crest, v + 0.001).slice(0, 3), section(crest, v - 0.001).slice(0, 3), -1),
+        );
+        const a = u * tau,
+          ca = cos(a),
+          sa = sin(a);
+        const wind = sin(a * 3 + v * 3) * 1.34 + cos(a * 2 - v * 2) * 0.88;
+        const phi = a * 9 + wind + v * 3.9;
+        const part = pow(0.5 + 0.5 * cos(phi), 12);
+        const plane = pow(0.5 + 0.5 * sin(phi - 0.17), 3);
+        const easeOut = 1 - smooth((v - 0.52) / 0.41);
+        const contour = 1 + 0.012 * easeOut * sin(5 * a + v * 5) - 0.012 * part * easeOut;
+        const point = [w * sa * contour, y - dz * h * ca * contour, z + dy * h * ca * contour];
+        const shade = easeOut * (0.1 * plane + 0.35 * part) + 0.16 * smooth(-0.4 - ca);
+        const tone = mix(platinum, graphite, shade);
+        return [point, tone, nullUV, [sa, -dz * ca, dy * ca]];
+      };
+      patch(hair, 112, 39, crestAt, 1.03, true);
+      // A pair of interrupted silver ink strokes on each swept plane.
+      // Keep angular spacing uneven so the strands collect into locks.
+      for (const [offset, start, end, width] of [
+        [0.018, 0.21, 0.54, 0.0032],
+        [0.081, 0.12, 0.72, 0.0048],
+        [0.09, 0.22, 0.58, 0.0023],
+        [0.174, 0.19, 0.69, 0.004],
+        [0.294, 0.08, 0.61, 0.006],
+        [0.31, 0.14, 0.38, 0.003],
+        [0.394, 0.21, 0.82, 0.005],
+        [0.497, 0.35, 0.76, 0.003],
+        [0.595, 0.14, 0.73, 0.004],
+        [0.671, 0.08, 0.43, 0.003],
+        [0.706, 0.22, 0.84, 0.0036],
+        [0.793, 0.12, 0.52, 0.005],
+        [0.838, 0.23, 0.62, 0.003],
+        [0.963, 0.21, 0.49, 0.004],
+      ]) {
+        patch(flat, 1, 19, (u, v) => {
+          const t = lerp(start, end, v);
+          const angle =
+            offset - 0.059 * t + 0.021 * sin(5 * t + 6 * offset) + u * width * sin(pi * v);
+          const [p, , , n] = crestAt(angle, t);
+          return [add(p, n, 0.52), width < 0.004 ? silver : mix(silver, graphite, 0.21)];
+        });
+      }
       ovalStack(
         [
           [-80, 0.2, -66, -66],
@@ -1390,15 +1501,18 @@
             const a = lerp(start, pi, u);
             const y = lerp(-7 - 77 * u, 77 + 28 * u, v) + sin(pi * u) * (0.41 + 0.78 * v) * 29;
             const [_, w, f, b] = section(style, y);
-            const phi = v * 8 * tau + sin(u * 5.4) * 0.73 + sin(v * tau) * 0.21;
-            const valley = pow(0.5 + 0.5 * cos(phi), 3);
-            const fac = 1 - 0.038 * valley;
+            const phi =
+              (6 * v + 0.089 * sin(3 * tau * v - 0.9) + 0.064 * cos(tau * v + u * 3)) * tau +
+              sin(5.4 * u) * 1.31 +
+              v * u * 6;
+            const valley = pow(0.5 + 0.5 * cos(phi), 7) * (1 - 0.55 * u);
+            const fac = 1.002 - 0.019 * valley + 0.012 * sin(phi - 0.41);
             const x = sin(a) * w * fac,
               z = cos(a) * (a < pi / 2 ? f : -b) * fac;
             const tone = mix(
               platinum,
               graphite,
-              0.85 * valley + 0.065 * pow(0.5 + 0.5 * sin(phi), 2),
+              0.49 * valley + 0.13 * pow(0.5 + 0.5 * sin(phi), 3) + 0.17 * u,
             );
             return [[d * x, y, z], tone, nullUV, [d * sin(a), 0.31, cos(a)]];
           },
@@ -1416,7 +1530,10 @@
       g.setIndex(b.idx);
       if (!material.isMeshBasicMaterial) g.computeVertexNormals();
       g.scale(0.001, 0.001, 0.001);
-      if (uchiha && (material === hair || material === ink || material === flat)) {
+      if (
+        !whis &&
+        (material === hair || material === ink || material === flat || material === paint)
+      ) {
         // Bake matching displacements for the colour, glints and ink.
         // Only the loose temple locks, bangs and rear tips catch the wind.
         const p = g.attributes.position;
@@ -1426,6 +1543,15 @@
           const x = p.getX(i),
             y = p.getY(i),
             z = p.getZ(i);
+          if (z < -0.146 && i >= ribbonStarts.get(material)) {
+            const ribbon = smooth((-z - 0.146) / 0.207);
+            sway[3 * i] = ribbon * 0.078;
+            lift[3 * i + 1] = ribbon * 0.129;
+            sway[3 * i + 1] = ribbon * 0.036 * Math.sign(x);
+            lift[3 * i + 2] = -ribbon * 0.02;
+            continue;
+          }
+          if (material === paint) continue;
           const temple = smooth(-y / 0.126) * smooth((z + 0.108) / 0.15);
           const fringe = smooth((0.057 - y) / 0.08) * smooth((z - 0.03) / 0.062);
           const spike = smooth((-0.093 - z) / 0.09);
@@ -1443,6 +1569,22 @@
           new T.BufferAttribute(sway, 3),
         ];
       }
+      if (material === textures || material === ink) {
+        // Hinge the chin down and slightly back. Use the same weights on
+        // the face and its ink shell, with no motion above the upper lip.
+        const points = g.attributes.position;
+        const delta = new T.BufferAttribute(new Float32Array(3 * points.count), 3);
+        delta.name = 'jaw';
+        const start = material === ink ? jawStart : 0;
+        const end = material === ink ? jawEnd : points.count;
+        for (let i = start; i < end; i++) {
+          const chin =
+            smooth((-points.getY(i) - 0.062) / 0.043) * smooth((points.getZ(i) - 0.002) / 0.076);
+          delta.setXYZ(i, 0, -0.0117 * chin, -0.0043 * chin);
+        }
+        g.morphTargetsRelative = true;
+        (g.morphAttributes.position ??= []).push(delta);
+      }
       const m = new T.Mesh(material === textures ? cacheExpressions(id, g) : g, material);
       m.castShadow = material !== ink;
       m.name = material === ink ? 'Head contours' : material === textures ? 'Face' : 'Head detail';
@@ -1453,24 +1595,66 @@
   window.makeHead3D = (id) => {
     if (!heads.has(id)) heads.set(id, make(id));
     const head = heads.get(id).clone();
-    head.scale.set(id ? 1.055 : 1.095, id ? 1.015 : 1.08, 1.035);
+    head.scale.set(id === 1 ? 1.07 : 1.053, id === 1 ? 1.034 : 1.052, 1.018);
     const face = head.getObjectByName('Face');
+    // A decoy and its owner can look in different directions.
+    if (id === 3) face.material = face.material.clone();
     const variants = faceFrames.get(id);
-    const hairParts = head.children.filter((m) => m.morphTargetInfluences);
+    const hairParts = head.children.filter((m) => m.morphTargetInfluences?.length >= 2);
+    const jawParts = head.children.filter((m) => m.morphTargetDictionary?.jaw !== undefined);
+    const aim = new THREE.Vector3();
+    const gaze = new THREE.Vector4(0, 0, 1, 0);
+    head.eyes = { map: irisTexture(id), gaze };
+    head.lookAtPoint = (target, dt, reset, attend = 1) => {
+      head.worldToLocal(aim.copy(target));
+      aim.z -= 0.087;
+      // Saccades finish in a few frames. Clamp the iris inside the lid
+      // when a rival crosses behind the neck or leaps directly overhead.
+      const amount = reset ? 1 : 1 - exp(-0.86 * dt);
+      const dx = Math.atan2(aim.x, max(0.1, aim.z)) * 13.5 * attend;
+      const dy = Math.atan2(aim.y, max(0.14, Math.hypot(aim.x, aim.z))) * 9.4 * attend;
+      gaze.x = lerp(gaze.x, max(-6.1, min(6.1, dx)), amount);
+      gaze.y = lerp(gaze.y, max(-2.6, min(2.6, dy)), amount);
+    };
+    let jaw = 0;
     let wind = 0,
       previous,
       lastTime;
     head.emote = (f, time, b) => {
-      face.geometry = variants[expressionFor(id, f, time, b)];
-      if (id < 2) return;
+      const expression = expressionFor(id, f, time, b);
+      face.geometry = variants[expression];
+      gaze.z = expression === 'focus' ? 1.09 : expression === 'shout' ? 0.91 : 1;
+      gaze.w =
+        expression === 'brace' || expression === 'shout'
+          ? 1.6
+          : expression === 'smile' && id === 1
+            ? -1.5
+            : expression === 'focus'
+              ? 0.7
+              : 0;
       const dt = previous === f ? time - lastTime : -1;
       previous = f;
       lastTime = time;
+      const opening =
+        expression === 'shout'
+          ? id === 2
+            ? 0.33
+            : 1
+          : expression === 'exhale'
+            ? 0.67
+            : expression === 'hurt'
+              ? 0.34
+              : expression === 'brace'
+                ? 0.19
+                : 0;
+      jaw = dt < 0 || dt > 8 ? opening : lerp(jaw, opening, 1 - exp(-0.61 * dt));
+      for (const m of jawParts) m.morphTargetInfluences[m.morphTargetDictionary.jaw] = jaw;
+      if (id === 1) return;
       const drive =
         f.mode === 'dash'
           ? 1
           : f.mode === 'run'
-            ? 0.52
+            ? 0.71 * (f[footwork]?.speed ?? 0)
             : f.mode === 'super' || f.mode === 'susanoo'
               ? 0.76
               : min(0.74, abs(f.vx || 0) / 35);

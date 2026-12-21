@@ -34,8 +34,7 @@ const Online = (() => {
   function back() {
     if (screenName === 'fight') {
       leaving = !leaving;
-      held.clear();
-      request[0].length = 0;
+      clearControls();
       return;
     }
     if (state === 'home') openScreen('main', 2);

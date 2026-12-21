@@ -53,7 +53,7 @@ def copy_game(out):
     if 'scenery.js' in names:
         textures = {key: 'data:image/png;base64,' +
                     base64.b64encode((GAME/(key+'.png')).read_bytes()).decode('ascii')
-                    for key in ('valley', 'turf')}
+                    for key in ('valley', 'turf', 'summits', 'meadow')}
         (out/'scenery.js').write_text('const scenery=' + json.dumps(textures) + ';\n')
 
     policy = ("default-src 'none'; img-src file: data:; style-src 'unsafe-inline'; "

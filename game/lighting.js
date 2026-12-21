@@ -6,6 +6,8 @@ window.makeCelLighting = (renderer, scene, matte) => {
   const flash = { value: new T.Vector4() },
     sphere = { value: new T.Vector4() },
     tint = { value: new T.Color() },
+    contact = { value: new T.Vector4() },
+    contactTint = { value: new T.Color() },
     pillar = { value: new T.Vector4() },
     spirit = { value: new T.Vector4() },
     staff = { value: new T.Vector4() };
@@ -30,9 +32,10 @@ window.makeCelLighting = (renderer, scene, matte) => {
     float grazing = 1. - abs(dot(eye, normal));
     float key = dot(normal, normalize(.76*L+vec3(-.24,.11,.48)));
     float shadow = getShadowMask();
-    float band = smoothstep(-.055,.017,key);
+    float feather = clamp(.58*fwidth(key),.015,.12);
+    float band = smoothstep(.105-feather,.105+feather,key);
     float core = smoothstep(.68,.78,key);
-    vec3 shade = vec3(.385,.45,.596);
+    vec3 shade = vec3(.335,.365,.54);
     vec3 sunlit = vec3(.942,.976,.995);
     float rim = smoothstep(.665,.788,grazing)*smoothstep(-.26,.63,normal.y-.38*normal.x);
     float paper = smoothstep(.46,.8,min(base.r,base.g));
@@ -41,6 +44,24 @@ window.makeCelLighting = (renderer, scene, matte) => {
     // shadow of an eye socket. The line travels with the light in head space.
     #ifdef PAINT_FACE
       vec3 p = restPoint*1000.;
+      #ifdef ANGEL_FACE
+        const vec2 eyeCentre=vec2(35.,6.);
+      #elif defined(UCHIHA)
+        const vec2 eyeCentre=vec2(34.9,10.);
+      #else
+        const vec2 eyeCentre=vec2(36.4,8.4);
+      #endif
+      // Paint the moving iris under the atlas's upper lid. The lookup
+      // spans 192 x 48 mm in the original coordinates of the head.
+      float eyeSide = sign(p.x);
+      vec2 centre=vec2(eyeSide*eyeCentre.x,-eyeCentre.y-gaze.w);
+      vec2 local=(p.xy-centre-gaze.xy)/gaze.z;
+      vec2 uvEye=(local+vec2(36.*eyeSide,0.))/vec2(192.,48.)+.5;
+      vec4 iris=texture2D(irisMap,uvEye);
+      float aperture=clamp((1.-diffuseColor.a)/.63,0.,1.)*smoothstep(0.,18.,p.z);
+      float lid=smoothstep(-2.,4.,p.y-centre.y-abs(local.x)*.17);
+      float focus=smoothstep(1.,1.09,gaze.z);
+      base=mix(base,iris.rgb*(1.-.34*lid)*(1.+focus*.78),iris.a*aperture);
       float u = p.x*smoothstep(-.17,.17,faceLight.x)*2.-p.x;
       float split = (1.-faceLight.z)*36.-81.-min(9.,.29*(p.y+14.));
       split += 9.*smoothstep(-46.,-22.,p.y)*(1.-smoothstep(-21.,3.,p.y));
@@ -68,7 +89,7 @@ window.makeCelLighting = (renderer, scene, matte) => {
       #ifdef ANGEL_HAIR
         shade = vec3(.566,.635,.805);
       #endif
-      litSide=mix(.82,1.,litSide);
+      litSide=mix(.74,1.,litSide);
       core*=.32;
       rim*=.51;
     #elif defined(PAINT_CLOAK)
@@ -79,40 +100,21 @@ window.makeCelLighting = (renderer, scene, matte) => {
       }
     #endif
     #ifdef LEAF_HAIR
-      // A single light boundary in head space crosses the entire crown.
-      // Use the cross-section of the fringe for the low locks. They
-      // keep a light-facing strip all the way to the tip, even in profile.
-      vec3 cap=restPoint-vec3(0.,.036,-.012);
-      cap.y *= mix(.025,.47,smoothstep(.0,.09,restPoint.y));
-      vec3 toSun = normalize(.85*viewer+faceLight*.59+vec3(-.47,0.,.02));
-      float boundary=dot(normalize(cap),toSun);
-      // The three cuts in the shadow follow the individual locks.
-      // Specify them in local millimetres so the paint wraps over the
-      // temple. Return to the volume light when it turns out of view.
-      vec3 lock=restPoint*1000.;
-      float y=lock.y;
-      float limit=60. + max(0.,-y)*.4;
-      limit+=2.*(1.-smoothstep(-36.,-10.,y));
-      limit+=clamp((y+12.)/82.,0.,1.)*10.;
-      limit+=clamp((y-70.)/10.,0.,1.)*23.;
-      limit-=clamp((y-80.)/19.,0.,1.)*46.;
-      limit+=clamp((y-99.)/26.,0.,1.)*65.;
-      limit-=clamp((y-125.)/11.,0.,1.)*81.;
-      limit+=clamp((y-136.)/52.,0.,1.)*24.;
-      float facing=smoothstep(.67,.94,viewer.z)*smoothstep(-.05,.27,-faceLight.x);
-      float temple=min((limit-lock.x)*.025,(lock.z-8.)*.027);
-      // The lit front of the forelock crosses the dark side panel.
-      float tip=min((lock.z-64.)*.043,(-20.-y+2.5*(lock.z-77.)+.58*(lock.x-93.))*.026);
-      temple=max(temple,tip);
-      float weight=facing*smoothstep(5.,31.,lock.x)*(1.-smoothstep(171.,197.,y));
-      boundary=mix(boundary,temple,weight);
-      float aa=clamp(.58*fwidth(boundary),.009,.13);
-      band=smoothstep(-aa,aa,boundary);
-      shade=vec3(.192,.155,.149);
-      sunlit=vec3(1.);
-      litSide=1.;
-      rim=0.;
-      core=0.;
+      // The cap casts one warm graphic shadow. A lock can turn out of
+      // the shadow at its crest, leaving a small triangle at the root.
+      vec3 cap=normalize((restPoint-vec3(0.,.045,-.012))*vec3(1.,.73,.92));
+      vec3 keyDir=normalize(.42*viewer+.51*faceLight+vec3(-.38,.25,.2));
+      float lockLight=dot(cap,keyDir)*.45+.55*key;
+      float aa=clamp(.48*fwidth(lockLight),.012,.085);
+      band=smoothstep(.275-aa,.275+aa,lockLight);
+      // The lower face of a bang is occluded by the locks above it.
+      // Colour the half-tone before applying the thin backlit rim.
+      float halfTone=smoothstep(.09-aa,.09+aa,lockLight);
+      shade=mix(vec3(.43,.27,.19),vec3(.77,.52,.41),halfTone);
+      sunlit=vec3(1.,1.,.94);
+      litSide=mix(.37,1.,litSide);
+      rim*=.7;
+      core*=.48;
     #endif
     #if defined(USE_COLOR) && !defined(PAINT_HAIR)
       // The rig batches hands and cloth. Use the skin swatch to keep
@@ -136,10 +138,10 @@ window.makeCelLighting = (renderer, scene, matte) => {
         vec3 light = normalize(faceLight*.46 + viewer*.18 + vec3(-.14,.47,.08));
         float root = dot(dome,light);
         float cant = .08*min(0.,key);
-        float outline = .04+cant+root+.42*smoothstep(51.,104.,p.z);
+        float outline = -.09+cant+root+.22*smoothstep(51.,104.,p.z)+.34*key;
         float aa = clamp(.54*fwidth(outline), .01, .14);
         band = smoothstep(-aa,aa,outline);
-        shade = vec3(.16,.18,.37);
+        shade = vec3(.26,.26,.44);
         sunlit = vec3(1.);
         litSide=1.;
       #elif defined(PAINT_FACE)
@@ -159,9 +161,35 @@ window.makeCelLighting = (renderer, scene, matte) => {
     #endif
     float level = band * (.19+.81*litSide);
     vec3 paint = base * mix(shade,sunlit,level);
+    #ifdef PAINT_HAIR
+      // Scalloped highlight across the upper third of the hair, broken
+      // where locks meet. Both edges follow head space through a turn.
+      vec3 pt = restPoint * 1000.;
+      float arcY = pt.y + .0026*pt.x*pt.x + .0008*pt.z*pt.z;
+      float slope = .5+.5*sin(.126*pt.x+.051*pt.z+.4);
+      float glint = 1.-smoothstep(2.,4.+5.*slope,abs(arcY-99.-4.*slope));
+      glint *= smoothstep(.23,.59,key)*smoothstep(.38,.84,litSide);
+      #ifdef LEAF_HAIR
+        paint += vec3(.067,.112,.145)*glint;
+      #elif defined(UCHIHA)
+        paint += vec3(.017,.022,.041)*glint;
+      #else
+        paint += vec3(.06,.07,.1)*glint;
+      #endif
+    #endif
     paint += (.035+.02*paper)*base*core*litSide;
     paint += vec3(.006,.008,.016)*(1.-level)*smoothstep(.01,.13,max(base.b,base.r));
     paint += vec3(1.,.87,.68)*rim*(.06+.15*max(0.,dot(L,normal)));
+    // A cool reflected strip on the shadow edge and a gold upper rim
+    // pick the costume out against similarly coloured backgrounds.
+    #if !defined(PAINT_FACE) && !defined(PAINT_HAIR)
+      float edgeWidth = clamp(fwidth(grazing),.012,.15);
+      float contour = smoothstep(.71-edgeWidth,.75+edgeWidth,grazing);
+      float cold = smoothstep(.18,.68,normal.x-.19*normal.y);
+      float warm = smoothstep(.12,.69,normal.y-.38*normal.x);
+      paint += (vec3(.065,.11,.20)*cold+vec3(.235,.187,.108)*warm)*
+        contour*(.36+.64*(1.-level));
+    #endif
     // Local gold and blue light travel with the actual warp and hand joints.
     vec3 exitRay=(viewMatrix*vec4(warpLight.xyz,1.)).xyz+vViewPosition;
     float exitWeight=warpLight.w/(1.+2.75*dot(exitRay,exitRay));
@@ -171,6 +199,15 @@ window.makeCelLighting = (renderer, scene, matte) => {
     float reach=orbLight.w/(1.+9.*dot(nearRay,nearRay));
     float side=dot(normal,normalize(nearRay));
     paint+=orbTint*reach*(.021+.4*edge+.54*smoothstep(.14,.33,side))*(.5+.7*base);
+    if (hitLight.w > 0.) {
+      vec3 ray = (viewMatrix*vec4(hitLight.xyz,1.)).xyz+vViewPosition;
+      float d2 = dot(ray,ray);
+      float falloff = hitLight.w/(1.+8.4*d2);
+      float plane = smoothstep(.05,.27,dot(normal,ray*inversesqrt(.001+d2)));
+      // A hot spot at contact, then one coloured bounce on facing planes.
+      paint += hitTint*falloff*(.032+.38*edge+.58*plane)*(.46+.76*base)
+             + vec3(1.,.87,.62)*falloff*max(0.,.34-d2*2.6);
+    }
     if (pillarLight.w > 0.) {
       vec3 ray = (viewMatrix*vec4(pillarLight.xyz,1.)).xyz+vViewPosition;
       float halo = pillarLight.w/(1.+.78*dot(ray,ray));
@@ -230,20 +267,26 @@ window.makeCelLighting = (renderer, scene, matte) => {
       mat.shadowSide = T.DoubleSide;
       const face = mesh.name === 'Face';
       const hair = mat.name === 'Hair';
-      if (id === 2) mat.defines.UCHIHA = 1;
+      if (id === 2 || (id === 3 && (face || hair))) mat.defines.UCHIHA = 1;
       if (id === 1) mat.defines.ANGEL_RIM = 1;
       if (face && id === 1) mat.defines.ANGEL_FACE = 1;
       if (face) mat.defines.PAINT_FACE = 1;
       if (hair) mat.defines.PAINT_HAIR = 1;
       if (hair && id === 1) mat.defines.ANGEL_HAIR = 1;
       if (hair && !id) mat.defines.LEAF_HAIR = 1;
-      const useLocal = face || (hair && id !== 1);
+      const useLocal = face || hair;
       if (mat.side === T.DoubleSide) mat.defines.PAINT_CLOAK = 1;
       mat.onBeforeCompile = (s) => {
         s.uniforms.coverage = matte;
+        if (face) {
+          s.uniforms.gaze = { value: model.head.eyes.gaze };
+          s.uniforms.irisMap = { value: model.head.eyes.map };
+        }
         s.uniforms.warpLight = flash;
         s.uniforms.orbLight = sphere;
         s.uniforms.orbTint = tint;
+        s.uniforms.hitLight = contact;
+        s.uniforms.hitTint = contactTint;
         s.uniforms.spiritLight = spirit;
         s.uniforms.pillarLight = pillar;
         s.uniforms.staffLight = staff;
@@ -253,11 +296,12 @@ window.makeCelLighting = (renderer, scene, matte) => {
             local +
             s.vertexShader.replace(
               '#include <begin_vertex>',
-              '#include <begin_vertex>\nrestPoint=position;viewer=normalize(vec3(0.,0.,1.)*mat3(modelViewMatrix));faceLight=normalize(vec3(-.41,1.,.45)*mat3(modelMatrix));',
+              '#include <begin_vertex>\nrestPoint=position;viewer=normalize(-modelViewMatrix[3].xyz*mat3(modelViewMatrix));faceLight=normalize(vec3(-.41,1.,.45)*mat3(modelMatrix));',
             );
         s.fragmentShader =
           (useLocal ? local : '') +
-          'uniform float coverage; uniform vec4 warpLight,orbLight,spiritLight,pillarLight,staffLight; uniform vec3 orbTint;\n' +
+          (face ? 'uniform sampler2D irisMap; uniform vec4 gaze;\n' : '') +
+          'uniform float coverage; uniform vec4 warpLight,orbLight,spiritLight,pillarLight,staffLight,hitLight; uniform vec3 orbTint,hitTint;\n' +
           s.fragmentShader
             .replace(
               '#include <shadowmap_pars_fragment>',
@@ -267,7 +311,10 @@ window.makeCelLighting = (renderer, scene, matte) => {
       };
     });
   }
-  function update(b, time, rigs) {
+  function update(b, time, rigs, spark) {
+    const { x, y, z } = spark.position;
+    contact.value.set(x, y, z, spark.intensity);
+    contactTint.value.copy(spark.color);
     const left = rigs[b.p[0].id].root,
       right = rigs[b.p[1].id].root;
     // Track the pair with a square light frustum. Quantise extents to avoid
