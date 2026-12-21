@@ -81,9 +81,9 @@ for (const seat of [0, 1]) {
               tick(command);
             }
             assert.ok(m.hidden > 0, command + ' must cancel immediately');
-            assert.equal(game.anchors.length, blades.length - 1);
-            const used = blades.find((p) => !game.anchors.includes(p));
-            assert.deepEqual([m.x, m.y, m.z], [used.x, 0, used.z]);
+            assert.deepEqual([...game.anchors], blades);
+            const used = blades.find((p) => p.x === m.x && p.z === m.z);
+            assert.ok(used && m.y === 0);
             if (dir) assert.equal(score(used), Math.max(...blades.map(score)));
             assert.equal(w.mark, true);
             assert.equal(m.stun, 0);
@@ -110,7 +110,7 @@ for (const seat of [0, 1]) {
     assert.equal(game.shots.length, 4);
     cancel('chase', '', seat ? 1 : -1);
     assert.ok(grounded.some((p) => p.x === m.x && p.z === m.z));
-    assert.equal(game.anchors.length, 3);
+    assert.deepEqual([...game.anchors], grounded);
     assert.equal(game.shots.length, 4);
     assert.equal(w.mark, false);
   });

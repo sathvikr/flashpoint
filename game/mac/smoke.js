@@ -122,7 +122,7 @@
     if (
       before - caster.energy !== 15 ||
       caster.stun ||
-      attacker.mindPause !== 48 ||
+      attacker.mindPause !== 18 ||
       pauseIllusion()
     )
       throw Error('Incorrect genjutsu counter');
@@ -133,8 +133,9 @@
     tap('Enter');
     if (!pauseIllusion() || regions.length || Online.leaving || screenName !== 'fight')
       throw Error('False pause acted on a real menu');
-    for (let i = 0; i < 48; i++) {
-      if (i === 38) play();
+    for (let i = 0; i < 18; i++) {
+      if (pauseIllusion() !== 18 - i) throw Error('Incorrect pause duration');
+      if (i === 17) play();
       battle.tick([{ dir: 0 }, { dir: 0, press: 'jab' }]);
     }
     if (
@@ -431,11 +432,9 @@
           if (
             actor.stun ||
             !target.mark ||
-            battle.anchors.length !== 3 ||
-            !destinations.some(
-              (point) =>
-                point.x === actor.x && point.z === actor.z && !battle.anchors.includes(point),
-            )
+            battle.anchors.length !== 4 ||
+            !destinations.every((point) => battle.anchors.includes(point)) ||
+            !destinations.some((point) => point.x === actor.x && point.z === actor.z)
           )
             throw Error('Mid-combo teleport missed a planted kunai');
           stage++;

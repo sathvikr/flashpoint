@@ -2408,51 +2408,65 @@ window.makeEffects3D = function (scene, camera, rigs) {
       return copy;
     });
   }
-  function plantedBlade(a, time) {
-    if (!a || a.life <= 0 || !rigs[0].kunai) return;
+  const bladeFrustum = new T.Frustum();
+  const viewProjection = new T.Matrix4();
+  const markerBounds = new T.Sphere(new V(), 0.85);
+  const drawnBlades = new Set();
+  function plantedBlades(anchors, time) {
+    if (!anchors?.length || !rigs[0].kunai) return;
+    bladeFrustum.setFromProjectionMatrix(
+      viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    drawnBlades.clear();
+    // Reserve space for attack trails in the shared strip buffer even if
+    // every throw in a long match is still on the field.
+    const sparks = min(8, Math.floor(384 / anchors.length));
+    for (let i = anchors.length - 1; i >= 0; i--) {
+      const a = anchors[i];
+      markerBounds.center.set(a.x / meter, 0.22, a.z / meter);
+      if (!bladeFrustum.intersectsSphere(markerBounds)) continue;
+      // Identical landings share one mesh and glow. Do not merge targets.
+      const key = a.x + ',' + a.z;
+      if (drawnBlades.has(key)) continue;
+      drawnBlades.add(key);
+      plantedBlade(a, time, sparks);
+    }
+  }
+  function plantedBlade(a, time, sparks) {
     const blade = bladeObject();
-    const fade = ease(0, 21, a.life ?? 30);
-    const birth = max(0, (a.maxLife ?? 420) - (a.life ?? 120));
-    const entry = 1 - ease(0, 16, birth);
+    const entry = 1 - ease(0, 16, time - a.born);
     const angle = a.x * 0.03 + a.z * 0.014;
     const pulse = 0.5 + 0.5 * sin(time * 0.088 + angle);
-    const scale = (1.14 + 0.14 * entry) * (0.75 + 0.25 * fade);
+    const scale = 1.14 + 0.14 * entry;
     axial.set(0.33 * cos(angle), -1, 0.33 * sin(angle)).normalize();
     centre.set(a.x / meter, 0.036, a.z / meter);
     blade.position.copy(centre).addScaledVector(axial, -0.218 * scale);
     blade.quaternion.setFromUnitVectors(up, axial);
     blade.rotateY(0.62 * angle);
     blade.scale.setScalar(scale);
-    sigil(
-      centre,
-      0.422 + entry * 0.148,
-      0,
-      0.019 * time + angle,
-      fade * (0.82 + 0.18 * pulse),
-      entry,
-    );
+    sigil(centre, 0.422 + entry * 0.148, 0, 0.019 * time + angle, 0.82 + 0.18 * pulse, entry);
     const tip = centre.clone().addScaledVector(axial, -0.365 * scale);
     sprites.push({
       kind: 'light',
       p: tip,
       color: '#ffab08',
       size: 0.255,
-      alpha: fade * (0.57 + 0.19 * pulse),
+      alpha: 0.57 + 0.19 * pulse,
     });
     sprites.push({
       kind: 'light',
       p: centre.clone(),
       color: '#ffae11',
       size: 0.54,
-      alpha: fade * (0.31 + 0.33 * entry),
+      alpha: 0.31 + 0.33 * entry,
     });
-    glint(tip, 0.012, 0.08 + 0.098 * pulse, lemon, fade);
-    for (let j = 0; j < 8; j++) {
+    glint(tip, 0.012, 0.08 + 0.098 * pulse, lemon, 1);
+    for (let j = 0; j < sparks; j++) {
       const d = (noise(j + angle) + time * (0.016 + 0.011 * noise(j))) % 1;
       const radius = 0.27 * (1 - 0.6 * d);
       const v = angle + j * 2.4 + time * 0.039;
       offset.set(cos(v) * radius, 0.55 * d, sin(v) * radius).add(centre);
-      glint(offset, 0.008, 0.034 + entry * 0.057, goldEdge, fade * sin(pi * d));
+      glint(offset, 0.008, 0.034 + entry * 0.057, goldEdge, sin(pi * d));
     }
   }
   function bladeWake(s, time) {
@@ -2966,7 +2980,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     if (!b.cut && !privateScene) {
       if (b.rewind) rewindTrail(b.rewind, b.stop ? 0 : time - b.time);
       for (const zone of b.zones) flameField(zone, time);
-      if (b.anchors) for (const a of b.anchors) plantedBlade(a, time);
+      plantedBlades(b.anchors, time);
       for (const s of b.shots) projectile(s, time, b.stop ? 0 : time - b.time);
       for (const e of b.fx) impact(e, time, b);
     }

@@ -89,14 +89,14 @@ for (const seat of [0, 1]) {
           key(use, false);
           key(down, false);
           for (let i = 0; i < 7; i++) frame();
-          const spent = blades.filter((p) => !game.anchors.includes(p));
-          assert.equal(spent.length, 1, JSON.stringify({ online, reverse, gap }));
+          const landing = blades.find((p) => p.x === m.x && p.z === m.z);
+          assert.ok(landing, JSON.stringify({ online, reverse, gap }));
           assert.equal(m.stun, 0);
           assert.equal(foe.combo, 0);
           for (let i = 0; i < 65; i++) frame();
-          assert.deepEqual([m.x, m.y, m.z], [spent[0].x, 0, spent[0].z]);
+          assert.deepEqual([m.x, m.y, m.z], [landing.x, 0, landing.z]);
           assert.equal(m.hp, health);
-          assert.equal(game.anchors.length, 3);
+          assert.deepEqual([...game.anchors], blades);
         }
   });
 
@@ -108,11 +108,18 @@ for (const seat of [0, 1]) {
       key(use);
       tick(sample());
       key(down);
+      let warps = 0;
       for (let i = 0; i < 35; i++) {
         key(use, true, true);
+        const hidden = m.hidden;
         tick(sample());
+        if (!hidden && m.hidden) {
+          warps++;
+          assert.ok(game.anchors.some((p) => p.x === m.x && p.z === m.z));
+        }
       }
-      assert.equal(game.anchors.length, 3);
+      assert.equal(warps, 1);
+      assert.equal(game.anchors.length, 4);
       assert.equal(m.stun, 0);
     }
   });

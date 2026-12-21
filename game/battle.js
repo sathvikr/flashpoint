@@ -43,8 +43,6 @@ const REWIND_COST = 90,
 const SWAP_COST = 20,
   SWAP_COOLDOWN = 90,
   ILLUSION_TICKS = 180;
-const ANCHOR_TICKS = 420,
-  ANCHOR_LIMIT = 8;
 const PILLAR_RADIUS = 147;
 const pillarHits = [12, 21, 30, 39];
 const onStage = (x) => clamp(x, -STAGE_HALF, STAGE_HALF);
@@ -80,7 +78,7 @@ const FLIGHT_COST = 20;
 const EYE_DURATION = 180,
   EYE_RANGE = 698;
 const COUNTER_COST = 15,
-  PAUSE_TICKS = 48;
+  PAUSE_TICKS = 18;
 const ONLINE_INPUT_DELAY = 3;
 const canCounter = (f) =>
   f.id === 3 && f.mode === 'hit' && f.stun > 0 && f.hp > 0 && !f.tsuku && !f.veil && !f.flight;
@@ -614,7 +612,7 @@ class Battle {
     if (a.tsuku || a.mode === 'reform') return;
     if (input.press === 'groundWarp') {
       // A last-frame escape can arrive after recovery online. Never
-      // reinterpret it as an ordinary warp or spend a second blade.
+      // reinterpret it as an ordinary warp or trigger a second jump.
       if (!a.id && a.hp > 0 && a.mode !== 'down' && !(a.mode === 'dash' && a.tagged)) {
         a.cancelDir = input.dir || 0;
         a.ttl = a.followUps.length = 0;
@@ -666,7 +664,7 @@ class Battle {
           : 16;
   }
   blink(a, x, y = a.y, z = a.z) {
-    // An instant move needs a seal, a consumed blade, or a confirmed melee link.
+    // An instant move needs a seal, a kunai, or a confirmed melee link.
     if (a.id || !a.tagged) return;
     const dest = onStage(x),
       height = clamp(y, 0, 201);
@@ -783,13 +781,10 @@ class Battle {
       x: onStage(s.x),
       z: depthLimit(s.z),
       owner: s.owner,
-      life: ANCHOR_TICKS,
-      maxLife: ANCHOR_TICKS,
+      born: this.time,
     };
-    // A wall can catch several tips at the same point. Keep one seal there.
-    this.anchors = this.anchors.filter((p) => separation(p, blade) > 55);
+    // Landings are permanent for this round unless Whis rewinds.
     this.anchors.push(blade);
-    if (this.anchors.length > ANCHOR_LIMIT) this.anchors.shift();
     this.effect('dust', blade.x, 4, 1, colors[0], 0.36, 12, blade.z);
   }
   projectiles() {
@@ -860,8 +855,11 @@ class Battle {
     const flying = groundOnly ? [] : this.shots.filter((s) => s.owner === a && !s.assist);
     const direct = flying.findLast((s) => s.mode === 'shot');
     if (direct) return direct;
-    const blades = flying.concat(this.anchors.filter((p) => p.owner === a));
-    if (!blades.length) return null;
+    // A reusable blade may be directly underfoot. Prefer a different
+    // destination when there is one, but still allow a lone escape point.
+    const planted = this.anchors.filter((p) => p.owner === a);
+    const blades = flying.concat(planted.filter((p) => separation(p, a) > 1));
+    if (!blades.length) return planted[0] ?? null;
     // A/D can override the random pick by selecting the leftmost or
     // rightmost usable point projected onto the current fight axis.
     if (direction) {
@@ -871,8 +869,9 @@ class Battle {
     return blades[Math.floor(this.roll(blades.length))];
   }
   flyToBlade(a, b, p) {
-    this.shots = this.shots.filter((s) => s !== p);
-    this.anchors = this.anchors.filter((s) => s !== p);
+    // Catching an airborne kunai stops its flight. Ground warps leave it planted.
+    const index = this.shots.indexOf(p);
+    if (index !== -1) this.shots.splice(index, 1);
     a.set('dash');
     a.ttl = a.noticeTime = 0;
     a.tagged = true;
@@ -1104,8 +1103,11 @@ class Battle {
     const sealed = a.mark;
     // Erase the current threats at cast time. Returned bolts already belong
     // to Whis. New kunai thrown after the rewind behave normally.
+    // Clear every warp point, but sample at most 48 ground flashes so a
+    // long round cannot exhaust the effect buffer on the rewind frame.
+    const stride = Math.max(1, Math.ceil(this.anchors.length / 48));
     const erased = [
-      ...this.anchors,
+      ...this.anchors.filter((_, index) => index % stride === 0),
       ...this.shots.filter((s) => s.owner === opponent),
       ...this.zones,
     ];
@@ -2436,7 +2438,6 @@ class Battle {
       return;
     }
     this.fx = this.fx.filter((e) => ++e.t < e.life);
-    if (this.anchors.length) this.anchors = this.anchors.filter((p) => --p.life > 0);
     const [a, b] = this.p;
     if (this.ending) {
       this.ending++;
@@ -2607,7 +2608,6 @@ class Battle {
       if (this.win !== -1) this.score[this.win]++;
       this.ending = 1;
       this.shots = [];
-      this.anchors = [];
       this.zones = [];
       Sound.play('finish');
     }
