@@ -168,24 +168,57 @@
     battle.time = 210;
     openScreen('fight');
     const [sasuke, itachi] = battle.p;
-    for (let t = 0; t < 18; t++) battle.tick([{ dir: 0 }, { walk: true, dir: 1, guard: true }]);
+    for (let t = 0; t < 100 && sasuke.hp === 100; t++)
+      battle.tick([{ dir: 0 }, { walk: true, dir: 1, guard: true }]);
+    if (!itachi.veil || sasuke.hp === 100) throw Error('Rinnegan cancelled the attacking double');
     for (const seat of [0, 1]) {
       battle.localSeat = seat;
       play();
       const { rigs, renderer } = Stage.view;
       if (
-        itachi.veil ||
-        itachi.mode !== 'guard' ||
         !rigs[3].root.visible ||
-        rigs[4].root.visible ||
+        !rigs[4].root.visible ||
+        rigs[3].doubleRim.value !== 1 ||
         renderer.getContext().getError()
       )
-        throw Error('Rinnegan lost sight of the guarding Itachi');
+        throw Error('Rinnegan lost one of the two bodies');
     }
-    battle.tick([{ dir: 0 }, { dir: 0, press: 'barrage' }]);
-    if (itachi.notice !== 'RINNEGAN' || sasuke.tsuku || itachi.energy !== 50)
-      throw Error('Rinnegan failed to resist Tsukuyomi');
-    report('Verified Rinnegan, moving guard and true body in both views.');
+    battle.reset();
+    battle.time = 210;
+    battle.intro = 0;
+    const [target, caster] = battle.p;
+    target.x = -66;
+    caster.x = 66;
+    for (let i = 0; i < 30 && !target.tsuku; i++)
+      battle.tick([{ dir: 0 }, { dir: 0, press: i === 0 ? 'barrage' : '' }]);
+    if (target.tsuku !== 180 || caster.energy !== 0)
+      throw Error('Tsukuyomi did not land on Sasuke');
+    for (const seat of [1, 0]) {
+      battle.localSeat = seat;
+      play();
+      if (!!captiveView(battle) !== !seat) throw Error('Tsukuyomi appeared on the wrong screen');
+    }
+    tap('KeyQ');
+    battle.tick([readControls(keys[0], 0), { dir: 0 }]);
+    play();
+    if (
+      target.tsuku ||
+      target.stun ||
+      target.hp !== 100 ||
+      target.energy !== 50 ||
+      Stage.view.renderer.getContext().getError()
+    )
+      throw Error('Q did not break Tsukuyomi cleanly');
+    tap('KeyJ');
+    battle.tick([readControls(keys[0], 0), { dir: 0 }]);
+    play();
+    if (
+      target.mode !== 'jab' ||
+      !Stage.view.rigs[2].sword.matrixWorld.elements.every(Number.isFinite) ||
+      Stage.view.renderer.getContext().getError()
+    )
+      throw Error('Invalid blade after Q release');
+    report('Verified both Itachis, double damage, private Tsukuyomi, Q escape and sword strike.');
   }
   function checkCounter() {
     kind = 3;

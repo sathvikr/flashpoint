@@ -284,3 +284,27 @@ test('each victory pose stays finite and returns to neutral when a new round sta
     assert.ok(ready.bones.head.getWorldPosition(new V()).y > 1.3);
   }
 });
+
+test('Sasuke keeps his sword through close-range Tsukuyomi, Q release and an immediate jab', () => {
+  const b = new Battle(1, 2, 1, true, 3);
+  b.intro = 0;
+  const [sasuke, itachi] = b.p;
+  sasuke.x = -66;
+  itachi.x = 66;
+  const frame = (press = '', enemy = '') => {
+    b.tick([
+      { dir: 0, press },
+      { dir: 0, press: enemy },
+    ]);
+    return animate(b, sasuke, b.time, 1, b.time === 1);
+  };
+  frame('', 'barrage');
+  for (let i = 1; i < 43; i++) frame();
+  assert.ok(sasuke.tsuku);
+  frame('breakTsuku');
+  assert.equal(sasuke.tsuku, 0);
+  frame('jab');
+  assert.equal(sasuke.mode, 'jab');
+  for (let i = 0; i < 14; i++) frame();
+  assert.ok(itachi.hp < 100);
+});

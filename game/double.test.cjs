@@ -23,7 +23,9 @@ function match(seat, id = 0, gap = 650) {
 }
 for (const seat of [0, 1]) {
   test(
-    'P' + (seat + 1) + ' double closes across the arena and hands off a live combo during hit-stop',
+    'P' +
+      (seat + 1) +
+      ' double closes across the arena and hands off its single jab during hit-stop',
     () => {
       const { game, itachi, rival, tick, until } = match(seat, 0, 1500);
       itachi.z = 640;
@@ -33,12 +35,13 @@ for (const seat of [0, 1]) {
       assert.equal(itachi.mode, 'dash');
       assert.ok(Math.abs(itachi.veil.x) > Math.abs(start));
       const seen = new Set();
-      for (let t = 0; t < 250 && itachi.combo < 5; t++) {
+      for (let t = 0; t < 320 && itachi.combo === 0; t++) {
         tick(retreat, { dir: t < 95 ? 1 : 0 });
         seen.add(itachi.mode);
       }
-      for (const m of ['jab', 'kick', 'cross', 'chain']) assert.ok(seen.has(m), m);
-      assert.equal(itachi.combo, 5);
+      assert.ok(seen.has('jab'));
+      for (const m of ['kick', 'cross', 'chain', 'heavy']) assert.ok(!seen.has(m), m);
+      assert.equal(itachi.combo, 1);
       assert.ok(game.stop > 0 && itachi.veil && rival.hp < 100);
       assert.ok(itachi.energy > 50 && itachi.veil.energy < 50);
       const hp = rival.hp,
@@ -46,7 +49,7 @@ for (const seat of [0, 1]) {
       tick({});
       until(() => !itachi.veil, {});
       assert.deepEqual([itachi.x, itachi.z, itachi.energy], [x, z, energy]);
-      assert.equal(itachi.combo, 5);
+      assert.equal(itachi.combo, 1);
       assert.equal(itachi.move, undefined);
       assert.equal(rival.hp, hp);
       for (let t = 0; t < 60; t++) tick({});
@@ -85,6 +88,7 @@ for (const seat of [0, 1]) {
     for (let i = 0; i < 130; i++) vsWhis.tick(retreat, { guard: true });
     assert.equal(vsWhis.rival.hp, 100);
     assert.equal(vsWhis.rival.instinctHits, 0);
+    vsWhis.rival.instinctHits = 4;
     vsWhis.until(() => vsWhis.rival.mode === 'riposte');
     assert.equal(vsWhis.itachi.veil.hp, 100);
     assert.equal(vsWhis.rival.instinctHits, 0);
@@ -108,10 +112,50 @@ test('CPU Itachi continues his feint through hit-stop and releases it once', () 
   itachi.wait = 150;
   tick({});
   assert.ok(itachi.veil);
-  until(() => itachi.combo === 5, {});
+  until(() => itachi.combo === 1, {});
   assert.ok(itachi.veil && rival.hp < 100);
   until(() => !itachi.veil, {});
   assert.equal(itachi.defend, 0);
   tick({});
   assert.equal(itachi.veil, null);
+});
+test('the double hesitates, misses a retreat and leaves a full opening without chasing', () => {
+  for (const seat of [0, 1]) {
+    const { itachi, rival, tick } = match(seat, 0, 130);
+    tick();
+    for (let t = 1; t < 24; t++) {
+      tick(retreat, { depth: 1 });
+      assert.equal(itachi.mode, 'idle');
+    }
+    tick(retreat, { depth: 1 });
+    assert.equal(itachi.mode, 'jab');
+    for (let i = 0; i < 85; i++) {
+      tick();
+      assert.ok(['jab', 'idle'].includes(itachi.mode));
+    }
+    assert.equal(itachi.mode, 'idle');
+    assert.equal(itachi.combo, 0);
+    assert.equal(rival.hp, 100);
+    tick({});
+    assert.equal(itachi.doubleJabAt, undefined);
+  }
+});
+test('the double uses single punches, even against a blocking opponent on Hard', () => {
+  for (const guard of [false, true]) {
+    const { game, itachi, rival, tick } = match(0, 0, 125);
+    game.level = 2;
+    const attacks = [];
+    for (let t = 0; t < 375; t++) {
+      tick(retreat, { guard });
+      if (itachi.move && itachi.t === 0 && !game.stop) {
+        assert.equal(itachi.mode, 'jab');
+        attacks.push(t);
+      }
+      assert.ok(itachi.combo <= 1);
+      if (guard) assert.equal(rival.stun > 0 && rival.mode === 'hit', false);
+    }
+    assert.ok(attacks.length >= 2 && attacks.length <= 4);
+    for (let i = 1; i < attacks.length; i++) assert.ok(attacks[i] - attacks[i - 1] >= 114);
+    if (!guard) assert.ok(rival.hp >= 94 && rival.hp < 100);
+  }
 });

@@ -32,6 +32,8 @@ class NetMatch {
   // Sasuke commands occupy their own range of 72 held states per button.
   static gravityButtons = ['selfSwap', 'rivalSwap', 'kirin'];
   static gravityStart = 72 * NetMatch.buttons.length + 1;
+  // Appending to gravityButtons would renumber every existing swap packet.
+  static breakStart = NetMatch.gravityStart + 72 * NetMatch.gravityButtons.length;
 
   // The low digit is a one-shot command. Predict only the held directions
   // and stances, never another press or an arbitrary move name from a peer.
@@ -40,33 +42,45 @@ class NetMatch {
     const held = dir + 1 + 3 * (depth + 1) + (guard ? 9 : 0) + (walk ? 18 : 0) + (charge ? 36 : 0);
     const button = NetMatch.buttons.indexOf(press);
     if (button >= 0) return held * NetMatch.buttons.length + button;
+    if (press === 'breakTsuku') return NetMatch.breakStart + held;
     const extra = NetMatch.gravityButtons.indexOf(press);
     return extra < 0 ? -1 : NetMatch.gravityStart + held * NetMatch.gravityButtons.length + extra;
   }
   static unpack(value) {
-    const extended = value >= NetMatch.gravityStart;
-    const keys = extended ? NetMatch.gravityButtons : NetMatch.buttons;
-    if (extended) value -= NetMatch.gravityStart;
-    const held = Math.floor(value / keys.length);
+    let held, press;
+    if (value >= NetMatch.breakStart) {
+      held = value - NetMatch.breakStart;
+      press = 'breakTsuku';
+    } else {
+      const extended = value >= NetMatch.gravityStart;
+      const keys = extended ? NetMatch.gravityButtons : NetMatch.buttons;
+      if (extended) value -= NetMatch.gravityStart;
+      held = Math.floor(value / keys.length);
+      press = keys[value % keys.length];
+    }
     return {
       dir: (held % 3) - 1,
       depth: (Math.floor(held / 3) % 3) - 1,
       guard: !!(Math.floor(held / 9) & 1),
       walk: !!(Math.floor(held / 18) & 1),
       charge: held >= 36,
-      press: keys[value % keys.length],
+      press,
     };
+  }
+
+  // Arrival order can differ from combat order. Validate the matchup
+  // here and let the simulation check captivity on the command's frame.
+  supportsBreak(seat) {
+    return (
+      this.battle.rinneganBreak && this.battle.p[seat].id === 2 && this.battle.p[1 - seat].id === 3
+    );
   }
 
   validInput(v, seat) {
     if (!Number.isInteger(v) || v < 0) return false;
     if (v < NetMatch.buttons.length * 72) return true;
-    return (
-      this.battle.gravityKit &&
-      this.battle.p[seat].id === 2 &&
-      v >= NetMatch.gravityStart &&
-      v < NetMatch.gravityStart + NetMatch.gravityButtons.length * 72
-    );
+    if (v >= NetMatch.breakStart) return v < NetMatch.breakStart + 72 && this.supportsBreak(seat);
+    return this.battle.gravityKit && this.battle.p[seat].id === 2 && v >= NetMatch.gravityStart;
   }
 
   constructor({ battle, seat, seed, send, fail }) {
@@ -309,7 +323,13 @@ class NetMatch {
     this.stalled = this.battle.done || this.frame >= this.nextRemote + NetMatch.prediction;
     if (this.stalled) return false;
     const n = this.frame + NetMatch.delay;
-    const v = NetMatch.pack(readLocal());
+    const input = readLocal();
+    // In mixed rooms keep the player's movement and omit unsupported Q.
+    const v = NetMatch.pack(
+      input.press === 'breakTsuku' && !this.supportsBreak(this.seat)
+        ? { ...input, press: '' }
+        : input,
+    );
     if (!this.validInput(v, this.seat)) {
       this.stop('Could not read the local controls.');
       return false;

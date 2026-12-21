@@ -78,6 +78,30 @@ for (const caster of [0, 1]) {
     assert.match(view(caster, caster).text, /S\+U ESCAPE/);
   });
 
+  test(
+    side + 'can break Tsukuyomi on a pad, even at zero Ki, without a competing choice prompt',
+    () => {
+      const { b, sasuke, victim, view } = match(caster, 3);
+      sasuke.tsuku = 90;
+      sasuke.energy = 0;
+      sasuke.swapCD = 75;
+      victim.genjutsu = 240;
+      for (const kind of [3, 1]) {
+        const text = view(caster, caster, kind, true).text;
+        assert.match(text, /R3 BREAK TSUKUYOMI +1.5s/);
+        assert.doesNotMatch(text, /PHANTOM CHIDORI|SECURITY|SUPPRESSION/);
+      }
+      delete victim.genjutsu;
+      victim.falseSecurity = 90;
+      assert.doesNotMatch(view(caster, caster).text, /FALSE SECURITY/);
+      sasuke.tsuku = 0;
+      assert.match(view(caster, caster).text, /FALSE SECURITY/);
+      b.rinneganSight = false;
+      sasuke.tsuku = 120;
+      assert.doesNotMatch(view(caster, caster).text, /BREAK/);
+    },
+  );
+
   test(side + 'only drains the victim’s apparent HP after the phantom connects', () => {
     const { b, victim, view, opponent } = match(caster, 0);
     victim.hp = victim.red = 80;

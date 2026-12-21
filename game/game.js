@@ -622,6 +622,12 @@ const guides = [
         '0+6',
         'Land Great Fire Assault first. Call lightning within six seconds.',
       ],
+      [
+        'Break Tsukuyomi  ·  free',
+        'Q',
+        '8',
+        'Tap once after Itachi traps you. On a controller, click R3.',
+      ],
     ],
     tip: 'After Genjutsu, use J / 1 for Phantom Chidori, S+I / ↓+5 for False Security or U / 4 for four seconds of Suppression.',
   },
@@ -632,7 +638,7 @@ const guides = [
         'Genjutsu  ·  hold  ·  1.5 chakra per second',
         'E',
         '0',
-        'Move unseen while your double dashes in and deals real damage.',
+        'Steer your real body. The double dashes in and jabs slowly.',
       ],
       ['Shuriken', 'U', '4', 'Throw a single blade.'],
       ['Shuriken spread', 'W+U', '↑+4', 'Cover a sidestep with ricocheting blades.'],
@@ -653,7 +659,7 @@ const guides = [
         'Tsukuyomi  ·  50 chakra',
         'W+I',
         '↑+5',
-        'Freeze a nearby rival for 3 seconds. Attack to deal damage.',
+        'Freeze a nearby rival for up to 3 seconds. Attack to deal damage.',
       ],
       ['Susanoo  ·  75 chakra', 'S+I', '↓+5', 'Line up the Totsuka Blade’s sweep and thrust.'],
       [
@@ -663,7 +669,7 @@ const guides = [
         'Replace the diving kick with a Fireball at no chakra cost.',
       ],
     ],
-    tip: 'Against Sasuke, E guards your real body. Use S+U to escape a combo. His Rinnegan sees through all three illusions.',
+    tip: 'Sasuke sees both bodies. His attacks still hit the double. He resists the false pause and can tap Q to break Tsukuyomi.',
   },
   {
     heading: 'Combo routes',
@@ -755,10 +761,16 @@ const guides = [
         'Send an attacker away or bring a distant rival closer.',
       ],
       [
+        'Sasuke  ·  break Tsukuyomi',
+        'Q',
+        '8',
+        'Tap after capture to escape for free. Holding early has no effect.',
+      ],
+      [
         'Itachi  ·  genjutsu  ·  15 chakra',
         'W+U',
         '↑+4',
-        'A false pause stuns a nearby attacker for 0.3 seconds.',
+        'Stun a nearby attacker for 0.3 seconds. Sasuke is immune.',
       ],
       [
         'Itachi  ·  crow flight  ·  20 chakra',
@@ -767,7 +779,7 @@ const guides = [
         'Break free or cancel your own strikes. Repeat to land.',
       ],
     ],
-    tip: 'Escape before knockdown. Only Whis can rewind after a knockdown. All escapes are locked for the 3 seconds of Tsukuyomi.',
+    tip: 'Escape before knockdown. Whis can still rewind when down. Only Sasuke can escape Tsukuyomi.',
   },
   {
     heading: 'Standard controller',
@@ -784,6 +796,7 @@ const guides = [
       ['Swap, warp or barrier', 'S+U', '↓+X'],
       ['Special', 'I', 'Y'],
       ['Assist', 'O', 'RB'],
+      ['Break Tsukuyomi as Sasuke', 'Q', 'R3'],
       ['Pause', 'P', 'Menu'],
     ],
     tip: 'Xbox layout. A confirms, B goes back. Sasuke uses ↑+X for Pull, RT+X for self, RT+Y for rival and RT+RB for Kirin.',
@@ -887,19 +900,20 @@ function play() {
     if (kind === 2) return practice.draw();
     if (!battle.cut && !battle.impactSide && !battle.ending && battle.time < 357) {
       const fighter = battle.p[0].id;
-      const pierced = fighter === 3 && battle.piercesGenjutsu(battle.p[1]);
+      const blocked = fighter === 3 && battle.blocksIllusions(battle.p[1]);
       const sealed = battle.p[0].suppressed;
       const defense = sealed
         ? 'Guard'
-        : ['Guard', 'Instinct', 'Guard', pierced ? 'Guard' : 'Genjutsu'][fighter];
+        : ['Guard', 'Instinct', 'Guard', blocked ? 'Guard' : 'Genjutsu'][fighter];
       let technique;
       if (sealed && !fighter) technique = 'U  Seal / Kunai    W+U  Spread';
       else if (sealed && fighter === 3) technique = 'U  Shuriken    S+I  Susanoo';
-      else if (pierced) technique = 'S+U  Crows    S+I  Susanoo';
+      else if (blocked) technique = 'S+U  Crows    S+I  Susanoo';
       else if (fighter === 3)
-        technique = canCounter(battle.p[0])
-          ? 'W+U  Counter    S+U  Crows'
-          : 'S+U  Crows    W+I  Tsukuyomi';
+        technique =
+          canCounter(battle.p[0]) && !battle.piercesGenjutsu(battle.p[1])
+            ? 'W+U  Counter    S+U  Crows'
+            : 'S+U  Crows    W+I  Tsukuyomi';
       else if (fighter === 2)
         technique = battle.gravityKit
           ? 'W+U  Pull    S+U  Swap    E+U/I  Objects'

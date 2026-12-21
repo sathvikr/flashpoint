@@ -443,6 +443,7 @@ class Battle {
     this.guardSpacing = kind !== 3;
     this.timedKunai = true;
     this.rinneganSight = true;
+    this.rinneganBreak = true;
     this.lockOnSteering = true;
     this.gravityKit = true;
     this.instinctCounter = true;
@@ -494,6 +495,17 @@ class Battle {
   }
   piercesGenjutsu(target) {
     return this.rinneganSight && target.id === 2;
+  }
+  // Older playtests disabled E and W+I entirely in this matchup.
+  blocksIllusions(target) {
+    return !this.rinneganBreak && this.piercesGenjutsu(target);
+  }
+  canBreakTsuku(f) {
+    return this.rinneganBreak && this.piercesGenjutsu(f) && f.tsuku > 0 && f.hp > 0 && !this.ending;
+  }
+  releaseTsuku(f) {
+    f.tsuku = f.ttl = f.stun = f.followUps.length = f.exposure = 0;
+    f.set(f.airborne ? 'jump' : 'idle');
   }
   // One screen is shared in Versus and Training. Networked clients always
   // render their own view, even when the other seat is the host.
@@ -566,6 +578,9 @@ class Battle {
       this.effect('flock', b.x, b.y + 110, b.face, colors[3], 1, 18, b.z);
     }
     if (key === 'shot') {
+      // Only the paid Absolute Suppression follow-up dispels a live
+      // double. Its hits and the hidden body's position survive normally.
+      if (this.rinneganBreak && b.veil) this.reveal(b, a);
       b.suppressed = SUPPRESSION_TICKS;
       b.dodge = 0;
       b.guardLatch = false;
@@ -617,6 +632,7 @@ class Battle {
     delete a.eyeChoice;
     if (
       !b.genjutsu ||
+      (this.rinneganBreak && a.tsuku) ||
       !genjutsuChoices.includes(choice) ||
       input.guard ||
       a.stun ||
@@ -629,7 +645,11 @@ class Battle {
     inputs[i] = { ...input, press: '' };
   }
   showTruth(f) {
-    return this.kind === 2 || (this.kind !== 1 && this.p[this.localSeat ?? 0] === f);
+    return (
+      this.kind === 2 ||
+      (this.kind !== 1 && this.p[this.localSeat ?? 0] === f) ||
+      (f.id === 3 && this.rinneganBreak && this.p.some((rival) => this.piercesGenjutsu(rival)))
+    );
   }
   roll(n) {
     if (this.kind !== 3) return random(n);
@@ -747,8 +767,8 @@ class Battle {
     }
     if (a.flight) return { ...neutral, walk: true, depth: -1, press: a.flight >= 24 ? 'step' : '' };
     if (a.veil) return { ...neutral, walk: true, depth: -1, guard: --a.defend > 0 };
-    const canFool = !this.piercesGenjutsu(b);
-    const useCounter = canFool && counterRange(a, b);
+    const canFool = !this.blocksIllusions(b);
+    const useCounter = !this.piercesGenjutsu(b) && counterRange(a, b);
     if (
       canCounter(a) &&
       b.combo >= 3 &&
@@ -900,7 +920,7 @@ class Battle {
     return { dir: a.intent, depth, press: guard ? '' : press, guard };
   }
   buffer(a, input, combo) {
-    if (a.mindPause || a.phantom) return;
+    if (a.mindPause || a.phantom || (this.rinneganBreak && a.tsuku)) return;
     if (this.blockedPower(a, input.press)) return this.refuse(a, 'SUPPRESSED');
     if (
       a.id === 2 &&
@@ -1989,6 +2009,9 @@ class Battle {
       ttl: 0,
       veil: null,
     });
+    // Sasuke's active effects keep counting down on the fighter.
+    // Revealing must not resurrect a captured or expired effect.
+    if (this.rinneganBreak) this.clearGenjutsu(real);
     real.vx = real.vy = real.vz = 0;
     real.drift = real.pass = null;
     a.steering = a.pass = a.drift = null;
@@ -2006,6 +2029,24 @@ class Battle {
     const cmd = { dir: 0, depth: 0, press: '' };
     if (a.stun || a.broken || !b.hp) return cmd;
     const gap = separation(a, b);
+    if (this.rinneganBreak) {
+      // One opening dash, then a predictable single punch. Commit before
+      // swinging so a retreat, jump or guard can bait a miss. No reads,
+      // follow-ups or repeated dashes, even if the first punch connects.
+      const age = a.veil.t;
+      if (a.move) return cmd;
+      if (a.doubleJabAt != null && age < a.doubleJabAt + 90) {
+        if (age === a.doubleJabAt) cmd.press = 'jab';
+        return cmd;
+      }
+      if (gap <= 160) a.doubleJabAt = age + 24;
+      else {
+        cmd.dir = this.direction(a, b);
+        if (age === 1 && gap >= 280 && !a.cd) cmd.press = 'dash';
+      }
+      return cmd;
+    }
+    // Match the previous playtest's stronger double in mixed rooms.
     if (a.move) {
       // Confirm each light hit before committing to the next. Stop after
       // the first two-hit link so the rival gets a chance to respond.
@@ -2065,6 +2106,7 @@ class Battle {
       real.gained = a.gained;
       real.defend = a.defend;
     }
+    delete a.doubleJabAt;
     Object.assign(a, real, {
       // Only the private rig needs its own facing. The public fighter must
       // resume tracking the live battle axis on the very first frame.
@@ -2253,9 +2295,9 @@ class Battle {
       !(!a.id && input.press === 'chase' && combo)
     )
       input = { ...input, press: '' };
-    // Against the Rinnegan, guard with the real body. Aim, damage and
-    // both players' health bars then track the same moving fighter.
-    const canConceal = a.id === 3 && !a.suppressed && !this.piercesGenjutsu(b);
+    // The visible copy still owns the hitboxes, even when Sasuke can
+    // also see where the real Itachi is moving.
+    const canConceal = a.id === 3 && !a.suppressed && !this.blocksIllusions(b);
     if (
       canConceal &&
       input.guard &&
@@ -2924,6 +2966,10 @@ class Battle {
         Sound.play('block', this.pan(b.x));
         return;
       }
+      if (this.rinneganBreak && b.id === 2) {
+        delete b.cancelSwap;
+        delete b.eyeChoice;
+      }
       b.tsuku = EYE_DURATION;
       b.captiveDamage = 0;
       b.set('idle');
@@ -2946,7 +2992,8 @@ class Battle {
       Sound.play('tsukuyomi', this.pan(b.x));
       return;
     }
-    if (guard) {
+    // The double's weak jab can be blocked even on an exhausted guard.
+    if (guard && !(this.rinneganBreak && a.veil && mode === 'jab')) {
       b.guard += illusion ? 12 : superHit ? 45 : mode === 'heavy' ? 60 : smash ? 36 : shot ? 8 : 14;
       if (b.guard >= 60) {
         b.guard = 0;
@@ -3197,16 +3244,32 @@ class Battle {
   }
   tick(inputs) {
     if (this.done) return;
+    // Resolve one fresh press on the combat tick, even in a cut or hit-stop.
+    // A tap sent just as captivity expires must never queue a later move.
     const captive = this.p.find((f) => f.tsuku);
+    for (let i = 0; i < 2; i++) {
+      const f = this.p[i],
+        tap = inputs[i]?.press === 'breakTsuku';
+      if (tap) inputs[i] = { ...inputs[i], press: '' };
+      if (f !== captive || !this.canBreakTsuku(f)) continue;
+      const escape =
+        i === 1 && this.kind === 0
+          ? EYE_DURATION - f.tsuku >= [120, 75, 36][this.level]
+          : tap && (i === 0 || this.kind !== 2);
+      if (!escape) continue;
+      this.releaseTsuku(f);
+      f.notice = 'TSUKUYOMI BROKEN';
+      f.noticeTime = 40;
+      const ring = this.effect('illusion', f.x, f.y + 167, f.face, colors[2], 1, 16, f.z);
+      ring.targetId = ring.attackerId = 2;
+      Sound.play('warp', this.pan(f.x));
+    }
     const paused = this.p.find((f) => f.mindPause);
     this.simulateFrame(inputs);
     // Count real duel ticks, including hit-stop. Do not erase the reactions
     // of any independent strikes landed while the illusion was visible.
     if (paused?.mindPause) paused.mindPause--;
-    if (captive && captive.tsuku && --captive.tsuku === 0) {
-      captive.ttl = captive.stun = captive.followUps.length = captive.exposure = 0;
-      captive.set(captive.airborne ? 'jump' : 'idle');
-    }
+    if (captive && captive.tsuku && --captive.tsuku === 0) this.releaseTsuku(captive);
   }
   simulateFrame(inputs) {
     this.time++;
@@ -3357,7 +3420,15 @@ class Battle {
         (b.id === 2 &&
           this.gravityKit &&
           (b.cancelDir !== null || ['step', 'selfSwap', 'rivalSwap'].includes(inputs[1].press))));
-    const first = escapeFirst ? 1 : 0,
+    // An instantaneous swap targets the visible body after an E press
+    // or release on this same tick, independent of which player hosts.
+    const maskFirst =
+      this.rinneganBreak &&
+      this.piercesGenjutsu(a) &&
+      b.id === 3 &&
+      (b.veil || inputs[1].guard) &&
+      (a.cancelDir !== null || ['step', 'rivalSwap'].includes(inputs[0].press));
+    const first = escapeFirst || maskFirst ? 1 : 0,
       second = 1 - first;
     this.control(this.p[first], this.p[second], inputs[first], combo);
     if (!this.cut) this.control(this.p[second], this.p[first], inputs[second], combo);

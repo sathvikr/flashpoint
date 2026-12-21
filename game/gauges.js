@@ -400,7 +400,7 @@ function duelPerception(b, f) {
   };
 }
 
-function duelMeters(b, f, pulse, veil, pierced) {
+function duelMeters(b, f, pulse, veil, blocked) {
   const { hp, energy } = veil || f;
   const life = clamp(hp / 100, 0, 1);
   const power = clamp(energy / 100, 0, 1);
@@ -425,7 +425,7 @@ function duelMeters(b, f, pulse, veil, pierced) {
   duelRibbon(94, 40, 491 * life, 14, 11, shade(0, 40, 0, 54, green));
   duelRibbon(94, 41, 491 * life - 1, 1.3, 1, '#ffffe797');
   if (veil && f.hp < hp) {
-    // Only Itachi gets the striped segment between apparent and real HP.
+    // The stripes show how much damage the visible double has absorbed.
     const left = 94 + 4.91 * f.hp,
       width = 4.91 * (hp - f.hp);
     duelRibbon(left, 40, width, 14, 11, '#942f5e');
@@ -479,7 +479,7 @@ function duelMeters(b, f, pulse, veil, pierced) {
   }
   // Suppression restores normal guard fatigue in place of the shield meter.
   const shield = whis && !f.suppressed;
-  const eyeMeter = f.id === 3 && !pierced && !f.suppressed;
+  const eyeMeter = f.id === 3 && !blocked && !f.suppressed;
   const guard = clamp(
     eyeMeter
       ? 1 - f.eyeCD / 360
@@ -919,19 +919,14 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
 }
 
 // Use the strip below the meter only while a player can act on the prompt.
-function duelComboPrompt(f, controls, side) {
-  const key = f.id
-    ? controls === 2
-      ? '↓+X'
-      : controls === 1
-        ? '↓+4'
-        : 'S+U'
-    : controls === 2
-      ? '↓+X'
-      : controls === 1
-        ? '↑+3 / ↓+4'
-        : 'W+L / S+U';
-  const action = f.stun ? 'ESCAPE' : ['WARP', 'SHIELD', 'SWAP', 'CROWS'][f.id];
+function duelEscapePrompt(f, controls, side) {
+  const keys = f.tsuku
+    ? ['Q', '8', 'R3']
+    : f.id
+      ? ['S+U', '↓+4', '↓+X']
+      : ['W+L / S+U', '↑+3 / ↓+4', '↓+X'];
+  const key = keys[controls];
+  const action = f.tsuku ? 'BREAK' : f.stun ? 'ESCAPE' : ['WARP', 'SHIELD', 'SWAP', 'CROWS'][f.id];
   const left = f.id ? 413 : 377;
   c.save();
   duelInk(left - 5, 74, 560 - left, 23, '#080d1af5', 81);
@@ -1029,14 +1024,9 @@ function duelSide(b, f, index, pulse) {
   const online = b.kind === 3;
   const local = online ? index === b.localSeat : index === 0 || b.kind === 1;
   const seat = online ? 0 : index;
-  const controls =
-    local && !f.tsuku && !f.mindPause
-      ? typeof pads !== 'undefined' && pads.active[seat]
-        ? 2
-        : seat
-      : null;
-  // On a shared screen even the controlling player sees the decoy's meter.
-  // Derive every warning, price marker and prompt from the same view.
+  const device = typeof pads !== 'undefined' && pads.active[seat] ? 2 : seat;
+  const controls = local && !f.tsuku && !f.mindPause ? device : null;
+  // The Rinnegan reveals both health totals, even on a shared screen.
   const veil = f.veil && b.showTruth(f) ? f.veil : null;
   const perceived = duelPerception(b, f);
   const shown = veil || perceived;
@@ -1049,15 +1039,20 @@ function duelSide(b, f, index, pulse) {
   duelInk(446, 56, 117, 17, '#0a0b13e8', 11);
   duelInk(278, 69, 95, 17, '#10101af0', 41);
   const rival = b.p[1 - index];
-  const pierced = f.id === 3 && b.piercesGenjutsu(rival);
-  const choice = f.id === 2 && local && !b.ending && rival.genjutsu;
-  duelMeters(b, perceived, pulse, veil, pierced);
+  const blocked = f.id === 3 && b.blocksIllusions(rival);
+  const choice = f.id === 2 && controls !== null && !b.ending && rival.genjutsu;
+  duelMeters(b, perceived, pulse, veil, blocked);
   const combo = !b.ending && !f.tsuku && !f.mindPause && inCombo(f, rival);
   let escape, preview;
   if (f.id === 3) {
     escape = !f.suppressed && shown.energy >= FLIGHT_COST && !f.flight;
-    if (pierced || f.suppressed) duelGuard(f, side, controls);
-    else duelEye(shown, side, pulse, controls, rival);
+    // Sasuke can still resist the false pause. Keep the eye recovery meter
+    // and crow escape, but never suggest a W+U counter against him.
+    if (blocked || f.suppressed) duelGuard(f, side, controls);
+    else {
+      const immune = shown.stun && b.piercesGenjutsu(rival);
+      duelEye(shown, side, pulse, immune ? null : controls, rival);
+    }
   } else if (f.id === 2) {
     const available = !b.ending && f.hp > 0 && f.mode !== 'down';
     const swapReady = available && !f.swapCD && f.energy >= b.swapCost();
@@ -1086,6 +1081,7 @@ function duelSide(b, f, index, pulse) {
   const privateTimer =
     f.id === 2 &&
     local &&
+    !f.tsuku &&
     !b.ending &&
     (rival.phantom || rival.falseSecurity) &&
     !b.seesDeception(rival);
@@ -1154,7 +1150,8 @@ function duelSide(b, f, index, pulse) {
       0.09,
     );
     c.restore();
-  } else if (combo && local && escape) duelComboPrompt(f, controls, side);
+  } else if (local && !b.ending && b.canBreakTsuku(f)) duelEscapePrompt(f, device, side);
+  else if (combo && local && escape) duelEscapePrompt(f, controls, side);
   else if (!b.ending && rival.id === 3 && b.piercesGenjutsu(f)) {
     // The passive stays active even when Swap is on cooldown. Action prompts take priority.
     duelInk(405, 74, 142, 22, '#190e30ef', 81);
@@ -1165,7 +1162,7 @@ function duelSide(b, f, index, pulse) {
     c.restore();
   }
   duelMedallion(perceived, side, pulse);
-  // Only the caster gets a countdown. The victim sees an ordinary pause.
+  // Both sides see Tsukuyomi's clock. Only the caster sees a false pause countdown.
   if ((f.tsuku || (f.mindPause && !local)) && !b.ending) duelCaptive(f, side);
   for (let i = 0; i < 2; i++) duelGem(551 + i * 22, b.score[index] > i);
   const ready = f.assistCD <= 0;

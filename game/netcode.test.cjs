@@ -444,6 +444,48 @@ test('E drives an attacking double while the concealed player moves independentl
   }
 });
 
+test('the double opens with one jab in 125 live ticks while mixed rooms replay the old six hits', () => {
+  for (const seat of [0, 1])
+    for (const current of [true, false]) {
+      let jabs = 0,
+        peak = 0,
+        hp,
+        previous;
+      const moves = new Set();
+      play(
+        seat ? 0 : 3,
+        (b) => {
+          b.rinneganBreak = current;
+          b.intro = 0;
+          b.clock = 215;
+          b.score = [1, 1];
+        },
+        (i, t) => ({
+          walk: true,
+          guard: i === seat && t < 165,
+          dir: i === seat && t < 24 ? -1 : 0,
+          // A late input after the reveal forces rollback on Itachi’s peer too.
+          charge: i !== seat && t >= 165 && t % 14 < 7,
+        }),
+        seat ? 3 : 0,
+        (b) => {
+          const a = b.p[seat];
+          // The private body's clock advances only outside global hit-stop.
+          if (!a.veil || a.veil.t > 125) return;
+          if (a.mode === 'jab' && previous !== 'jab') jabs++;
+          previous = a.mode;
+          if (a.move) moves.add(a.mode);
+          peak = Math.max(peak, a.combo);
+          if (a.veil.t === 125) hp = b.p[1 - seat].hp;
+        },
+      );
+      assert.equal(jabs, 1);
+      assert.equal(peak, current ? 1 : 6);
+      assert.equal(hp, current ? 98.68 : 90.3);
+      assert.deepEqual([...moves], current ? ['jab'] : ['jab', 'kick', 'cross', 'chain', 'heavy']);
+    }
+});
+
 test('delayed lateral steering through E release and a diagonal crow pass replays identically', () => {
   for (const seat of [0, 1]) {
     const result = play(
@@ -543,11 +585,78 @@ test('both peers replay one planted escape through the middle of a Rinnegan barr
   }
 });
 
-test('Rinnegan, an interrupted counter and a diagonal chase agree through rollback', () => {
+test('Q preserves every held state, keeps earlier Sasuke codes stable and never repeats on prediction', () => {
+  const { battle, NetMatch } = page(3, 2);
+  const match = new NetMatch({ battle, seed, seat: 0, fail: assert.fail });
+  const gravityStart = 72 * 19 + 1;
+  const breakStart = gravityStart + 72 * 3;
+  for (let held = 0; held < 72; held++) {
+    const input = NetMatch.unpack(held * 19);
+    for (const [i, press] of ['selfSwap', 'rivalSwap', 'kirin'].entries())
+      assert.equal(NetMatch.pack({ ...input, press }), gravityStart + 3 * held + i);
+    const q = { ...input, press: 'breakTsuku' };
+    const v = NetMatch.pack(q);
+    assert.equal(v, breakStart + held);
+    assert.deepEqual({ ...NetMatch.unpack(v) }, q);
+    assert.ok(match.validInput(v, 1));
+    assert.ok(!match.validInput(v, 0));
+  }
+  assert.ok(!match.validInput(breakStart + 72, 1));
+  const held = { ...idle(), walk: true, dir: 1, guard: true, charge: false };
+  const v = NetMatch.pack({ ...held, press: 'breakTsuku' });
+  match.receive({ t: 'input', n: match.nextRemote, v });
+  assert.deepEqual({ ...NetMatch.unpack(match.held) }, held);
+  battle.rinneganBreak = false;
+  assert.ok(!match.validInput(v, 1));
+  const other = new NetMatch({ battle: page(0, 2).battle, seat: 0, seed });
+  assert.ok(!other.validInput(v, 1));
+});
+
+test('rollback replays a delayed Q release and the visible attacking double in both seats', () => {
+  for (const itachi of [0, 1]) {
+    let trapped = 0,
+      free = false,
+      attacked = false;
+    const { battle } = play(
+      itachi ? 2 : 3,
+      (b) => {
+        b.intro = 0;
+        b.score = [1, 1];
+        b.clock = 265;
+        b.p[0].x = -68;
+        b.p[1].x = 68;
+        b.p[itachi].energy = 100;
+      },
+      (i, t) =>
+        i === itachi
+          ? {
+              walk: true,
+              press: t === 0 ? 'barrage' : '',
+              guard: t >= 90 && t < 225,
+              depth: t >= 90 && t < 120 ? 1 : 0,
+            }
+          : { walk: true, press: t === 48 ? 'breakTsuku' : '', dir: t > 50 && t < 80 ? 1 : 0 },
+      itachi ? 3 : 2,
+      (b) => {
+        const caster = b.p[itachi],
+          sasuke = b.p[1 - itachi];
+        if (sasuke.tsuku) trapped++;
+        if (trapped && !sasuke.tsuku && Math.abs(sasuke.z) > 30 && b.time < 90) free = true;
+        if (caster.veil && sasuke.hp < 100) attacked = true;
+      },
+    );
+    assert.ok(trapped > 0 && trapped < 50);
+    assert.ok(free && attacked);
+    assert.ok(!battle.p[itachi].veil && battle.p[1 - itachi].hp < 100);
+  }
+});
+
+test('legacy Rinnegan rooms replay immunity, an interrupted counter and a diagonal chase', () => {
   for (const seat of [0, 1]) {
     const { battle } = play(
       seat ? 2 : 3,
       (b) => {
+        b.rinneganBreak = false;
         b.intro = 0;
         b.score = [1, 1];
         b.clock = 320;
@@ -584,6 +693,7 @@ test('legacy rooms: delayed W+U ignores the last locked jab and accepts the firs
         seat ? 2 : 3,
         (b) => {
           b.rinneganSight = false;
+          b.rinneganBreak = false;
           b.intro = 0;
           b.clock = 210;
           b.score = [1, 1];

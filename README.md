@@ -4,21 +4,23 @@
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke and Itachi. Play against the CPU, practice in Training or challenge a friend locally or online.
 
-## Cypress Falls playtest
+## Cypress Falls playtest 3.6
 
 The [source build](#build-from-source) adds Cypress Falls and keeps Fire Court available in the Arena row. It includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD. The download above and ZIP at the repository root are the published 3.5 release.
 
 Minato can plant any number of kunai with **W+U**. Each lasts 30 seconds from landing. **S+U** uses up the selected blade, including during a combo escape. Whis can still clear the field with Temporal Do-Over.
 
-A/D and lateral dashes follow the camera through crossovers. W/S still close the gap or retreat. New diagonals use the opponent’s current position. Sasuke’s Rinnegan sees through Itachi’s double, false pause and Tsukuyomi. Against Sasuke, Itachi can guard with **E** or escape a combo with **S+U**. Both players need this playtest for the new matchup and diagonal rules.
+A/D and lateral dashes follow the camera through crossovers. W/S still close the gap or retreat. New diagonals use the opponent’s current position.
+
+Against Itachi, **Sasuke’s Rinnegan** reveals both the real fighter and the double. The red outline marks the double. It can still hit Sasuke and absorb his attacks. Sasuke resists the false pause. If Tsukuyomi lands, tap **Q** to break free at no cost. Local Player 2 uses **8**. On a controller, click the right stick (**R3**).
 
 Sasuke’s **W+U** spends 15 Ki on Universal Pull. Release **W** and tap **J** as the rival slides into reach. **U** leaves a shuriken on the ground for seven seconds. Hold **E** to preview targets, including enemy projectiles. **E+U** swaps you with an object and **E+I** swaps your rival with one. Try **E+I** to send an attacker away mid-combo or bring a distant rival closer. These moves and the direct **S+U** swap cost 5 Ki each and share a 1.5-second recharge. Kirin moves to **E+O** after Great Fire Assault. Online, both players need this update for these moves.
 
 Whis automatically dodges and counters the fifth clean hit. Misses, dodges and barrier absorbs leave the count unchanged. Hold **E** for Ultra Instinct or **S** to back away. In Training, press **C** to toggle the Whis dummy’s counter.
 
-Hold **E** as Itachi to steer his hidden body while a CPU-controlled double dashes in and attacks. Damage your double deals is real. Damage it takes disappears when you release **E**.
+Hold **E** as Itachi to steer his real body while a CPU-controlled double dashes in, hesitates, and throws a single jab. It leaves a long opening between punches and never chains attacks. Damage your double deals is real. Damage it takes disappears when you release **E**.
 
-Online, update both copies for the longer kunai timer, Whis’s revised counter and Itachi’s attacking double. Mixed rooms use the rules both players support.
+For the new Itachi vs Sasuke matchup online, both players need **3.6**. Mixed rooms use the rules both players support. An older build can restore Sasuke’s automatic immunity or leave Itachi with a stationary double.
 
 Sasuke’s **S+I** costs 50 Ki. Land it, then choose one follow-up within six seconds. **J** shows the victim a phantom Chidori and locks them for up to 1.2 seconds. **S+I** again fakes available energy, expired kunai and Whis’s counter readiness. **U** suppresses signature abilities for four seconds. The [playtest guide](game/Play%20Guide.txt) covers matchups and controls. Both players need this update for the new choices online.
 
@@ -46,7 +48,7 @@ This build is locally signed and has not been notarized by Apple. macOS may show
 
 ## Play a friend online
 
-Both players need version 3.5 for Online Versus. Choose **Online Versus**. One player creates a room and shares the six-character code privately. The other selects **Join Room** and enters the code. Pick different fighters and press **Ready** on both Macs.
+Use the same build on both Macs to get the same moves as offline. Choose **Online Versus**. One player creates a room and shares the six-character code privately. The other selects **Join Room** and enters the code. Pick different fighters and press **Ready** on both Macs.
 
 ## Controls
 

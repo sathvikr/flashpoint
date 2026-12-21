@@ -3,7 +3,21 @@
 // The same command stream feeds training, local play and netcode. Keep
 // device state outside the simulated battle, including during rollback.
 const keys = [
-  ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO', 'KeyE', 'KeyM'],
+  [
+    'KeyA',
+    'KeyD',
+    'KeyW',
+    'KeyS',
+    'KeyJ',
+    'KeyK',
+    'KeyL',
+    'KeyU',
+    'KeyI',
+    'KeyO',
+    'KeyE',
+    'KeyM',
+    'KeyQ',
+  ],
   [
     'ArrowLeft',
     'ArrowRight',
@@ -17,6 +31,7 @@ const keys = [
     'Digit6',
     'Digit0',
     'Digit7',
+    'Digit8',
   ],
 ];
 const actions = [
@@ -59,6 +74,16 @@ class FightControls {
     // Button edges during the illusion must never queue a move or a tap.
     if (actor.mindPause && index >= 4 && index < 10) return;
     const fighter = typeof actor === 'number' ? actor : actor.id;
+    // Rinnegan is a response to an active capture. Ignore a button
+    // held before it lands and give a fresh tap priority over stale attacks.
+    if (index === 12) {
+      if (fighter === 2 && actor.tsuku > 0) {
+        this.discardActions();
+        this.queue.push({ press: 'breakTsuku' });
+      }
+      return;
+    }
+    if (actor.tsuku && index >= 4 && index < 10) return;
     // A virtual key may be held by a pad, arrow alias, or keyboard.
     this.sources.set(source, 1 << index);
     this.held |= 1 << index;
@@ -167,7 +192,7 @@ class StandardPads {
     let mask = 0;
     // Match the control indexes, including direction modifiers before
     // action buttons. Left stick Y controls the depth of the arena.
-    const bind = [14, 15, 12, 13, 1, 0, 6, 2, 3, 5, 7, 4, 9, 8];
+    const bind = [14, 15, 12, 13, 1, 0, 6, 2, 3, 5, 7, 4, 11, 9, 8];
     for (let i = 0; i < bind.length; i++) if (b[bind[i]]?.pressed) mask |= 1 << i;
     if (axis(0, -1, 0)) mask |= 1;
     if (axis(0, 1, 1)) mask |= 2;
@@ -216,22 +241,23 @@ class StandardPads {
           '',
           '',
           '',
+          '',
           'Escape',
         ];
-        for (const i of [5, 4, 12, 0, 1, 2, 3]) {
+        for (const i of [5, 4, 13, 0, 1, 2, 3]) {
           if (edge & (1 << i)) {
             press(menu[i]);
             break;
           }
         }
-      } else if (edge & 4096) press('Escape');
+      } else if (edge & (1 << 13)) press('Escape');
       else {
-        for (const i of [0, 1, 2, 3, 10, 11, 4, 5, 6, 7, 8, 9]) {
+        for (const i of [0, 1, 2, 3, 10, 11, 12, 4, 5, 6, 7, 8, 9]) {
           if (!(edge & (1 << i))) continue;
           const key = keys[seat][i];
           press(key, 'pad:' + key);
         }
-        if (!seat && edge & 8192) press('KeyT');
+        if (!seat && edge & (1 << 14)) press('KeyT');
       }
     }
   }

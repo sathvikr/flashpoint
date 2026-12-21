@@ -127,6 +127,7 @@ class DuelSession {
       instinctEvades: true,
       genjutsuKit: true,
       duelUpdate: true,
+      rinneganBreak: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -180,6 +181,9 @@ class DuelSession {
         this.genjutsuKit = m.genjutsuKit === true;
         // An older peer keeps its own kunai and counter rules and a passive double.
         this.duelUpdate = m.duelUpdate === true;
+        // The visible attack copy and manual escape need both players
+        // to simulate Rinnegan sight and the attacking double.
+        this.rinneganBreak = this.rinneganSight && this.duelUpdate && m.rinneganBreak === true;
         this.connected = true;
         this.onStatus('ready');
         return;
@@ -222,6 +226,7 @@ class DuelSession {
     game.instinctEvades = this.instinctEvades;
     game.genjutsuKit = this.genjutsuKit;
     game.duelUpdate = this.duelUpdate;
+    game.rinneganBreak = this.rinneganBreak;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

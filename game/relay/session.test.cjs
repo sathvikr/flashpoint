@@ -126,6 +126,7 @@ async function start(peers, id) {
     assert.equal(games.at(-1).instinctEvades, true);
     assert.equal(games.at(-1).genjutsuKit, true);
     assert.equal(games.at(-1).duelUpdate, true);
+    assert.equal(games.at(-1).rinneganBreak, true);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
 }
@@ -258,6 +259,7 @@ test('an older timed-kunai peer negotiates the original Sasuke matchup and steer
   const game = host.games[0];
   assert.equal(game.timedKunai, true);
   assert.equal(game.rinneganSight, false);
+  assert.equal(game.rinneganBreak, false);
   assert.equal(game.lockOnSteering, false);
   assert.equal(game.gravityKit, false);
   game.intro = 0;
@@ -290,6 +292,65 @@ test('a prior Rinnegan peer keeps its original moves and cannot send object swap
   assert.ok(swap >= 0);
   host.session.receive(JSON.stringify({ t: 'input', id: 1, n: NetMatch.delay, v: swap }));
   assert.deepEqual(host.failures, ['The other player sent invalid match data.']);
+});
+
+test('previous attacking-double clients retain Rinnegan immunity and never receive Q', () => {
+  for (const seat of [0, 1]) {
+    // Place the updated Sasuke on both sides of the handshake.
+    const peer = client('ws://127.0.0.1', seat, 2);
+    const { session } = peer,
+      sent = [];
+    session.link = {
+      send(text) {
+        sent.push(JSON.parse(text));
+      },
+      close() {},
+    };
+    session.receive(
+      JSON.stringify({
+        t: 'hello',
+        v: 8,
+        seat: 1 - seat,
+        fighter: 3,
+        seed: 28,
+        guardSpacing: true,
+        timedKunai: true,
+        rinneganSight: true,
+        lockOnSteering: true,
+        gravityKit: true,
+        instinctCounter: true,
+        instinctEvades: true,
+        genjutsuKit: true,
+        duelUpdate: true,
+      }),
+    );
+    if (seat) session.rival = 2;
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 3 }));
+    const game = peer.games[0];
+    assert.ok(game.duelUpdate && game.rinneganSight);
+    assert.equal(game.rinneganBreak, false);
+    game.intro = 0;
+    const itachi = game.p[1 - seat];
+    const attack = (press, guard = false) => {
+      const pair = [
+        { dir: 0, walk: true },
+        { dir: 0, walk: true, press, guard },
+      ];
+      game.tick(seat ? pair.reverse() : pair);
+    };
+    attack('', true);
+    assert.equal(itachi.mode, 'guard');
+    assert.equal(itachi.veil, null);
+    attack('');
+    attack('barrage');
+    assert.equal(itachi.notice, 'RINNEGAN');
+    session.tick(() => ({ press: 'breakTsuku', dir: 1, walk: true }));
+    assert.deepEqual(peer.failures, []);
+    const NetMatch = session.match.constructor;
+    assert.equal(sent.at(-1).v, NetMatch.pack({ dir: 1, walk: true }));
+    session.close(false);
+  }
 });
 
 function legacyWhisRoom(features = {}) {
@@ -487,6 +548,48 @@ for (const itachi of [0, 1]) {
       assert.ok(game.p[1 - itachi].hp < 100);
     }
   });
+}
+
+for (const sasuke of [0, 1]) {
+  test(
+    'Sasuke ' +
+      (sasuke ? 'guest' : 'host') +
+      ' breaks Tsukuyomi and sees both bodies during the attack',
+    async (t) => {
+      const peers = await pair(t, sasuke ? 3 : 2);
+      peers[1].session.rival = sasuke ? 2 : 3;
+      await start(peers, 1);
+      for (const { games } of peers) {
+        const b = games[0];
+        b.intro = 0;
+        b.p[0].x = -70;
+        b.p[1].x = 70;
+        b.p[1 - sasuke].energy = 100;
+      }
+      let sawTrap = false;
+      await throughSecondCheckpoint(peers, (seat, frame) => {
+        if (seat === sasuke) {
+          if (peers[seat].games[0].p[seat].tsuku) sawTrap = true;
+          return { walk: true, press: frame === 45 ? 'breakTsuku' : '' };
+        }
+        return {
+          walk: true,
+          press: frame === 0 ? 'barrage' : '',
+          guard: frame >= 65,
+          depth: frame >= 65 ? 1 : 0,
+        };
+      });
+      assert.ok(sawTrap);
+      for (const { games } of peers) {
+        const game = games[0],
+          itachi = game.p[1 - sasuke],
+          rival = game.p[sasuke];
+        assert.equal(rival.tsuku, 0);
+        assert.ok(itachi.veil && game.showTruth(itachi));
+        assert.ok(rival.hp < 100);
+      }
+    },
+  );
 }
 
 for (const sasuke of [0, 1]) {

@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    BASE VERSION 3.5
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.6
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -47,18 +47,19 @@ T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
 
-Both players need version 3.5 for online play. Update both copies
-for 30-second kunai, Whis's fifth-hit counter and Itachi's attacking
-double. Mixed rooms use the rules both players support. Earlier
-playtests may have a stationary double, seven-second kunai or a
-faster Whis counter. The original 3.5 release keeps reusable kunai
-until a rewind or round end.
+Use version 3.6 on both computers for the new Itachi vs Sasuke
+matchup. Sasuke sees both bodies and can break Tsukuyomi with Q.
+If one player has an older build with Rinnegan sight, Sasuke
+automatically blocks both techniques. Earlier builds without
+Rinnegan sight treat Sasuke like any other fighter.
 
-Update both copies for Rinnegan sight, diagonal movement and
-Sasuke's latest techniques. With an older Sasuke, S+U still costs
-20 Ki, W+U throws a spread or calls Kirin, and object swaps are
-unavailable. Rooms without the Genjutsu update keep the original
-three-second visual distortion.
+Mixed rooms use the rules both players support. Older builds may
+have a stationary double, seven-second kunai or a faster Whis
+counter. The original 3.5 release keeps reusable kunai until a
+rewind or round end. With an older Sasuke, S+U still costs 20 Ki,
+W+U throws a spread or calls Kirin, and object swaps are unavailable.
+Rooms without the Genjutsu update keep the original three-second
+visual distortion.
 
 In Online Versus, press Left or Right to choose a fighter and select
 Create Room. Send your friend the six-character code. They choose
@@ -68,8 +69,9 @@ to start. Room codes are single use and expire after ten minutes if
 nobody joins.
 
 Both players use the Player 1 keys, even on the right side. Look for
-YOU next to your fighter. Only Itachi sees his hidden position.
-Only the captured player sees the sword world during Tsukuyomi.
+YOU next to your fighter. Sasuke is the only rival who can see
+where Itachi hides. During Tsukuyomi, only the captured player
+sees the sword world.
 During play, Esc opens the leave prompt. The fight continues. Press
 Enter to leave or Esc to resume fighting. Both players must agree to
 a rematch. If your rival stops sending controls, the match waits
@@ -94,7 +96,8 @@ The bottom face button (A) confirms or jumps. The right button (B) goes
 back or attacks. The left button (X) uses a technique, the top button
 (Y) triggers a special. LT dashes, RT guards, LB charges and RB calls an assist.
 For a chord, hold stick or D-pad up for W or down for S. Menu pauses and
-View makes the Training dummy shoot. Controls > Gamepad lists the layout.
+View makes the Training dummy shoot. As Sasuke, click the right stick
+(R3) to break Tsukuyomi. Controls > Gamepad lists the layout.
 Two standard gamepads can play Local Versus. Room codes need a keyboard.
 
 Hold the direction before tapping the button after +. Spaces separate
@@ -257,15 +260,22 @@ Genjutsu (50 Ki)         S+I               Down+5
 Amaterasu (25 Ki)        S+O               Down+6
 Susanoo (75 Ki)          W+O               Up+6
 Kirin (after fireball)   E+O               0+6
+Break Tsukuyomi          Q                 8
 
 On a gamepad, use Up+X for Universal Pull and Down+X to swap with
 your rival. Hold RT and tap X to move yourself, Y to move your rival
 or RB to call Kirin.
 
-Rinnegan sight is always active against Itachi. You see his true
-position and HP. Aim for his real body and break his guard or use
-Amenotejikara to swap with him. His false pause cannot stop your
-combo, and Tsukuyomi cannot trap you. Watch for crows and black fire.
+Your Rinnegan reveals both bodies when Itachi holds E. Watch the
+red outline on the double. It can hurt you, and your attacks still
+target it. The main health bar shows Itachi's real HP. Track his
+position so you can strike as soon as the double vanishes. His
+false pause cannot interrupt your combos.
+
+If Tsukuyomi catches you, tap Q once after capture to break free.
+Use 8 as local Player 2 or click the right stick (R3) on a gamepad.
+Look for BREAK under your Ki bar. Holding the button in advance has
+no effect. The escape costs no Ki. Damage already taken stays.
 
 Sasuke blocks like Minato. Release Guard between attacks to let the
 orange bar recover. W+L or Up+3 gives Sasuke a normal dash.
@@ -380,15 +390,15 @@ Amaterasu (25)           I                 5
 Tsukuyomi (50)           W+I               Up+5
 Susanoo (75)             S+I               Down+5
 
-Against Sasuke, E becomes a regular moving guard. His Rinnegan sees
-through your double, false pause and Tsukuyomi. Failed illusions cost
-no chakra. Use S+U to escape his combos. W+U outside a combo still
-throws shuriken.
+Hold E before a strike lands. Your double dashes in once, hesitates
+and throws a single jab. It leaves a long opening after each punch
+and cannot chain hits or break a guard. Damage it deals stays when
+you reveal yourself. Your rival can hit, launch or mark the double
+while you steer the real Itachi.
 
-Against other fighters, hold E before a strike lands. Your double
-dashes toward your rival and attacks on its own. Its hits deal real
-damage that stays after you reveal yourself. Your rival can hit,
-launch or mark the double while you steer the hidden Itachi.
+Sasuke can see both bodies, but his attacks still hit the double.
+He resists the false pause. Use S+U to escape his combos. He can
+break Tsukuyomi, so get close before casting and attack right away.
 
 Hold E+S to back away or E+W to pass through your rival. S alone
 is a visible backstep. Release E to attack in person, or press S+U
@@ -404,9 +414,10 @@ every technique they spent on the double.
 In Single Battle, Training and online, the camera follows the real
 Itachi over his shoulder while you hold E. You can walk past your
 rival and watch them hit the double. A and D follow your screen.
-Stripes on your health bar show the damage your rival thinks you took.
+Stripes on your health bar show the hits the double absorbed.
 DOUBLE shows the apparent HP. Look for the red outline on the double.
-In Local Versus both players see only the double. Steer by feel.
+Local Versus shows both bodies against Sasuke. Against Minato or
+Whis, both players see only the double. Steer by feel.
 
 Crow flight spends 20 chakra for the first half second, then 10 per
 second. Use it to escape a combo or leave an illusion. Release S or
@@ -430,11 +441,14 @@ automatically. The CPU takes the same stun. On a shared screen the
 menu appears on the stunned player's side.
 
 Tsukuyomi works at close to medium range. A quick sidestep, guard or
-dodge can beat the eye glint. A successful cast freezes your rival for
-three seconds. It deals zero damage by itself. Move close and attack.
+dodge can beat the eye glint. A successful cast freezes your rival
+for up to three seconds. It deals no damage. Move close and attack.
 The ring around their portrait loses one segment per second. When it
 empties, they can act immediately. The red bar tracks the six-second
 recovery after capture. On a shared screen the arena stays visible.
+
+In Single Battle, CPU Sasuke breaks out after about two seconds on
+Easy, 1.25 seconds on Normal or 0.6 seconds on Hard.
 
 ITACHI    /    COMBO ROUTES
 
@@ -466,7 +480,7 @@ Itachi crow flight (20)  S+U               Down+4
 You can escape from the first hit of either fighter's combo. Use
 warp, barrier, swap or crow flight before a full knockdown.
 After a knockdown, Whis can still use Temporal Do-Over until KO.
-Tsukuyomi locks every escape for the duration of the capture.
+Only Sasuke can break free during Tsukuyomi. Tap Q, 8 or R3.
 
 Throw W+U before closing in, then wait for the kunai to land.
 During hit stun, press S+U once to break the combo and warp to a

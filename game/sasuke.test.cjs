@@ -393,6 +393,9 @@ for (const seat of [0, 1]) {
           [440, true],
         ]) {
           const d = duel(seat, rival, gap);
+          // An active double fights back. Use an actual guard here and
+          // cover the new attacking double separately in rinnegan.test.
+          if (rival === 3 && guard) d.target.suppressed = 180;
           for (let i = 0; i < 110; i++) d.tick(i ? '' : 'nova', '', guard);
           assert.equal(d.s.energy, 0);
           assert.ok(!d.target.genjutsu && !d.target.illusion);

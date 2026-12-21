@@ -10,8 +10,7 @@ for (const file of ['three.min', 'battle', 'direction']) {
 }
 const Battle = vm.runInContext('Battle', context);
 const { THREE, makeDirector } = context;
-function match(seat = 0, id = 3, gap = 135) {
-  const foe = id === 0 ? 1 : 0;
+function match(seat = 0, id = 3, gap = 135, foe = id === 0 ? 1 : 0) {
   const b = new Battle(3, seat ? foe : id, 1, true, seat ? id : foe);
   b.localSeat = seat;
   b.netSeed = 123;
@@ -104,8 +103,9 @@ test('diagonal crow flight follows a straight course through the rival and lands
 });
 
 // Drive the shipping camera from the same world-space anchors used by Stage.
-function cameraMatch(seat, id = 3, gap = 135, shared = false) {
-  const { b, tick, player, rival } = match(seat, id, gap);
+function cameraMatch(seat, id = 3, gap = 135, shared = false, foe, viewer = seat) {
+  const { b, tick, player, rival } = match(seat, id, gap, foe);
+  b.localSeat = viewer;
   if (shared) {
     b.kind = 1;
     b.localSeat = 0;
@@ -134,7 +134,7 @@ function cameraMatch(seat, id = 3, gap = 135, shared = false) {
     const real = tick({ ...input, dir: (input.dir || 0) * laneSign }, other);
     for (const f of b.p) rigs[f.id].root.position.set(f.x / 143, 0, f.z / 143);
     const extra = rigs[4].root;
-    extra.visible = !!player.veil;
+    extra.visible = !!player.veil && b.showTruth(player);
     if (extra.visible) extra.position.set(real.x / 143, 0, real.z / 143);
     direct(context.battleView(b), rigs, b.time, 1, initial, false);
     initial = false;
@@ -151,12 +151,53 @@ function cameraMatch(seat, id = 3, gap = 135, shared = false) {
       mode: real.mode,
       z: real.z,
       center: (project(real) + project(rival)) / 2,
+      subjects: extra.visible ? [real, player, rival].map(project) : [],
       x: project(real),
       eye: camera.position.clone(),
     };
   }
   return advance;
 }
+test('Rinnegan keeps both Itachis in frame and follows the real sidestep on a shared screen', () => {
+  for (const seat of [0, 1])
+    for (const dir of [-1, 1]) {
+      const next = cameraMatch(seat, 3, 650, true, 2);
+      for (let i = 0; i < 8; i++) next({});
+      let moved = 0;
+      for (let i = 0; i < 132; i++) {
+        const f = next({ guard: true, dir });
+        assert.equal(f.subjects.length, 3);
+        assert.ok(
+          f.subjects.every((x) => Math.abs(x) < 0.94),
+          'lost fighter at ' + i,
+        );
+        assert.ok(f.projectedStep * dir >= -0.0001, 'shared sidestep reversed at ' + i);
+        if (f.projectedStep * dir > 0) moved++;
+      }
+      assert.ok(moved > 80);
+    }
+});
+
+test('online Sasuke tracks the fighting double and the retreating Itachi through release', () => {
+  for (const seat of [0, 1]) {
+    const next = cameraMatch(seat, 3, 650, false, 2, 1 - seat);
+    for (let i = 0; i < 8; i++) next({});
+    let f;
+    for (let i = 0; i < 132; i++) {
+      f = next({ guard: true, depth: 1 });
+      assert.equal(f.subjects.length, 3);
+      assert.ok(
+        f.subjects.every((x) => Math.abs(x) < 0.94),
+        'lost fighter at ' + i,
+      );
+    }
+    assert.ok(Math.abs(f.subjects[0] - f.subjects[1]) > 0.5, 'double never separated');
+    const released = next({});
+    assert.equal(released.subjects.length, 0);
+    assert.ok(released.eye.distanceTo(f.eye) < 1, 'camera snapped to the revealed body');
+  }
+});
+
 test('A and D follow the rendered camera during a cross-up and attack recovery', () => {
   for (const seat of [0, 1])
     for (const shared of [false, true])

@@ -283,7 +283,7 @@ test('all held states round-trip with each button and preserve protocol 8 packet
   ];
   const encoded = new Set();
   for (let held = 0; held < 72; held++)
-    for (const press of [...legacy, 'selfSwap', 'rivalSwap', 'kirin']) {
+    for (const press of [...legacy, 'selfSwap', 'rivalSwap', 'kirin', 'breakTsuku']) {
       const input = {
         dir: (held % 3) - 1,
         depth: (Math.floor(held / 3) % 3) - 1,
@@ -318,4 +318,47 @@ test('only negotiated Sasuke seats can send new commands and prediction never re
       assert.deepEqual({ ...NetMatch.unpack(match.held) }, held);
     }
   }
+});
+
+test('only a fresh Q or local P2 8 during Sasuke’s captivity queues the escape', () => {
+  for (const seat of [0, 1]) {
+    const p = setup().controls[seat];
+    const key = seat ? 'Digit8' : 'KeyQ',
+      actor = { id: 2, tsuku: 0 };
+    p.down(key, actor);
+    actor.tsuku = 180;
+    check(p);
+    p.up(key);
+    p.down(key, { id: 1, tsuku: 155 });
+    p.up(key);
+    check(p);
+    p.down(seat ? 'Digit1' : 'KeyJ', 2);
+    p.down(key, actor);
+    p.down(seat ? 'Digit4' : 'KeyU', actor);
+    p.up(key);
+    check(p, { press: 'breakTsuku' });
+    check(p);
+  }
+});
+test('right stick click breaks Tsukuyomi once per press and keeps the controller in its own seat', () => {
+  const {
+    pads,
+    controls: [p, q],
+  } = setup();
+  const actor = { id: 2, tsuku: 100 };
+  const poll = (one, two) =>
+    pads.poll([pad(0, one), pad(1, two)], true, true, (k, src) => {
+      p.down(k, actor, src);
+      q.down(k, actor, src);
+    });
+  poll([11], []);
+  check(p, { press: 'breakTsuku' });
+  check(q);
+  poll([11], [11]);
+  check(p);
+  check(q, { press: 'breakTsuku' });
+  poll([], []);
+  poll([11], []);
+  check(p, { press: 'breakTsuku' });
+  check(q);
 });

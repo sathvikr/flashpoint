@@ -42,7 +42,8 @@ function match(owner, opponent = 0, gamepad = false, swapPreview) {
   const itachi = b.p[owner];
   function hud(seat, kind = 3, index = owner) {
     const view = Object.assign(Object.create(b), { localSeat: seat, kind });
-    assert.equal(view.showTruth(itachi), kind === 3 && owner === seat);
+    const both = opponent === 2 && b.rinneganSight && b.rinneganBreak;
+    assert.equal(view.showTruth(itachi), both || (kind === 3 && owner === seat));
     labels.length = 0;
     runtime.duelSide(view, b.p[index], index, 0.5);
     return labels.slice();
@@ -160,10 +161,40 @@ test('gamepad move prompts match the directional chords for both online seats', 
   }
 });
 
-test('Rinnegan replaces Itachi’s illusion prompts and cooldown with his real guard', () => {
+test('Rinnegan shows true HP, the double and Tsukuyomi recovery to both sides', () => {
+  for (const owner of [0, 1]) {
+    const sasuke = 1 - owner;
+    const { itachi, hud, guardWidth, advance } = match(owner, 2);
+    assert.match(hud(owner).join(' '), /W\+I +TSUKUYOMI/);
+    assert.equal(guardWidth(), 128);
+    assert.ok(hud(owner, 1).includes((owner ? '↑+5' : 'W+I') + '  TSUKUYOMI'));
+    assert.ok(hud(sasuke, 3, sasuke).includes('RINNEGAN'));
+    itachi.eyeCD = 180;
+    for (let i = 0; i < 15; i++) advance({ guard: true, depth: 1 }, i === 0 ? 'jab' : '');
+    assert.ok(itachi.veil && itachi.hp < itachi.veil.hp);
+    for (const labels of [hud(owner), hud(sasuke), hud(sasuke, 1)]) {
+      assert.ok(labels.includes('100 HP'));
+      assert.ok(labels.includes('DOUBLE   ' + Math.ceil(itachi.hp) + ' HP'));
+      assert.ok(labels.includes('CHAKRA ' + Math.floor(itachi.veil.energy)));
+      assert.match(labels.join(' '), /EYE RECOVERY/);
+      assert.doesNotMatch(labels.join(' '), /COUNTER|GUARD/);
+    }
+    assert.ok(guardWidth() > 64 && guardWidth() < 128);
+    assert.ok(hud(sasuke, 3, sasuke).includes('SWAP'));
+    advance();
+    assert.doesNotMatch(hud(sasuke).join(' '), /DOUBLE/);
+    itachi.set('hit');
+    itachi.stun = 10;
+    assert.ok(hud(owner).includes('S+U'));
+    assert.doesNotMatch(hud(owner).join(' '), /COUNTER/);
+  }
+});
+
+test('Older Rinnegan rooms replace Itachi’s illusion prompts and cooldown with guard', () => {
   for (const owner of [0, 1]) {
     const sasuke = 1 - owner;
     const { b, itachi, rival, hud, guardWidth } = match(owner, 2);
+    b.rinneganBreak = false;
     itachi.guard = 15;
     assert.match(hud(owner).join(' '), /E\s+GUARD/);
     assert.equal(guardWidth(), 96);
@@ -172,7 +203,9 @@ test('Rinnegan replaces Itachi’s illusion prompts and cooldown with his real g
     assert.ok(hud(sasuke, 3, sasuke).includes('RINNEGAN'));
     assert.ok(hud(owner, 1, sasuke).includes('RINNEGAN'));
     assert.doesNotMatch(hud(owner).join(' '), /TSUKUYOMI|DOUBLE/);
-    assert.match(match(owner, 2, true).hud(owner).join(' '), /RT\s+GUARD/);
+    const oldPad = match(owner, 2, true);
+    oldPad.b.rinneganBreak = false;
+    assert.match(oldPad.hud(owner).join(' '), /RT\s+GUARD/);
     itachi.set('hit');
     itachi.stun = 10;
     assert.doesNotMatch(hud(owner).join(' '), /COUNTER|E\s+GUARD/);
@@ -185,6 +218,24 @@ test('Rinnegan replaces Itachi’s illusion prompts and cooldown with his real g
     assert.match(hud(owner).join(' '), /W\+U\s+COUNTER/);
     assert.equal(guardWidth(), 128);
     assert.ok(!hud(sasuke, 3, sasuke).includes('RINNEGAN'));
+  }
+});
+
+test('Tsukuyomi shows BREAK only to the trapped Sasuke and switches back immediately', () => {
+  for (const owner of [0, 1]) {
+    const sasuke = 1 - owner;
+    const { rival, advance, hud } = match(owner, 2);
+    const labels = () => hud(sasuke, 3, sasuke).join(' ');
+    assert.doesNotMatch(labels(), /BREAK/);
+    advance({ press: 'barrage' });
+    for (let i = 0; i < 35 && !rival.tsuku; i++) advance();
+    assert.equal(rival.tsuku, 180);
+    assert.match(labels(), /Q BREAK TSUKUYOMI +3.0s/);
+    assert.doesNotMatch(hud(owner, 3, sasuke).join(' '), /BREAK/);
+    assert.match(hud(sasuke, 1, sasuke).join(' '), sasuke ? /8 BREAK/ : /Q BREAK/);
+    advance({}, 'breakTsuku');
+    assert.doesNotMatch(labels(), /BREAK|TSUKUYOMI +[0-9]/);
+    assert.match(labels(), /RINNEGAN/);
   }
 });
 

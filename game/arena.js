@@ -187,7 +187,7 @@ const Stage = (() => {
     lighting = makeCelLighting(renderer, scene, matte);
     compose = makeComposite(renderer, matte);
     animateWorld = makeWorld3D(scene);
-    // Slot four is the private walking pose or a scripted combo clone.
+    // Slot four carries the real Itachi during E or a scripted combo clone.
     // It never participates in targeting or ownership of combat effects.
     rigs = [0, 1, 2, 3, 3].map((id, slot) => {
       const model = makeFighter3D(id);
@@ -198,6 +198,7 @@ const Stage = (() => {
       scene.add(model.root);
       if (slot === 3) {
         model.edges = [];
+        model.doubleRim = { value: 0 };
         const ink = new T.MeshBasicMaterial({ color: 0xe84665, side: T.BackSide });
         model.root.traverse((mesh) => {
           if (mesh.name === 'ink edge') model.edges.push([mesh, mesh.material, ink]);
@@ -264,6 +265,7 @@ const Stage = (() => {
             t: itachi.stage ? 4 + itachi.t * 0.68 : itachi.t * 0.31,
           })
         : null;
+    rigs[3].doubleRim.value = truth ? 1 : 0;
     for (const [mesh, normal, falseInk] of rigs[3].edges) mesh.material = truth ? falseInk : normal;
     for (let slot = 0; slot < (extra ? 3 : 2); slot++) {
       const f = slot === 2 ? extra : b.p[slot];
@@ -278,11 +280,14 @@ const Stage = (() => {
         !f.flight &&
         !(f.mode === 'reform' && f.t < 6);
       r.reflection.value = privateView ? 1 + time * 0.13 : 0;
+      // Avoid drawing two idle robes in the same spot, but never hide
+      // the red outline or wind-up when the double strikes at point-blank range.
       if (
         truth &&
         f === itachi &&
-        Math.hypot(f.x - extra.x, f.z - extra.z, f.y - extra.y) < 24 &&
-        !f.stun
+        !f.move &&
+        !f.stun &&
+        Math.hypot(f.x - extra.x, f.z - extra.z, f.y - extra.y) < 24
       )
         body.visible = false;
       r.shadow.visible = body.visible;

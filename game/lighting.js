@@ -233,6 +233,14 @@ window.makeCelLighting = (renderer, scene, matte) => {
       // Keep the eyes and expression readable through a charging aura.
       paint = mix(paint,base*mix(shade,sunlit,level),.38);
     #endif
+    #ifdef DOUBLE_CLOAK
+      // A crimson rim on the moving cloth stays visible at long range,
+      // where the ink around the skinned body can be less than a pixel.
+      float fold = smoothstep(.24,.77,grazing);
+      float seam = smoothstep(.64,.82,grazing);
+      paint += doubleRim * (vec3(.034,.001,.006) + fold * vec3(.27,.005,.022)
+                         + seam * vec3(.82,.045,.106));
+    #endif
     outgoingLight = paint;
     #include <opaque_fragment>
     // Retain a coverage matte for the compositor, including MSAA samples.
@@ -270,6 +278,10 @@ window.makeCelLighting = (renderer, scene, matte) => {
       if (id === 2 || (id === 3 && (face || hair))) mat.defines.UCHIHA = 1;
       if (id === 1) mat.defines.ANGEL_RIM = 1;
       if (face && id === 1) mat.defines.ANGEL_FACE = 1;
+      // Only the full cloak has a material unique to this rig. The
+      // regular body material is shared across both Itachis and the roster.
+      const doubleCloak = model.doubleRim && mesh.name === 'Cloud cloak';
+      if (doubleCloak) mat.defines.DOUBLE_CLOAK = 1;
       if (face) mat.defines.PAINT_FACE = 1;
       if (hair) mat.defines.PAINT_HAIR = 1;
       if (hair && id === 1) mat.defines.ANGEL_HAIR = 1;
@@ -282,6 +294,7 @@ window.makeCelLighting = (renderer, scene, matte) => {
           s.uniforms.gaze = { value: model.head.eyes.gaze };
           s.uniforms.irisMap = { value: model.head.eyes.map };
         }
+        if (doubleCloak) s.uniforms.doubleRim = model.doubleRim;
         s.uniforms.warpLight = flash;
         s.uniforms.orbLight = sphere;
         s.uniforms.orbTint = tint;
@@ -300,6 +313,7 @@ window.makeCelLighting = (renderer, scene, matte) => {
             );
         s.fragmentShader =
           (useLocal ? local : '') +
+          (doubleCloak ? 'uniform float doubleRim;\n' : '') +
           (face ? 'uniform sampler2D irisMap; uniform vec4 gaze;\n' : '') +
           'uniform float coverage; uniform vec4 warpLight,orbLight,spiritLight,pillarLight,staffLight,hitLight; uniform vec3 orbTint,hitTint;\n' +
           s.fragmentShader

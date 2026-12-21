@@ -1931,6 +1931,9 @@
       stepL: w ? [0.085, 0, 0.03] : [0.27, 0, 0.16],
       stepR: w ? [-0.115, 0, -0.046] : [-0.28, 0, -0.19],
       staff: w ? 0.025 : 1.68,
+      // The close guard and sidestep blend into this angle before any
+      // attack pose takes over. Never add their offsets to undefined.
+      staffYaw: 0,
       bank: 0,
       fall: 0,
       drive: 0,
@@ -2255,7 +2258,7 @@
     if (b.portrait && f === b.p[0]) r.root.rotation.y = [-0.73, 0.09, -0.36, -0.22][f.id];
     else {
       const turn = turnRoot(r.root, f, b, dt, reset);
-      if (!b.intro && !p.crossStep && (f.mode === 'run' || f.mode === 'idle'))
+      if (!b.intro && !f.tsuku && !p.crossStep && (f.mode === 'run' || f.mode === 'idle'))
         runCycle(p, f, clock, r.root.rotation.y);
       if (f.mode === 'run') {
         // Lead a change of direction with the eyes and shoulders.
@@ -2312,8 +2315,6 @@
     if (p.recover) {
       const idle = evaluate({ id: f.id, mode: 'idle' }, b, clock, time);
       if (f.id) p.headRoll ??= p.roll * 0.18;
-      p.staffYaw ??= 0;
-      idle.staffYaw ??= 0;
       for (const key of Object.keys(idle)) {
         if (p[key] == null) continue;
         if (Array.isArray(idle[key]))
