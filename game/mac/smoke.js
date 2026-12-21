@@ -125,7 +125,7 @@
         duel.localSeat = seat;
         arena(duel, 0.5);
         const { rigs, renderer } = Stage.view;
-        if (rigs[4].root.visible !== !seat || renderer.getContext().getError())
+        if (rigs[5].root.visible !== !seat || renderer.getContext().getError())
           throw Error('Genjutsu visibility or render failure');
       }
     }
@@ -156,7 +156,7 @@
       const { rigs, renderer } = Stage.view;
       if (
         !rigs[3].root.visible ||
-        rigs[4].root.visible !== !seat ||
+        rigs[5].root.visible !== !seat ||
         renderer.getContext().getError()
       )
         throw Error('Attacking double leaked the hidden body or failed to render');
@@ -189,7 +189,7 @@
       const { rigs, renderer } = Stage.view;
       if (
         !rigs[3].root.visible ||
-        !rigs[4].root.visible ||
+        !rigs[5].root.visible ||
         rigs[3].doubleRim.value !== 1 ||
         renderer.getContext().getError()
       )
@@ -203,12 +203,17 @@
     caster.x = 66;
     caster.energy = 100;
     for (let i = 0; i < 20 && !battle.stop; i++)
-      battle.tick([{ dir: 0, press: i === 0 ? 'jab' : '' }, { walk: true, dir: 0, guard: true }]);
-    if (!caster.veil || !battle.stop || caster.hp >= 100)
-      throw Error('Sasuke missed the double');
+      battle.tick([
+        { dir: 0, press: i === 0 ? 'jab' : '' },
+        { walk: true, dir: 0, guard: true },
+      ]);
+    if (!caster.veil || !battle.stop || caster.hp >= 100) throw Error('Sasuke missed the double');
     const chakra = caster.veil.energy;
     for (let i = 0; i < 35 && !target.tsuku; i++)
-      battle.tick([{ dir: 0 }, { walk: true, dir: 0, guard: true, press: i === 0 ? 'barrage' : '' }]);
+      battle.tick([
+        { dir: 0 },
+        { walk: true, dir: 0, guard: true, press: i === 0 ? 'barrage' : '' },
+      ]);
     if (target.tsuku !== 180 || caster.veil || caster.energy !== chakra - 50 || caster.hp !== 100)
       throw Error('Tsukuyomi did not land from the real Itachi after a hit on the double');
     const beforeBreak = target.energy;
@@ -239,6 +244,124 @@
       throw Error('Invalid blade after Q release');
     report('Verified both Itachis, illusory hits, private Tsukuyomi, Q escape and sword strike.');
   }
+  function checkKamui() {
+    kind = 3;
+    battle = new Battle(3, 4, 1, true, 0);
+    battle.localSeat = 0;
+    battle.intro = 0;
+    battle.time = 210;
+    battle.netSeed = 4051;
+    openScreen('fight');
+    const [obito, rival] = battle.p;
+    obito.x = -65;
+    rival.x = 65;
+    obito.energy = 100;
+    const frame = () => battle.tick([readControls(keys[0], 0), { dir: 0 }]);
+    const show = () => {
+      play();
+      const { rigs, renderer, camera } = Stage.view;
+      if (
+        !rigs[4].root.visible ||
+        !rigs[4].bones.head.matrixWorld.elements.every(Number.isFinite) ||
+        !camera.matrixWorld.elements.every(Number.isFinite) ||
+        renderer.getContext().getError()
+      )
+        throw Error('Invalid Kamui frame');
+    };
+    key('KeyE', true);
+    for (let t = 0; t <= 60; t++) {
+      if (t % 11 === 0 && t <= 44) tap('KeyJ');
+      if (t === 38) {
+        if (obito.mode !== 'finish' || rival.hp !== 100 || !obito.phaseTicks)
+          throw Error('Kamui opener hit early');
+        key('KeyE', false);
+      }
+      frame();
+      if ([6, 29, 42, 59].includes(t)) show();
+    }
+    if (obito.phaseTicks || rival.hp >= 98 || obito.combo < 2)
+      throw Error('Release failed to connect the remaining strikes');
+    for (let i = 0; i < 75; i++) frame();
+    obito.x = -65;
+    rival.x = 65;
+    key('KeyW', true);
+    tap('KeyI');
+    key('KeyW', false);
+    for (let i = 0; i < 28; i++) frame();
+    if (battle.realm !== 884) throw Error('Kamui dimension failed to open for 15 seconds');
+    show();
+    key('KeyW', true);
+    tap('KeyI');
+    key('KeyW', false);
+    frame();
+    if (battle.realm || obito.kamuiCD !== 17) throw Error('Incorrect early return cooldown');
+    show();
+    key('KeyE', true);
+    for (let i = 0; i < 330; i++) frame();
+    if (obito.phaseTicks !== 330 || obito.kamuiCD) throw Error('E stopped at the old limit');
+    show();
+    key('KeyE', false);
+    obito.energy = 20;
+    const solo = () => {
+      key('KeyS', true);
+      tap('KeyU');
+      key('KeyS', false);
+      frame();
+    };
+    solo();
+    if (battle.realm || obito.riftEscape !== 300) throw Error('S+U did not enter Kamui alone');
+    const z = obito.z;
+    key('KeyD', true);
+    key('KeyM', true);
+    for (let i = 0; i < 66; i++) frame();
+    key('KeyD', false);
+    key('KeyM', false);
+    if (obito.energy !== 100 || Math.abs(obito.z - z) < 50)
+      throw Error('Solo charge or movement failed');
+    show();
+    if (Stage.view.rigs[0].root.visible) throw Error('Rival appeared inside solo Kamui');
+    battle.localSeat = 1;
+    play();
+    if (!Stage.view.rigs[0].root.visible || Stage.view.rigs[4].root.visible)
+      throw Error('Solo Obito still visible to rival');
+    battle.localSeat = 0;
+    solo();
+    if (obito.riftEscape || obito.kamuiCD !== 67) throw Error('Solo return failed');
+    show();
+    if (!Stage.view.rigs[0].root.visible) throw Error('Rival missing after return');
+    report('Verified solo Kamui, both views, moving charge, long E and shared recovery.');
+    // Catch E in the freeze after a real jab and keep the opponent's kick live.
+    battle.reset();
+    battle.intro = 0;
+    battle.time = 210;
+    const [defender, attacker] = battle.p;
+    defender.x = -65;
+    attacker.x = 65;
+    for (let t = 0; t <= 21; t++) {
+      if (t === 6) {
+        if (!battle.stop || !defender.stun) throw Error('Missing incoming jab');
+        key('KeyE', true);
+      }
+      battle.tick([readControls(keys[0], 0), { dir: 0, press: t === 0 || t === 6 ? 'jab' : '' }]);
+    }
+    if (
+      defender.hp !== 98.68 ||
+      defender.stun ||
+      !defender.phaseTicks ||
+      attacker.mode !== 'kick' ||
+      !battle.fx.some((e) => e.type === 'phase')
+    )
+      throw Error('Kamui failed to phase through a queued kick');
+    show();
+    key('KeyE', false);
+    frame();
+    if (defender.phaseTicks) throw Error('Kamui stayed active after release');
+    report('Verified E during an incoming jab, a phased kick and immediate release.');
+    Stage.portrait(4, 32);
+    Stage.portrait(4, 52, true);
+    if (Stage.view.renderer.getContext().getError()) throw Error('Obito portrait drawing failed');
+    report('Verified Kamui feints, live mid-combo release, arena transition and Obito portraits.');
+  }
   function checkCounter() {
     kind = 3;
     battle = new Battle(3, 3, 1, true, 0);
@@ -255,39 +378,70 @@
       key(modifier, false);
       return readControls(keys[0], 0);
     };
-    if (chord('KeyW', 'KeyU').press !== 'fan' || chord('KeyW', 'KeyI').press !== 'barrage')
-      throw Error('Offensive W+U or W+I changed');
+    if (
+      chord('KeyW', 'KeyU').press !== 'eyeCounter' ||
+      chord('KeyW', 'KeyO').press !== 'fan' ||
+      chord('KeyW', 'KeyI').press !== 'barrage'
+    )
+      throw Error('Itachi technique input mismatch');
     for (let i = 0; i < 12 && !caster.stun; i++)
       battle.tick([{ dir: 0 }, { dir: 0, press: i === 0 ? 'jab' : '' }]);
-    const before = caster.energy;
-    battle.tick([chord('KeyW', 'KeyU'), { dir: 0 }]);
-    for (let i = 0; i < 12 && !attacker.mindPause; i++) battle.tick([{ dir: 0 }, { dir: 0 }]);
-    if (
-      before - caster.energy !== 15 ||
-      caster.stun ||
-      attacker.mindPause !== 18 ||
-      pauseIllusion()
-    )
-      throw Error('Incorrect genjutsu counter');
-    battle.localSeat = 1;
-    regions = [];
-    play();
-    tap('Escape');
-    tap('Enter');
-    if (!pauseIllusion() || regions.length || Online.leaving || screenName !== 'fight')
-      throw Error('False pause acted on a real menu');
-    for (let i = 0; i < 18; i++) {
-      if (pauseIllusion() !== 18 - i) throw Error('Incorrect pause duration');
-      if (i === 17) play();
-      battle.tick([{ dir: 0 }, { dir: 0, press: 'jab' }]);
+    const before = caster.energy,
+      hp = caster.hp;
+    if (!battle.stop || !caster.stun) throw Error('Expected incoming hit-stop');
+    const frame = (press = '') => battle.tick([{ dir: 0 }, { dir: 0, press }]);
+    battle.tick([chord('KeyW', 'KeyU'), { dir: 0, press: 'jab' }]);
+    for (let i = 0; i < 12 && !battle.mirror; i++) frame();
+    if (before - caster.energy !== 15 || caster.stun || battle.mirror?.left !== 47)
+      throw Error('Incorrect mirror activation');
+    const start = battle.time;
+    for (let i = 0; i < 24 && attacker.hp === 100; i++) frame();
+    if (attacker.hp !== 98.24 || caster.hp !== hp || attacker.mode !== 'kick' || attacker.stun)
+      throw Error('Queued kick missed the mirror');
+    for (const seat of [0, 1]) {
+      battle.localSeat = seat;
+      play();
+      const { rigs } = Stage.view;
+      if (
+        pauseIllusion() ||
+        !rigs.mirror?.root.visible ||
+        !rigs[0].root.visible ||
+        !rigs[3].root.visible ||
+        rigs.mirror === rigs[0]
+      )
+        throw Error('Missing mirror or fighter on seat ' + seat);
     }
+    for (let i = 0; i < 48 && battle.mirror; i++) frame();
+    play();
     if (
-      pauseIllusion() ||
-      attacker.move ||
-      attacker.ttl ||
+      battle.time - start !== 47 ||
+      Stage.view.rigs.mirror ||
+      !attacker.stun ||
       Stage.view.renderer.getContext().getError()
     )
-      throw Error('Pause failed to clear');
+      throw Error('Mirror expiry failed');
+    report('Verified W+U during impact, self-damage, both views, delayed recoil and cleanup.');
+    battle.reset();
+    battle.localSeat = battle.intro = 0;
+    clearControls();
+    key('KeyM', true);
+    key('KeyD', true);
+    for (let i = 0; i < 45; i++) {
+      battle.tick([readControls(keys[0], 0), { dir: 0 }]);
+      if (i === 30) play();
+    }
+    key('KeyM', false);
+    key('KeyD', false);
+    const runner = battle.p[0];
+    if (
+      runner.mode !== 'charge' ||
+      Math.abs(runner.energy - 60) > 0.001 ||
+      Math.abs(runner.z) < 50 ||
+      !runner.strideStep
+    )
+      throw Error('Moving charge failed');
+    clearControls();
+    report('Verified 45 frames of D+M with moving feet and 10 chakra restored.');
   }
   function step(now) {
     try {
@@ -327,7 +481,7 @@
         if (!first) {
           probe(renderer);
           if (document.fonts.size < 2) throw Error('Offline fonts missing');
-          if (rigs.length !== 5) throw Error('Incomplete roster');
+          if (rigs.length !== 6) throw Error('Incomplete roster');
           for (const r of rigs) {
             let skinned = false;
             r.root.traverse((m) => {
@@ -651,6 +805,7 @@
             'ArrowDown',
             'Enter',
             'ArrowLeft',
+            'ArrowLeft',
             'Enter',
             'KeyR',
           ])
@@ -708,7 +863,7 @@
         } else if (stage === 31 && actor.veil && actor.veil.t > 25) {
           sideRight = new THREE.Vector3(1, 0, 0).applyQuaternion(Stage.view.camera.quaternion);
           if (
-            !rigs[4].root.visible ||
+            !rigs[5].root.visible ||
             (actor.veil.x - sideStart.x) * sideRight.x +
               (actor.veil.z - sideStart.z) * sideRight.z <
               65
@@ -720,14 +875,19 @@
         } else if (stage === 32 && !actor.veil && actor.t > 28) {
           const right = new THREE.Vector3(1, 0, 0).applyQuaternion(Stage.view.camera.quaternion);
           if (
-            rigs[4].root.visible ||
+            rigs[5].root.visible ||
             right.dot(sideRight) < 0.92 ||
             (actor.x - sideStart.x) * right.x + (actor.z - sideStart.z) * right.z < 75
           )
             throw Error(
               'Reveal sidestep failed: ' +
-                JSON.stringify({ extra: rigs[4].root.visible, alignment: right.dot(sideRight),
-                  from: sideStart, to: [actor.x, actor.z], tick: actor.t }),
+                JSON.stringify({
+                  extra: rigs[5].root.visible,
+                  alignment: right.dot(sideRight),
+                  from: sideStart,
+                  to: [actor.x, actor.z],
+                  tick: actor.t,
+                }),
             );
           const heading = new THREE.Vector3(0, 0, 1).applyQuaternion(rigs[3].root.quaternion);
           const toward = new THREE.Vector3(target.x - actor.x, 0, target.z - actor.z).normalize();
@@ -737,8 +897,9 @@
           checkAttackingDouble();
           checkRinnegan();
           checkCounter();
+          checkKamui();
           report(
-            'PASS W+U pause counter, both views and recovery. Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all four rigs, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, projected damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
+            'PASS Mirror Genjutsu and moving charge. Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all five fighters, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, projected damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
               (((frames - 1) * 1000) / (now - first)).toFixed(1) +
               ' display frames/s over ' +
               ((now - first) * 0.001).toFixed(2) +

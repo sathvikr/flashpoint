@@ -69,11 +69,11 @@ function duelInk(x, y, width, height, color, seed) {
 // Sharingan on Sasuke's right even when he occupies the right-hand seat.
 const portraits = new Map();
 function duelPortrait(id) {
-  if (!portraits.has(id)) portraits.set(id, drawUchihaMedallion(id));
+  if (!portraits.has(id)) portraits.set(id, drawFaceMedallion(id));
   c.drawImage(portraits.get(id), -35, -35, 70, 70);
 }
 
-function drawUchihaMedallion(id) {
+function drawFaceMedallion(id) {
   const frame = document.createElement('canvas');
   frame.width = frame.height = 560;
   const p = frame.getContext('2d');
@@ -96,6 +96,10 @@ function drawUchihaMedallion(id) {
     gradient.addColorStop(1, dark);
     return gradient;
   };
+  if (id === 4) {
+    drawObitoFace(p, ink, fill, wash);
+    return frame;
+  }
   if (id === 3) {
     drawItachiFace(p, ink, fill, wash);
     return frame;
@@ -218,6 +222,61 @@ function drawUchihaMedallion(id) {
   fill('#817ca8', 'M24 132L56 76 44 103ZM44 134Q44 186 73 221Q51 183 44 134');
   fill('#b9e2fa', 'M248 53Q250 139 214 224Q246 160 253 60Z');
   return frame;
+}
+
+function drawObitoFace(p, ink, fill, wash) {
+  p.fillStyle = wash(0, 42, 273, 184, '#1f3c56', '#a5d4ea');
+  p.fillRect(0, 0, 280, 280);
+  p.translate(140, 140);
+  p.rotate(-0.062);
+  p.translate(-140, -140);
+  // Short, irregular spikes behind the orange shell and high red-lined collar.
+  fill(
+    ink,
+    'M34 107L47 81 30 88 42 61 18 52 39 48 17 30 44 31 32 8 68 20 56 -17 102 11 105 -24 158 8 183 -26 184 7 218 -5 211 15 239 14 230 31 262 29 237 49 256 60 226 63 248 88 226 80 235 114 202 132 64 139Z',
+  );
+  fill('#202740', 'M31 32L68 47 43 17 87 30 70 0 110 25 111 -9 152 12 103 19 75 45 46 59Z');
+  fill('#383d50', 'M74 11L103 21 86 20ZM129 8L165 11 180 -9 169 14 155 17Z');
+  fill('#172032', 'M-15 181Q5 142 99 143H189Q274 146 300 184L290 308H-10Z', 6);
+  fill(
+    wash(17, 135, 228, 241, '#811b3d', '#ef3c4b'),
+    'M-9 185Q5 150 77 148L207 149Q270 151 289 185Q242 228 140 265Q52 240 -9 185Z',
+    3,
+  );
+  fill('#56142b', 'M11 179L77 181 97 245 37 216ZM186 150L248 170 215 237 157 263Z');
+  fill('#13182b', 'M87 204L196 184 207 258 161 276 102 254Z', 4);
+  const shell = fill(
+    wash(67, 38, 188, 212, '#ffab4b', '#ed6a20'),
+    'M135 18C191 18 221 51 220 118Q220 175 183 225Q155 263 119 247Q77 219 62 161C46 73 69 19 135 18Z',
+    5,
+  );
+  p.save();
+  p.clip(shell);
+  fill('#aa421c', 'M219 62L234 126 224 222 141 271 103 240Q167 250 206 113L205 136Z');
+  fill('#642520', 'M221 119L221 210 155 271 129 253Q198 228 221 119Z');
+  fill('#ffba5d', 'M63 123Q49 23 138 18Q195 14 212 67Q187 25 134 26Q61 29 63 123Z');
+  // Wind a single groove outwards. The aperture is to the viewer's left,
+  // and the outer turns follow the sloping planes of the jaw.
+  p.beginPath();
+  for (let i = 0; i < 590; i++) {
+    const angle = (i * tau) / 80 - pi;
+    const r = 6 + (i * 18.4) / 80;
+    const x = 101 + r * (0.31 + 0.76 * Math.cos(angle) - 0.13 * Math.sin(angle));
+    const y = 134 + r * (1.08 * Math.sin(angle) - 0.015);
+    if (!i) p.moveTo(x, y);
+    else p.lineTo(x, y);
+  }
+  p.lineWidth = 2.5;
+  p.shadowColor = '#ffcd8160';
+  p.shadowOffsetY = 4;
+  p.strokeStyle = '#742713';
+  p.stroke();
+  p.restore();
+  fill('#8c3418', 'M84 133Q85 115 101 116Q119 116 118 135Q116 153 99 151Q83 149 84 133Z');
+  fill('#05050c', 'M87 134Q86 120 101 119Q116 119 116 134Q115 149 101 149Q87 148 87 134Z');
+  fill('#293449', 'M-12 174Q49 230 137 256Q237 231 292 174V308H-10Z', 4);
+  fill('#131b2c', 'M-9 194Q73 252 161 268Q248 233 282 202L261 281H90Z');
+  fill('#ae3042', 'M96 242L102 244 106 280 100 280Z');
 }
 
 function drawItachiFace(p, ink, fill, wash) {
@@ -403,7 +462,7 @@ function duelPerception(b, f) {
   };
 }
 
-function duelMeters(b, f, pulse, veil) {
+function duelMeters(b, f, pulse, veil, privateView) {
   const { hp, energy } = veil || f;
   const life = clamp(hp / 100, 0, 1);
   const power = clamp(energy / 100, 0, 1);
@@ -452,14 +511,17 @@ function duelMeters(b, f, pulse, veil) {
   }
   const whis = f.id === 1;
   if (f.id >= 2) {
-    const costs = [KI_COST.amaterasu, KI_COST.susanoo];
+    const costs =
+      f.id === 4
+        ? ['fan', 'super', 'nova'].map((key) => riftCost(f, key, b.realm))
+        : [KI_COST.amaterasu, KI_COST.susanoo];
     if (f.id === 2 && b.gravityKit) costs.push(KI_COST.pull);
     for (const cost of costs) {
       const x = 94 + 3.57 * cost;
       poly(black, x + 3, 57, x + 6, 57, x - 1, 69, x - 4, 69);
       if (energy >= cost)
         poly(
-          cost === KI_COST.amaterasu ? '#ff739b' : '#f4d7ff',
+          f.id === 4 ? '#ffd197' : cost === KI_COST.amaterasu ? '#ff739b' : '#f4d7ff',
           x + 4,
           55,
           x + 1,
@@ -471,44 +533,72 @@ function duelMeters(b, f, pulse, veil) {
         );
     }
   }
-  if (f.id !== 0 && !(f.id === 3 && f.suppressed)) {
-    const cost = whis ? REWIND_COST : f.id === 3 ? FLIGHT_COST : b.swapCost();
+  if (f.id !== 0 && !(f.id >= 3 && f.suppressed)) {
+    const cost =
+      f.id === 4
+        ? riftCost(f, 'step', b.realm)
+        : whis
+          ? REWIND_COST
+          : f.id === 3
+            ? FLIGHT_COST
+            : b.swapCost();
     const x = 94 + 3.57 * cost;
-    const lit = energy >= cost;
+    const lit =
+      energy >= cost && !(b.kamuiUpdate && f.id === 4 && (f.kamuiCD || b.realm || f.riftEscape));
     poly(black, x, 54, x + 7, 63, x, 72, x - 7, 63);
     poly(lit ? '#fff7ff' : '#bc94fa', x, 56, x + 5, 63, x, 70, x - 5, 63);
     poly(lit ? '#d16bff' : '#322948', x, 59, x + 3, 63, x, 67, x - 3, 63);
     if (lit) glow(x, 63, 21, '#d79bff', 0.4 + 0.32 * pulse, 12);
   }
-  // Suppression restores normal guard fatigue in place of the shield meter.
-  const shield = whis && !f.suppressed;
-  const eyeMeter = f.id === 3 && !f.suppressed;
-  const guard = clamp(
-    eyeMeter
-      ? 1 - f.eyeCD / 360
-      : shield
-        ? f.barrier > 0
-          ? f.barrier / 120
-          : 1 - (f.barrierCD || 0) / 360
-        : 1 - f.guard / 60,
-    0,
-    1,
-  );
-  const defensive = eyeMeter
-    ? ['#ffd1a8', '#ff6b4c', '#bd002d']
-    : !shield
-      ? ['#ffea83', '#ff9d27', '#ec5614']
-      : f.barrier > 0
-        ? ['#fffefb', '#89fbff', '#17cfeb']
-        : ['#e5dcff', '#bb8bff', '#7c4ff2'];
-  const dash = clamp(1 - f.cd / 28, 0, 1);
-  duelRibbon(86, 71, 134, 10, 8, black);
-  duelRibbon(86, 73, 128, 6, 5, shield ? '#302848' : '#60351e');
-  duelRibbon(86, 73, 128 * guard, 6, 5, shade(0, 73, 0, 79, defensive));
-  for (let i = 0; i < 4; i++) {
-    const x = 113 + i * 24;
-    poly(black, x, 72, x + 2, 72, x - 2, 80, x - 4, 80);
+  // E consumes only chakra. Suppression still restores ordinary guard fatigue.
+  if (f.id !== 4 || f.suppressed || !b.kamuiUpdate) {
+    const shield = whis && !f.suppressed;
+    const eyeMeter = f.id === 3 && !f.suppressed;
+    const guard = clamp(
+      f.id === 4 && !f.suppressed && privateView
+        ? 1 - (f.phaseTicks || 0) / 300
+        : eyeMeter
+          ? 1 - f.eyeCD / 360
+          : shield
+            ? f.barrier > 0
+              ? f.barrier / 120
+              : 1 - (f.barrierCD || 0) / 360
+            : 1 - f.guard / 60,
+      0,
+      1,
+    );
+    const defensive = eyeMeter
+      ? ['#ffd1a8', '#ff6b4c', '#bd002d']
+      : !shield
+        ? ['#ffea83', '#ff9d27', '#ec5614']
+        : f.barrier > 0
+          ? ['#fffefb', '#89fbff', '#17cfeb']
+          : ['#e5dcff', '#bb8bff', '#7c4ff2'];
+    duelRibbon(86, 71, 134, 10, 8, black);
+    duelRibbon(86, 73, 128, 6, 5, shield ? '#302848' : '#60351e');
+    duelRibbon(86, 73, 128 * guard, 6, 5, shade(0, 73, 0, 79, defensive));
+    for (let i = 0; i < 4; i++) {
+      const x = 113 + i * 24;
+      poly(black, x, 72, x + 2, 72, x - 2, 80, x - 4, 80);
+    }
+  } else if (f.kamuiCD) {
+    duelInk(91, 70, 118, 16, '#1c0f19f0', 28);
+    c.save();
+    c.scale(f.side, 1);
+    txt(
+      'RIFT  ' + duelSeconds(f.kamuiCD),
+      150 * f.side,
+      78,
+      14,
+      '#ffc287',
+      'center',
+      display,
+      1,
+      0.08,
+    );
+    c.restore();
   }
+  const dash = clamp(1 - f.cd / 28, 0, 1);
   for (let i = 0; i < 5; i++) {
     const x = 220 + i * 9;
     poly(black, x, 71, x + 12, 71, x + 5, 81, x - 7, 81);
@@ -705,14 +795,56 @@ function duelGuard(f, side, controls) {
   c.restore();
 }
 
-function duelEye(f, side, pulse, controls, rival) {
+function duelSeconds(ticks) {
+  return (Math.ceil(ticks / 6) / 10).toFixed(1) + 's';
+}
+
+// On a shared screen or the rival's display, keep the sigil static.
+function duelPhase(b, f, side, controls, privateView) {
+  const ticks = privateView && f.phaseTicks;
+  const key = controls === null ? '' : ['E', '0', 'RT'][controls] + '  ';
+  const label = ticks
+    ? b.kamuiUpdate
+      ? 'PHASED'
+      : 'KAMUI  ' + duelSeconds(300 - ticks)
+    : f.riftEscape
+      ? controls === null
+        ? 'ESCAPING'
+        : ['S+U', '↓+4', '↓+X'][controls] + '  EXIT'
+      : privateView && f.guardLatch && controls !== null
+        ? 'RELEASE ' + ['E', '0', 'RT'][controls]
+        : b.realm && controls !== null
+          ? ['W+I', '↑+5', '↑+Y'][controls] + '  RETURN'
+          : key + 'KAMUI';
+  c.save();
+  c.translate(308, 22);
+  if (ticks) {
+    c.rotate(ticks / 14);
+    glow(0, 0, 26, '#ff8d39', 0.45, 16);
+  }
+  duelDisk(11, '#110e19');
+  for (let i = 0; i < 5; i++) {
+    c.rotate(pi);
+    duelArc(9 - i * 1.35, 0, pi, i === 4 ? '#ffe99f' : '#ff9549', 1.75);
+    c.translate(-1.35, 0);
+  }
+  c.restore();
+  c.save();
+  c.scale(side, 1);
+  txt(label, 394 * side, 22, 16, ticks ? '#fff6c2' : '#ffbe7a', 'center', display, 2, 0.09);
+  c.restore();
+}
+
+function duelEye(f, side, pulse, controls, rival, mirrorUpdate) {
   // On a shared screen, only use the visible reaction. Checking the hidden
   // body here would give away a double the first time the rival hits it.
   const counter = controls !== null && f.mode === 'hit' && f.stun > 0 && f.hp > 0;
-  const near = counter && counterRange(f, rival);
+  const near = counter && (mirrorUpdate || counterRange(f, rival));
   const cost = costOf(3, 'barrage');
   const distant = controls !== null && separation(f, rival) > EYE_RANGE;
-  const ready = counter ? near && f.energy >= COUNTER_COST : f.energy >= cost && !f.eyeCD && !distant;
+  const ready = counter
+    ? near && f.energy >= COUNTER_COST
+    : f.energy >= cost && !f.eyeCD && !distant;
   const chord = counter ? ['W+U', '↑+4', '↑+X'] : ['W+I', '↑+5', '↑+Y'];
   const key = controls === null ? '' : chord[controls] + '  ';
   const cooldown = f.eyeCD ? '  ' + (Math.ceil(f.eyeCD / 6) / 10).toFixed(1) + 's' : '';
@@ -729,7 +861,7 @@ function duelEye(f, side, pulse, controls, rival) {
       ? !near
         ? 'OUT OF RANGE'
         : ready
-          ? key + 'COUNTER'
+          ? key + (mirrorUpdate ? 'MIRROR' : 'COUNTER')
           : 'NEED ' + COUNTER_COST + ' CHAKRA'
       : cooldown
         ? 'EYE RECOVERY' + cooldown
@@ -750,9 +882,9 @@ function duelEye(f, side, pulse, controls, rival) {
   c.restore();
 }
 
-function duelCaptive(f, side) {
-  const remaining = f.mindPause || f.tsuku;
-  const duration = f.mindPause ? PAUSE_TICKS : EYE_DURATION;
+function duelCaptive(f, side, mirror = null) {
+  const remaining = mirror?.left || f.mindPause || f.tsuku;
+  const duration = mirror ? MIRROR_TICKS : f.mindPause ? PAUSE_TICKS : EYE_DURATION;
   c.save();
   c.translate(62, 52);
   c.scale(0.91, 0.91);
@@ -773,7 +905,9 @@ function duelCaptive(f, side) {
   c.save();
   c.scale(side, 1);
   txt(
-    (f.mindPause ? 'GENJUTSU  ' : 'TSUKUYOMI  ') + (Math.ceil(remaining / 6) / 10).toFixed(1) + 's',
+    (mirror ? 'MIRROR  ' : f.mindPause ? 'GENJUTSU  ' : 'TSUKUYOMI  ') +
+      (Math.ceil(remaining / 6) / 10).toFixed(1) +
+      's',
     192 * side,
     97,
     16,
@@ -935,7 +1069,11 @@ function duelEscapePrompt(f, controls, side) {
       ? ['S+U', '↓+4', '↓+X']
       : ['W+L / S+U', '↑+3 / ↓+4', '↓+X'];
   const key = keys[controls];
-  const action = f.tsuku ? 'BREAK' : f.stun ? 'ESCAPE' : ['WARP', 'SHIELD', 'SWAP', 'CROWS'][f.id];
+  const action = f.tsuku
+    ? 'BREAK'
+    : f.stun
+      ? 'ESCAPE'
+      : ['WARP', 'SHIELD', 'SWAP', 'CROWS', 'ESCAPE'][f.id];
   const left = f.id ? 413 : 377;
   c.save();
   duelInk(left - 5, 74, 560 - left, 23, '#080d1af5', 81);
@@ -1049,17 +1187,25 @@ function duelSide(b, f, index, pulse) {
   duelInk(278, 69, 95, 17, '#10101af0', 41);
   const rival = b.p[1 - index];
   const choice = f.id === 2 && controls !== null && !b.ending && rival.genjutsu;
-  duelMeters(b, perceived, pulse, veil);
+  const privateView = local && b.kind !== 1;
+  duelMeters(b, perceived, pulse, veil, privateView);
   const combo = !b.ending && !f.tsuku && !f.mindPause && inCombo(f, rival);
   let escape, preview;
-  if (f.id === 3) {
+  if (f.id === 4) {
+    escape =
+      !f.suppressed &&
+      !f.riftEscape &&
+      (!b.kamuiUpdate || (!f.kamuiCD && !b.realm)) &&
+      f.mode !== 'down' &&
+      shown.energy >= riftCost(f, 'step', b.realm);
+    if (f.suppressed) duelGuard(f, side, controls);
+    else duelPhase(b, f, side, controls, privateView);
+  } else if (f.id === 3) {
     escape = !f.suppressed && shown.energy >= FLIGHT_COST && !f.flight;
-    // Sasuke can still resist the false pause. Keep the eye recovery meter
-    // and crow escape, but never suggest a W+U counter against him.
     if (f.suppressed) duelGuard(f, side, controls);
     else {
-      const immune = shown.stun && b.piercesGenjutsu(rival);
-      duelEye(shown, side, pulse, immune ? null : controls, rival);
+      const immune = !b.mirrorUpdate && shown.stun && b.piercesGenjutsu(rival);
+      duelEye(shown, side, pulse, immune ? null : controls, rival, b.mirrorUpdate);
     }
   } else if (f.id === 2) {
     const available = !b.ending && f.hp > 0 && f.mode !== 'down';
@@ -1094,7 +1240,7 @@ function duelSide(b, f, index, pulse) {
     (rival.phantom || rival.falseSecurity) &&
     !b.seesDeception(rival);
   if (f.suppressed && !b.ending) {
-    const sealed = ['WARP', 'INSTINCT', '', 'JUTSU'][f.id] + ' SEALED';
+    const sealed = ['WARP', 'INSTINCT', '', 'JUTSU', 'KAMUI'][f.id] + ' SEALED';
     duelGenjutsuTimer(side, sealed, f.suppressed, SUPPRESSION_TICKS);
   } else if (privateTimer) {
     // Keep the name of the deception off the victim’s screen.
@@ -1172,6 +1318,7 @@ function duelSide(b, f, index, pulse) {
   duelMedallion(perceived, side, pulse);
   // Both sides see Tsukuyomi's clock. Only the caster sees a false pause countdown.
   if ((f.tsuku || (f.mindPause && !local)) && !b.ending) duelCaptive(f, side);
+  else if (b.mirror?.target === f && !b.ending) duelCaptive(f, side, b.mirror);
   for (let i = 0; i < 2; i++) duelGem(551 + i * 22, b.score[index] > i);
   const ready = f.assistCD <= 0;
   const hue = ready ? colors[f.id] : '#a3a2b5';
@@ -1201,11 +1348,13 @@ function duelSide(b, f, index, pulse) {
     0.13,
   );
   txt(
-    (f.mode === 'charge' ? 'CHARGE ' : f.id === 3 ? 'CHAKRA ' : 'KI ') + Math.floor(shown.energy),
+    (f.mode === 'charge' ? 'CHARGE ' : f.id >= 3 ? 'CHAKRA ' : 'KI ') + Math.floor(shown.energy),
     side * 460,
     64,
     15,
-    shown.energy >= costOf(f.id, 'super') ? '#c2fcff' : '#aeaabd',
+    shown.energy >= (f.id === 4 ? riftCost(f, 'super', b.realm) : costOf(f.id, 'super'))
+      ? '#c2fcff'
+      : '#aeaabd',
     align,
     display,
     3,
@@ -1276,6 +1425,15 @@ function duelClock(b, pulse) {
     duelRibbon(-25, 26, 50 * clamp(b.clock / 5940, 0, 1), 2, 2, urgent ? '#ff6d3e' : '#68eaff');
   }
   c.restore();
+  const solo = b.kamuiUpdate && b.p.find((f) => f.riftAxis);
+  const time = b.realm || solo?.riftEscape;
+  if (time > 0 && !b.ending) {
+    const total = solo ? KAMUI_SOLO : b.kamuiUpdate ? KAMUI_SHARED : 480;
+    const label = solo ? 'SOLO KAMUI  ' : 'KAMUI DIMENSION  ';
+    duelInk(531, 101, 226, 25, '#170c24ed', 44);
+    duelRibbon(540, 125, (200 * time) / total, 3, 3, '#ff914b');
+    txt(label + duelSeconds(time), 640, 114, 16, '#ffd293', 'center', display, 2, 0.1);
+  }
 }
 
 function duelCombo(f, index, below) {

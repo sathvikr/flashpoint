@@ -9,6 +9,7 @@ window.makeComposite = (renderer, matte) => {
     nearFar = new T.Vector2(),
     focus = new T.Vector2();
   const illusion = new T.Vector2();
+  const fold = new T.Vector4();
   const impact = new T.Vector3(),
     light = new T.Vector3();
   const depth = new T.DepthTexture(16, 9, T.UnsignedInt248Type);
@@ -166,6 +167,7 @@ window.makeComposite = (renderer, matte) => {
     uniform vec2 clipRange, focusRange;
     uniform vec3 action;
     uniform vec2 dream;
+    uniform vec4 fold;
     uniform float storm, captivity;
     uniform vec3 backdrop;
     uniform vec2 ringAngle;
@@ -195,6 +197,16 @@ window.makeComposite = (renderer, matte) => {
         float r=length(iris);
         float twist=dream.x*(.052*sin(11.*r-dream.y*3.4)+.08*cos(dream.y*2.9))*(.32+.68*r);
         eyeUV=clamp(.5+mat2(cos(twist),sin(twist),-sin(twist),cos(twist))*iris/vec2(1.78,1.),.001,.999);
+      }
+      // Bend the actual scene through the contact point. Ordinary phasing
+      // leaves the frame untouched so a feint has no tell before impact.
+      if(fold.z>0.) {
+        vec2 aspect=vec2(pixel.y/pixel.x,1.);
+        vec2 d=(eyeUV-fold.xy)*aspect;
+        float u=max(0.,1.-length(d)/fold.z);
+        float turn=fold.w*u*u;
+        mat2 twist=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));
+        eyeUV=clamp(fold.xy+twist*d*(1.+.14*u*abs(fold.w))/aspect,.001,.999);
       }
       vec4 sampleColor=texture2D(source,eyeUV);
       vec3 col=sampleColor.rgb;
@@ -331,6 +343,7 @@ window.makeComposite = (renderer, matte) => {
       focusRange: focus,
       action: impact,
       dream: illusion,
+      fold,
       storm: 0,
       captivity: 0,
       backdrop: new T.Color(),
@@ -348,7 +361,7 @@ window.makeComposite = (renderer, matte) => {
       return;
     }
     renderer.getDrawingBufferSize(size);
-    const w = size.x,
+    const w = b.split ? size.x / 2 : size.x,
       h = size.y;
     if (target.width !== w || target.height !== h) {
       target.setSize(w, h);
@@ -367,7 +380,7 @@ window.makeComposite = (renderer, matte) => {
     }
     matte.value = 0;
     print.material.uniforms.backdrop.value.setHex(
-      portrait ? [0xffa548, 0x53dfff, 0xa484ff, 0xff4238][b.p[0].id] : 0,
+      portrait ? [0xffa548, 0x53dfff, 0xa484ff, 0xff4238, 0xff9343][b.p[0].id] : 0,
     );
     if (portrait) {
       const angle = time * 0.00165 + b.p[0].id * 2.06;
@@ -402,7 +415,9 @@ window.makeComposite = (renderer, matte) => {
       d = rigs[b.p[1].id].root.position;
     const distance = close
       ? 2.1
-      : Math.max(camera.position.distanceTo(a), camera.position.distanceTo(d));
+      : b.solo
+        ? camera.position.distanceTo(b.localSeat ? d : a)
+        : Math.max(camera.position.distanceTo(a), camera.position.distanceTo(d));
     nearFar.set(camera.near, camera.far);
     focus.set(distance, portrait ? 0.59 : close ? 1 : 0.08);
     const pulse =
@@ -419,6 +434,30 @@ window.makeComposite = (renderer, matte) => {
       0.5 + 0.5 * light.y,
       Math.max(pulse * 0.78, b.p.some((f) => f.hidden) ? 0.67 : 0),
     );
+    fold.z = 0;
+    if (!b.cut && !portrait && !captiveView(b)) {
+      for (const e of b.fx) {
+        const cross = e.type === 'absorb' || e.type === 'unfold';
+        if (!cross && e.type !== 'phase' && e.type !== 'rift') continue;
+        light.set(e.x / 143, e.y / 143, e.z / 143).applyMatrix4(camera.matrixWorldInverse);
+        if (light.z > -0.15) continue;
+        const radius = cross ? 2.3 : e.type === 'phase' ? 0.52 : 1.32;
+        const width = Math.min(
+          0.56,
+          (0.5 * camera.projectionMatrix.elements[5] * radius) / -light.z,
+        );
+        light.applyMatrix4(camera.projectionMatrix);
+        const u = (e.t + (b.stop ? 0 : time - b.time)) / e.life;
+        const strength = (cross ? 3.45 : 2.14) * (1 - T.MathUtils.smoothstep(u, 0, 0.68));
+        if (width * strength < fold.z * Math.abs(fold.w)) continue;
+        fold.set(
+          0.5 + 0.5 * light.x,
+          0.5 + 0.5 * light.y,
+          width,
+          e.type === 'unfold' ? -strength : strength,
+        );
+      }
+    }
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
     function filter(mesh, out, input) {

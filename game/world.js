@@ -1688,6 +1688,199 @@ window.makeWorld3D = function makeWorld3D(scene) {
   swords.frustumCulled = false;
   scene.add(swords);
 
+  // The duel still uses the ordinary arena coordinates. The broken colonnade
+  // floats beyond all four limits so it never occludes a fighter in a corner.
+  const dimension = new T.Group();
+  dimension.name = 'The hollow between worlds';
+  dimension.visible = false;
+  scene.add(dimension);
+  const realmUniforms = { time: clock, paint: { value: wash } };
+  const abyss = new T.Mesh(
+    sky.geometry,
+    new T.ShaderMaterial({
+      uniforms: realmUniforms,
+      side: T.BackSide,
+      depthWrite: false,
+      vertexShader: sky.material.vertexShader,
+      fragmentShader: `
+        uniform sampler2D paint;
+        uniform float time;
+        varying vec3 ray;
+        void main() {
+          vec3 d=normalize(ray);
+          vec2 orbit=d.xz/(.56+abs(d.y));
+          float a=.64*length(orbit)+.026*time;
+          vec2 p=mat2(cos(a),sin(a),-sin(a),cos(a))*orbit;
+          vec3 cloud=texture2D(paint,p*.58+time*.007).rgb;
+          vec3 billow=texture2D(paint,p*1.72+cloud.rg*.2-time*.009).rgb;
+          float mist=cloud.r+.41*cloud.g+.47*billow.r+.15*billow.g-.74;
+          float height=d.y+.086*mist;
+          vec3 col=mix(vec3(.018,.016,.085),vec3(.183,.125,.379),1.-smoothstep(.0,.46,abs(height)));
+          col+=vec3(.352,.26,.61)*smoothstep(-.12,.27,mist)*exp(-3.4*abs(height));
+          // The far pool of light passes below the broken islands.
+          col+=vec3(.18,.55,.63)*exp(-14.*abs(height+.108));
+          col+=vec3(.09,.065,.218)*exp(-25.*abs(height-.054));
+          float stars=texture2D(paint,p*2.31).a;
+          col+=vec3(.52,.73,1.)*smoothstep(.861,1.,stars)*smoothstep(.06,.24,abs(d.y));
+          // A fixed star and vapor trail allow the player to read camera turns.
+          float r=length(d-normalize(vec3(-.44,.165,-1.)));
+          col+=vec3(.21,.29,.41)*exp(-5.3*r);
+          col=mix(vec3(.075,.059,.186),col,smoothstep(.08,.085,r));
+          col+=vec3(.68,.81,.99)*exp(-167.*abs(r-.083))*(.79+.46*billow.r);
+          gl_FragColor=vec4(col,1.);
+          ${outputPaint}
+        }`,
+    }),
+  );
+  abyss.frustumCulled = false;
+  abyss.renderOrder = -10;
+  dimension.add(abyss);
+
+  // Large interlocking slabs, worn seams and a recessed seal. All line widths
+  // adapt to the camera so the platform reads from close-ups to wide shots.
+  const platform = new T.Mesh(
+    new T.BoxGeometry(22.8, 2.6, 15.6),
+    new T.ShaderMaterial({
+      uniforms: realmUniforms,
+      vertexShader: `
+        varying vec3 p,n;
+        void main(){
+          p=(modelMatrix*vec4(position,1.)).xyz;
+          n=normal;
+          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+        }`,
+      fragmentShader: `
+        uniform sampler2D paint;
+        uniform float time;
+        varying vec3 p,n;
+        void main(){
+          vec2 uv=n.y>.5 ? p.xz : vec2(p.x+p.z,p.y);
+          vec3 stain=texture2D(paint,uv*.109).rgb;
+          vec3 grain=texture2D(paint,uv*.58+.061*stain.rg).rgb;
+          float rock=stain.r+.35*grain.r+.53*stain.g+.38*grain.g-.86;
+          vec2 q=uv/2.6;
+          q.x+=.5*mod(floor(q.y),2.);
+          vec2 tile=abs(fract(q)-.5);
+          float seam=(.5-max(tile.x,tile.y))*2.6+.016*(grain.g-.41);
+          float aa=min(.042,max(.002,length(fwidth(uv))*.46));
+          float shade=fract(dot(floor(q),vec2(.354,.742)));
+          vec3 col=mix(vec3(.25,.26,.4),vec3(.428,.477,.635),shade*.31+.32);
+          col+=.102*rock+.019*smoothstep(.47,.52,grain.r)+.035*smoothstep(.41,.46,stain.r);
+          col+=vec3(.06,.09,.12)*(1.-smoothstep(.024,.038+aa,seam));
+          col*=.43+.57*smoothstep(.009-aa,.016+aa,seam);
+          float rim=min(11.4-abs(p.x),7.8-abs(p.z));
+          float edge=n.y>.5?rim:-p.y;
+          float radial=length(uv);
+          float angle=atan(uv.y,uv.x);
+          float spiral=abs(fract(3.*angle/6.2831853-.27*radial)-.5)*radial;
+          float line=min(abs(radial-3.48),abs(radial-3.23));
+          line=min(line,max(abs(radial-3.354),.048-.055*cos(angle*48.)));
+          line=min(line,max(spiral,radial-2.96));
+          line=min(line,abs(edge-.33));
+          line=min(line,abs(edge-.42));
+          line+=.022*(grain.r-.4);
+          col=mix(col,vec3(.13,.126,.242),.71*(1.-smoothstep(.036-aa,.042+aa,line)));
+          col+=vec3(.22,.26,.42)*(1.-smoothstep(.009-aa,.014+aa,line))*smoothstep(.29,.42,stain.g);
+          col+=vec3(.06,.076,.18)*(1.-smoothstep(.0,.35,abs(edge-.37)));
+          if(n.y<.5)col*=vec3(.31,.42,.56);
+          col+=vec3(.41,.69,.92)*exp(-47.*abs(edge-.08))*(.82+.18*sin(uv.x*2.-time*2.));
+          col+=vec3(.06,.097,.14)*smoothstep(3.,16.,distance(cameraPosition,p));
+          gl_FragColor=vec4(col,1.);
+          ${outputPaint}
+        }`,
+    }),
+  );
+  platform.position.y = -1.3;
+  platform.name = 'Sunken seal';
+  dimension.add(platform);
+
+  // One instanced batch for the suspended stone ranks and all the detached
+  // fragments. Their drift is a function of fight time, including rollback.
+  const islands = new T.InstancedMesh(
+    new T.BoxGeometry(1, 1, 1),
+    new T.ShaderMaterial({
+      uniforms: realmUniforms,
+      vertexShader: `
+        uniform float time;
+        varying vec3 n,p;
+        varying vec4 slab;
+        void main() {
+          vec3 anchor=instanceMatrix[3].xyz;
+          float seed=anchor.x+anchor.z*1.23;
+          vec3 dim=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+          p=(instanceMatrix*vec4(position,1.)).xyz;
+          p.y+=sin(time*(.39+.12*cos(seed))+seed)*(.39+.15*sin(seed));
+          // Sink only the near side of the ring during long camera retreats.
+          p.y-=max(0.,dot(cameraPosition.xz,normalize(anchor.xz))-length(anchor.xz)+4.)*6.;
+          n=mat3(instanceMatrix)*normal/dot(dim,abs(normal));
+          vec3 d=position*dim;
+          vec3 plane=vec3(1.)-abs(normal);
+          slab=abs(normal.y)>.5 ? vec4(d.xz,.5*dim.xz)
+              : vec4(dot(d.xz,plane.xz),d.y,.5*dot(dim.xz,plane.xz),.5*dim.y);
+          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+        }`,
+      fragmentShader: `
+        uniform sampler2D paint;
+        varying vec3 n,p;
+        varying vec4 slab;
+        void main() {
+          vec2 edge=slab.zw-abs(slab.xy);
+          float top=step(.5,n.y);
+          vec2 st=abs(n.y)>.5 ? p.xz : vec2(n.z*p.x-n.x*p.z,p.y*.44);
+          vec3 broad=texture2D(paint,st*.127).rgb;
+          vec3 dry=texture2D(paint,st*.56+broad.rg*.12).rgb;
+          float grain=dot(broad.rg+dry.rg,vec2(.64,.26))-.716;
+          float key=dot(n,normalize(vec3(-.57,1.,.31)));
+          vec3 col=mix(vec3(.067,.054,.148),vec3(.197,.211,.367),smoothstep(.0,.26,key));
+          col+=vec3(.24,.317,.354)*top+grain*.14;
+          col+=.05*step(.475,dry.g+.092*broad.r);
+          float aa=min(.14,length(fwidth(st))*.58);
+          col+=vec3(.14,.198,.275)*(1.-smoothstep(.019,.062+aa,min(edge.x,edge.y)));
+          float h=slab.w-slab.y;
+          float band=min(abs(h-.37),abs(h-.53));
+          band=min(band,max(abs(edge.x-.135),.38-h));
+          band=max(band,.102-edge.x);
+          float line=abs(fract(h*.177+.39)-.5)*5.65;
+          col*=.56+.44*smoothstep(.012,.06+aa,line+.082*grain);
+          col+=vec3(.26,.42,.68)*(1.-smoothstep(.012,.041+aa,band))*(.35+.65*smoothstep(.29,.48,broad.r));
+          float haze=smoothstep(12.,72.,distance(cameraPosition,p));
+          col=mix(col,vec3(.401,.441,.661),haze*.95);
+          col+=vec3(.095,.20,.285)*(1.-smoothstep(-10.,.6,p.y+.99*grain));
+          gl_FragColor=vec4(col,1.);
+          ${outputPaint}
+        }`,
+    }),
+    240,
+  );
+  islands.frustumCulled = false;
+  islands.name = 'Drifting monoliths';
+  const pose = new T.Object3D();
+  let blocks = 0;
+  for (let i = 0; i < 80; i++) {
+    const a = i * 2.4;
+    const r = range(18, 22) + 16 * (i % 4);
+    const x = cos(a) * r,
+      z = sin(a) * r;
+    const w = range(1.9, 5.2);
+    const h = range(6, 19);
+    const y = range(-5.8, 5.8) + (i % 4) * range(0, 3.7);
+    for (let j = 0; j < 3; j++) {
+      const d = range(0.11, 0.59);
+      if (!j) {
+        pose.position.set(x, y - h * 0.5, z);
+        pose.rotation.set(0, range(-0.19, 0.19), 0);
+        pose.scale.set(w, h, w * range(0.62, 1.13));
+      } else {
+        pose.position.set(x + range(-3.2, 3.2), y + range(1, 4.2), z + range(-3.2, 3.2));
+        pose.rotation.set(range(-0.38, 0.38), a, range(-0.51, 0.51));
+        pose.scale.set(d, d * range(0.56, 1.6), d);
+      }
+      pose.updateMatrix();
+      islands.setMatrixAt(blocks++, pose.matrix);
+    }
+  }
+  dimension.add(islands);
+
   return function updateWorld(seconds, portrait = false, b, target, privateView) {
     swords.visible = !!target;
     eclipse.visible = !!privateView;
@@ -1697,7 +1890,8 @@ window.makeWorld3D = function makeWorld3D(scene) {
       swords.material.uniforms.shared.value = privateView ? 0 : 1;
     }
     clock.value = seconds;
-    courtDetails(b, seconds * 60, privateView);
+    dimension.visible = !portrait && !privateView && b.realm > 0;
+    courtDetails(b, seconds * 60, privateView || dimension.visible);
     const age = b.beat ? seconds * 60 - b.beat.at : 0;
     const cheer = b.ending ? 1.12 : b.beat?.launch ? 1 : b.beat?.guard ? 0 : 0.31;
     stadium.material.uniforms.cheer.value =
@@ -1711,7 +1905,7 @@ window.makeWorld3D = function makeWorld3D(scene) {
         : 0;
     portraitWorld.visible = portrait;
     // The location is purely visual and never enters a rollback snapshot.
-    const field = !portrait && !privateView;
+    const field = !portrait && !privateView && !dimension.visible;
     const court = field && arenaIndex === 1;
     if (daylight[0].visible !== court) daylight.forEach((mesh) => (mesh.visible = court));
     falls(field && !court, b);

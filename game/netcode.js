@@ -113,14 +113,14 @@ class NetMatch {
   snapshot() {
     const b = this.battle;
     const copy = (item) => ({ ...item });
+    const copyActor = (f) =>
+      Object.assign(Object.create(Object.getPrototypeOf(f)), f, {
+        followUps: f.followUps.slice(),
+        trail: f.trail.map(copy),
+      });
     const actors = b.p.map((f) => ({
       ...f,
-      veil:
-        f.veil &&
-        Object.assign(Object.create(Object.getPrototypeOf(f.veil)), f.veil, {
-          followUps: f.veil.followUps.slice(),
-          trail: f.veil.trail.map(copy),
-        }),
+      veil: f.veil && copyActor(f.veil),
       followUps: f.followUps.slice(),
       trail: f.trail.map(copy),
     }));
@@ -133,6 +133,9 @@ class NetMatch {
       shots: b.shots.map(copy),
       fx: b.fx.map(copy),
     };
+    // Caster and target reference the permanent roster. The temporary body
+    // and its remaining lifetime belong to this predicted frame alone.
+    if (b.mirror) state.mirror = { ...b.mirror, copy: copyActor(b.mirror.copy) };
     if (b.rewind) {
       const pose = b.rewind.pose;
       state.rewind = {
@@ -147,7 +150,14 @@ class NetMatch {
     // current cut-in actor also point to those exact two Actor instances.
     Object.assign(this.battle, state);
     state.p.forEach((f, i) => {
-      for (const key of Object.keys(f)) if (!(key in actors[i])) delete f[key];
+      // JSON checkpoints also depend on insertion order. A predicted
+      // Kamui return deletes riftAxis and riftOrigin, so simply assigning
+      // the old values would move them behind later combat properties.
+      const keys = Object.keys(f);
+      const saved = Object.keys(actors[i]);
+      let j = 0;
+      while (j < keys.length && keys[j] === saved[j]) j++;
+      for (; j < keys.length; j++) delete f[keys[j]];
       Object.assign(f, actors[i]);
     });
   }
@@ -176,6 +186,13 @@ class NetMatch {
       b.rewind?.t,
       b.history[0],
     ];
+    // Keep earlier four-fighter rooms byte-compatible. The suspended
+    // field is immutable during the visit and shared by rollback states.
+    if (b.p.some((f) => f.id === 4)) state.push(b.realm, b.outside);
+    if (b.mirror) {
+      const { caster, target, ...mirror } = b.mirror;
+      state.push(caster.id, target.id, mirror);
+    }
     const text = JSON.stringify(state, (key, value) => {
       if (key === 'owner') return value.id;
       return typeof value === 'number' ? Math.round(value * 1000) : value;

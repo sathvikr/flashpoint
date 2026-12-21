@@ -9,14 +9,14 @@ const { Script } = require('node:vm');
 const { createRelay } = require('./server.cjs');
 
 const gameScript = new Script(
-  ['battle.js', 'netcode.js', 'session.js']
+  ['battle.js', 'controls.js', 'netcode.js', 'session.js']
     .map((file) => readFileSync(join(__dirname, '..', file), 'utf8'))
-    .join('\n') + '\nDuelSession',
+    .join('\n') + '\n({ DuelSession, keyboard: controls[0] })',
 );
 
 function client(server, seat, fighter, runtime = {}) {
   // Each player owns a separate game runtime and a native WebSocket.
-  const DuelSession = gameScript.runInNewContext({
+  const { DuelSession, keyboard } = gameScript.runInNewContext({
     WebSocket,
     crypto,
     performance,
@@ -27,7 +27,7 @@ function client(server, seat, fighter, runtime = {}) {
     Sound: { play() {} },
     ...runtime,
   });
-  const peer = { games: [], ends: 0, failures: [] };
+  const peer = { games: [], ends: 0, failures: [], keyboard };
   peer.session = new DuelSession({
     seat,
     fighter,
@@ -129,6 +129,8 @@ async function start(peers, id) {
     assert.equal(games.at(-1).rinneganBreak, true);
     assert.equal(games.at(-1).illusoryDouble, true);
     assert.equal(games.at(-1).revealCast, true);
+    assert.equal(games.at(-1).mirrorUpdate, true);
+    assert.equal(games.at(-1).kamuiUpdate, true);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
 }
@@ -823,4 +825,344 @@ test('both seats negotiate the fourth fighter through room codes', async (t) => 
   await start(peers, 1);
   assert.equal(peers[0].games[0].p[0].id, 3);
   sameGame(peers);
+});
+
+for (const seat of [0, 1]) {
+  const role = seat ? 'guest' : 'host';
+  test('a phase fighter ' + role + ' sends a compatible ID to 3.6.2 and earlier', (t) => {
+    for (const wantHello of [true, false]) {
+      const { session, sent, failures, games } = captureHello(t, seat, 4);
+      assert.equal(sent[0].phaseKit, true);
+      if (wantHello) session.receive(JSON.stringify({ t: 'ping', at: 1, wantHello }));
+      session.receive(
+        JSON.stringify({
+          t: 'hello',
+          v: 8,
+          seat: 1 - seat,
+          fighter: 2,
+          seed: 4,
+          revealCast: wantHello,
+        }),
+      );
+      const hello = sent.filter((m) => m.t === 'hello');
+      assert.equal(hello.length, 1);
+      assert.equal(hello[0].fighter, 0);
+      assert.equal(session.phaseKit, false);
+      assert.equal(session.phaseFallback, true);
+      session.ready();
+      session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 2 }));
+      assert.deepEqual(failures, []);
+      assert.deepEqual(
+        Array.from(games[0].p, (f) => f.id),
+        seat ? [2, 0] : [0, 2],
+      );
+    }
+  });
+
+  test('the ' + role + ' can phase and release into a live combo across a room code', async (t) => {
+    const peers = await pair(t, seat ? 0 : 4);
+    peers[1].session.rival = seat ? 4 : 0;
+    await start(peers, 1);
+    for (const { games, session } of peers) {
+      assert.equal(session.phaseKit, true);
+      const game = games[0];
+      game.intro = 0;
+      game.p[0].x = -65;
+      game.p[1].x = 65;
+      assert.equal(game.p[seat].id, 4);
+    }
+    let phased = false;
+    await throughSecondCheckpoint(peers, (side, frame) => {
+      if (side !== seat) return { walk: true };
+      const game = peers[side].games[0];
+      if (frame === 13) {
+        phased = game.p[side].phaseTicks > 0;
+        assert.equal(game.p[1 - side].hp, 100, 'the opening feint dealt damage');
+      }
+      return {
+        walk: true,
+        guard: frame < 13,
+        press: [0, 12, 24, 36].includes(frame) ? 'jab' : '',
+      };
+    });
+    assert.ok(phased);
+    for (const { games } of peers) {
+      assert.equal(games[0].p[seat].phaseTicks, 0);
+      assert.ok(games[0].p[1 - seat].hp < 100);
+    }
+  });
+}
+
+test('older peers cannot inject a fifth fighter at hello or ready', (t) => {
+  const { session, failures } = captureHello(t, 0, 1);
+  const old = { t: 'hello', v: 8, seat: 1, seed: 0, fighter: 4 };
+  session.receive(JSON.stringify(old));
+  assert.deepEqual(failures, ['Both players need the same game version.']);
+  const valid = captureHello(t, 0, 1);
+  valid.session.receive(JSON.stringify({ ...old, fighter: 0 }));
+  valid.session.ready();
+  valid.session.receive(JSON.stringify({ t: 'ready', rival: 4, id: 1 }));
+  assert.deepEqual(valid.failures, ['Invalid fighter.']);
+  assert.equal(valid.games.length, 0);
+});
+
+test('realm entry suspends planted weapons on both peers until the guest returns', async (t) => {
+  const peers = await pair(t, 0);
+  peers[1].session.rival = 4;
+  await start(peers, 1);
+  for (const { games } of peers) {
+    const game = games[0];
+    game.intro = 0;
+    game.p[0].x = -65;
+    game.p[1].x = 65;
+    game.plant({ owner: game.p[0], x: 745, z: 47 });
+  }
+  let seen = 0;
+  await throughSecondCheckpoint(peers, (seat, frame) => {
+    const game = peers[seat].games[0];
+    if (frame === 66) {
+      assert.ok(game.realm > 840 && game.realm <= 900);
+      assert.equal(game.anchors.length, 0);
+      assert.equal(game.outside.anchors.length, 1);
+      seen++;
+    }
+    return { walk: true, press: seat && (frame === 0 || frame === 74) ? 'barrage' : '' };
+  });
+  assert.equal(seen, 2);
+  for (const { games } of peers) {
+    const game = games[0];
+    assert.equal(game.realm, 0);
+    assert.ok(game.p[1].kamuiCD > 0);
+    assert.equal(game.anchors.length, 1);
+    assert.equal(game.anchors[0].owner, game.p[0]);
+    assert.ok(game.anchors[0].life > 1700);
+  }
+});
+
+test('room-code Kamui dodges the second hit for either player', async (t) => {
+  for (const seat of [0, 1]) {
+    const peers = await pair(t, seat ? 0 : 4);
+    peers[1].session.rival = seat ? 4 : 0;
+    await start(peers, 1);
+    for (const { games } of peers) {
+      const b = games[0];
+      assert.equal(b.phaseOnHit, true);
+      b.intro = 0;
+      b.p[0].x = -65;
+      b.p[1].x = 65;
+    }
+    await throughSecondCheckpoint(peers, (side, t) => ({
+      walk: true,
+      guard: side === seat && t >= 6 && t < 27,
+      press: side !== seat && (t === 0 || t === 6) ? 'jab' : '',
+    }));
+    for (const { games } of peers) assert.equal(games[0].p[seat].hp, 98.68);
+  }
+});
+
+test('original 3.7 clients keep the original hit-stun rule online', (t) => {
+  const { session, games, failures } = captureHello(t, 0, 4);
+  session.receive(
+    JSON.stringify({
+      t: 'hello',
+      v: 8,
+      seat: 1,
+      fighter: 0,
+      seed: 7,
+      phaseKit: true,
+      revealCast: true,
+    }),
+  );
+  session.ready();
+  session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+  assert.deepEqual(failures, []);
+  const b = games[0];
+  assert.equal(b.phaseOnHit, false);
+  b.intro = 0;
+  b.p[0].x = -65;
+  b.p[1].x = 65;
+  for (let i = 0; i < 22; i++)
+    b.tick([{ guard: i >= 6 }, { press: i === 0 || i === 6 ? 'jab' : '' }]);
+  assert.equal(b.p[0].phaseTicks, 0);
+  assert.equal(b.p[0].hp, 96.92);
+});
+
+test('3.7.1 rooms keep the false pause and stationary charge in both seats', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, games, sent, failures } = captureHello(t, seat, 3);
+    session.receive(JSON.stringify({ t: 'ping', at: 1, wantHello: true, phaseKit: true }));
+    const { mirrorUpdate, ...hello } = sent.find((m) => m.t === 'hello');
+    assert.equal(mirrorUpdate, true);
+    session.receive(JSON.stringify({ ...hello, fighter: 0, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+    assert.deepEqual(failures, []);
+    const b = games[0];
+    assert.equal(b.phaseOnHit, true);
+    assert.equal(b.mirrorUpdate, false);
+    assert.equal(b.kamuiUpdate, false);
+    b.intro = 0;
+    const itachi = b.p[seat],
+      opponent = b.p[1 - seat];
+    const tick = (a, d) => b.tick(seat ? [d, a] : [a, d]);
+    for (let i = 0; i < 40; i++) tick({ walk: true, charge: true, dir: 1 }, {});
+    assert.equal(itachi.energy, 50);
+    b.p[0].x = -65;
+    b.p[1].x = 65;
+    itachi.z = 0;
+    for (let i = 0; i < 15; i++)
+      tick({ press: i === 6 ? 'eyeCounter' : '' }, { press: i ? '' : 'jab' });
+    assert.ok(opponent.mindPause && !b.mirror);
+  }
+});
+
+test('both room-code players see the queued strike hit its owner and can charge on the move', async (t) => {
+  for (const seat of [0, 1]) {
+    const peers = await pair(t, seat ? 0 : 3);
+    peers[1].session.rival = seat ? 3 : 0;
+    await start(peers, 1);
+    for (const { games } of peers) {
+      const b = games[0];
+      b.intro = 0;
+      b.p[0].x = -65;
+      b.p[1].x = 65;
+    }
+    let seen = 0;
+    const charging = [];
+    await throughSecondCheckpoint(peers, (i, frame) => {
+      const { games, keyboard } = peers[i];
+      const b = games[0];
+      const press = (key) =>
+        keyboard.down(key, b.p[i], key, frame, 1, b.gravityKit, b.mirrorUpdate);
+      if (i !== seat && (frame === 24 || frame === 30)) {
+        press('KeyJ');
+        keyboard.up('KeyJ');
+      }
+      // Both online seats use the primary keyboard. Tap W+U on the
+      // displayed impact, then hold D and M together after the recoil.
+      if (i === seat && frame === 33) {
+        press('KeyW');
+        press('KeyU');
+        keyboard.up('KeyU');
+        keyboard.up('KeyW');
+      }
+      if (i === seat && frame === 86) {
+        press('KeyD');
+        press('KeyM');
+      }
+      if (frame === 120) {
+        const { x, z, energy, mode } = b.p[seat];
+        assert.equal(mode, 'charge');
+        charging[i] = { x, z, energy };
+      }
+      if (frame === 60) {
+        assert.equal(b.mirror.target, b.p[1 - seat]);
+        assert.equal(b.mirror.copy.id, 0);
+        assert.equal(b.p[seat].hp, 98.68);
+        assert.equal(b.p[1 - seat].hp, 98.24);
+        seen++;
+      }
+      return keyboard.read();
+    });
+    assert.equal(seen, 2);
+    for (const [i, { games }] of peers.entries()) {
+      const b = games[0],
+        itachi = b.p[seat];
+      assert.ok(!b.mirror);
+      // A sidestep can cross world zero. Measure displacement during the
+      // same ten frames in which the meter actually increases.
+      const from = charging[i];
+      assert.ok(Math.hypot(itachi.x - from.x, itachi.z - from.z) > 65);
+      assert.ok(Math.abs(itachi.energy - from.energy - 10 / 3) < 0.002);
+      assert.equal(itachi.mode, 'charge');
+    }
+  }
+});
+
+test('3.8 rooms keep 8s shared Kamui, 42-tick escape, capped E and moving charge', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, games, sent, failures } = captureHello(t, seat, 4);
+    session.receive(JSON.stringify({ t: 'ping', at: 1, wantHello: true, phaseKit: true }));
+    const { kamuiUpdate, ...older } = sent.find((m) => m.t === 'hello');
+    assert.equal(kamuiUpdate, true);
+    session.receive(JSON.stringify({ ...older, fighter: 0, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+    assert.deepEqual(failures, []);
+    const game = games[0];
+    assert.equal(game.kamuiUpdate, false);
+    assert.equal(game.mirrorUpdate, true);
+    const tick = (input = {}) => game.tick(seat ? [{}, input] : [input, {}]);
+    game.intro = 0;
+    const obito = game.p[seat];
+    for (let i = 0; i < 45; i++) tick({ walk: true, charge: true, dir: 1 });
+    assert.ok(Math.abs(obito.energy - 60) < 0.002 && Math.abs(obito.z) > 10);
+    for (let i = 0; i < 300; i++) tick({ guard: true });
+    assert.equal(obito.phaseTicks, 300);
+    tick({ guard: true });
+    assert.equal(obito.phaseTicks, 0);
+    tick({ press: 'step' });
+    assert.equal(obito.riftEscape, 42);
+    for (let i = 0; i < 42; i++) tick();
+    assert.equal(obito.riftEscape, 0);
+    assert.ok(!obito.kamuiCD);
+    game.reset();
+    game.intro = 0;
+    game.p[0].x = -65;
+    game.p[1].x = 65;
+    tick({ press: 'barrage' });
+    for (let i = 0; i < 30 && !game.realm; i++) tick();
+    assert.equal(game.realm, 480);
+    for (let i = 0; i < 30; i++) tick(); // Finish the absorb combo before charging.
+    game.p[seat].energy = 0;
+    for (let i = 0; i < 45; i++) tick({ charge: true });
+    assert.ok(Math.abs(game.p[seat].energy - 10) < 0.002);
+  }
+});
+
+test('S+U works for host and guest, leaves kunai active and shares cooldown with W+I', async (t) => {
+  for (const seat of [0, 1]) {
+    const peers = await pair(t, seat ? 0 : 4);
+    peers[1].session.rival = seat ? 4 : 0;
+    await start(peers, 1);
+    for (const { games } of peers) {
+      const b = games[0];
+      b.intro = 0;
+      b.p[seat].energy = 20;
+      b.p[0].x = -65;
+      b.p[1].x = 65;
+      b.plant({ owner: b.p[1 - seat], x: 500, z: 220 });
+    }
+    let visits = 0;
+    await throughSecondCheckpoint(peers, (side, frame) => {
+      const { games, keyboard } = peers[side];
+      const b = games[0],
+        obito = b.p[seat];
+      if (side === seat && [0, 96, 105].includes(frame)) {
+        const chord = frame === 105 ? ['KeyW', 'KeyI'] : ['KeyS', 'KeyU'];
+        for (const code of chord) keyboard.down(code, obito, code, frame);
+        for (const code of chord) keyboard.up(code);
+      }
+      if (side === seat && frame === 1) keyboard.down('KeyM', obito, 'KeyM', frame);
+      if (side === seat && frame === 67) keyboard.up('KeyM');
+      if (frame === 75) {
+        assert.ok(obito.riftEscape > 200);
+        assert.equal(obito.energy, 100);
+        assert.equal(b.realm, 0);
+        assert.equal(b.outside, null);
+        assert.equal(b.anchors[0].life, 1800 - 75);
+        visits++;
+      }
+      return keyboard.read();
+    });
+    assert.equal(visits, 2);
+    for (const { games } of peers) {
+      const b = games[0],
+        obito = b.p[seat];
+      assert.equal(obito.riftEscape, 0);
+      assert.equal(b.realm, 0);
+      assert.equal(obito.energy, 100);
+      assert.equal(obito.kamuiCD, 66);
+    }
+  }
 });

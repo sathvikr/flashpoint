@@ -3,7 +3,8 @@
 // transforms feed the colour pass, the sun map and the shadows on the ground.
 window.makeCelLighting = (renderer, scene, matte) => {
   const T = THREE;
-  const flash = { value: new T.Vector4() },
+  const twilight = { value: 0 },
+    flash = { value: new T.Vector4() },
     sphere = { value: new T.Vector4() },
     tint = { value: new T.Color() },
     contact = { value: new T.Vector4() },
@@ -190,6 +191,11 @@ window.makeCelLighting = (renderer, scene, matte) => {
       paint += (vec3(.065,.11,.20)*cold+vec3(.235,.187,.108)*warm)*
         contour*(.36+.64*(1.-level));
     #endif
+    // The void illuminates the silhouette from below the floating court.
+    if(twilight>0.) {
+      paint*=vec3(.86,.88,1.03);
+      paint+=vec3(.08,.19,.38)*smoothstep(.57,.81,grazing)*(.64-.33*normal.y);
+    }
     // Local gold and blue light travel with the actual warp and hand joints.
     vec3 exitRay=(viewMatrix*vec4(warpLight.xyz,1.)).xyz+vViewPosition;
     float exitWeight=warpLight.w/(1.+2.75*dot(exitRay,exitRay));
@@ -278,9 +284,10 @@ window.makeCelLighting = (renderer, scene, matte) => {
       if (id === 2 || (id === 3 && (face || hair))) mat.defines.UCHIHA = 1;
       if (id === 1) mat.defines.ANGEL_RIM = 1;
       if (face && id === 1) mat.defines.ANGEL_FACE = 1;
-      // Only the full cloak has a material unique to this rig. The
-      // regular body material is shared across both Itachis and the roster.
-      const doubleCloak = model.doubleRim && mesh.name === 'Cloud cloak';
+      // The W+U copy has isolated costume materials. The E double shares
+      // its body material with the roster, so only its cloak gets the rim.
+      const doubleCloak =
+        model.doubleRim && (mesh.name === 'Cloud cloak' || (model.isMirror && !face && !hair));
       if (doubleCloak) mat.defines.DOUBLE_CLOAK = 1;
       if (face) mat.defines.PAINT_FACE = 1;
       if (hair) mat.defines.PAINT_HAIR = 1;
@@ -295,6 +302,7 @@ window.makeCelLighting = (renderer, scene, matte) => {
           s.uniforms.irisMap = { value: model.head.eyes.map };
         }
         if (doubleCloak) s.uniforms.doubleRim = model.doubleRim;
+        s.uniforms.twilight = twilight;
         s.uniforms.warpLight = flash;
         s.uniforms.orbLight = sphere;
         s.uniforms.orbTint = tint;
@@ -315,7 +323,7 @@ window.makeCelLighting = (renderer, scene, matte) => {
           (useLocal ? local : '') +
           (doubleCloak ? 'uniform float doubleRim;\n' : '') +
           (face ? 'uniform sampler2D irisMap; uniform vec4 gaze;\n' : '') +
-          'uniform float coverage; uniform vec4 warpLight,orbLight,spiritLight,pillarLight,staffLight,hitLight; uniform vec3 orbTint,hitTint;\n' +
+          'uniform float coverage,twilight; uniform vec4 warpLight,orbLight,spiritLight,pillarLight,staffLight,hitLight; uniform vec3 orbTint,hitTint;\n' +
           s.fragmentShader
             .replace(
               '#include <shadowmap_pars_fragment>',
@@ -326,6 +334,7 @@ window.makeCelLighting = (renderer, scene, matte) => {
     });
   }
   function update(b, time, rigs, spark) {
+    twilight.value = b.realm > 0 && !captiveView(b) ? 1 : 0;
     const { x, y, z } = spark.position;
     contact.value.set(x, y, z, spark.intensity);
     contactTint.value.copy(spark.color);
@@ -407,6 +416,10 @@ window.makeCelLighting = (renderer, scene, matte) => {
       if (weight <= 0) continue;
       rigs[f.id].bones[f.id ? 'handL' : 'handR'].getWorldPosition(origin);
       sphere.value.set(origin.x, origin.y, origin.z, weight);
+      if (f.id === 4) {
+        tint.value.setHex(f.mode === 'nova' ? 0xffab48 : 0xff4d0b);
+        continue;
+      }
       tint.value.setHex(
         f.id === 3
           ? f.mode === 'nova'

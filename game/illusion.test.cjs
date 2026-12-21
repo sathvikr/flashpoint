@@ -139,7 +139,7 @@ test('gamepad move prompts match the directional chords for both online seats', 
     assert.match(labels(), /↑\+Y\s+TSUKUYOMI/);
     itachi.set('hit');
     itachi.stun = 10;
-    assert.match(labels(), /↑\+X\s+COUNTER/);
+    assert.match(labels(), /↑\+X\s+MIRROR/);
     itachi.set('idle');
     itachi.stun = 0;
     itachi.flight = 1;
@@ -188,7 +188,7 @@ test('Rinnegan shows true HP, the double and Tsukuyomi recovery to both sides', 
     itachi.set('hit');
     itachi.stun = 10;
     assert.ok(hud(owner).includes('S+U'));
-    assert.doesNotMatch(hud(owner).join(' '), /COUNTER/);
+    assert.match(hud(owner).join(' '), /W\+U\s+MIRROR/);
   }
 });
 
@@ -197,6 +197,7 @@ test('Sasuke never replaces the eye meter with guard and Itachi sees the actual 
     const sasuke = 1 - owner;
     const { b, itachi, rival, hud, guardWidth } = match(owner, 2);
     b.rinneganBreak = false;
+    b.mirrorUpdate = false;
     itachi.guard = 15;
     assert.match(hud(owner).join(' '), /W\+I +TSUKUYOMI/);
     assert.equal(guardWidth(), 128);
@@ -351,5 +352,20 @@ test('Whis shows both players the next automatic counter without hiding his othe
     assert.match(labels(), /COUNTER!/);
     b.instinctCounter = false;
     assert.doesNotMatch(labels(), /COUNTER/);
+  }
+});
+
+test('Mirror shows the same countdown and real HP loss to both seats, then clears', () => {
+  for (const owner of [0, 1]) {
+    const { advance, hud, b, rival } = match(owner, 2);
+    advance({ press: 'eyeCounter' }, 'jab');
+    for (const viewer of [0, 1]) assert.ok(hud(viewer, 3, 1 - owner).includes('MIRROR  0.8s'));
+    for (let i = 0; i < 12; i++) advance();
+    assert.ok(rival.hp < 100 && !rival.stun);
+    for (const viewer of [0, 1])
+      assert.ok(hud(viewer, 3, 1 - owner).includes(Math.ceil(rival.hp) + ' HP'));
+    for (let i = 0; i < 35; i++) advance();
+    assert.equal(b.mirror, null);
+    assert.doesNotMatch(hud(owner, 3, 1 - owner).join(' '), /MIRROR/);
   }
 });

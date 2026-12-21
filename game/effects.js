@@ -23,6 +23,12 @@ window.makeEffects3D = function (scene, camera, rigs) {
   const spark = { position: new V(), color: new T.Color(), intensity: 0 };
   const light = new T.PointLight(0x71dcff, 0, 1.85, 1);
   scene.add(light);
+  // Both bodies have the attacker's id. Resolve the victim separately
+  // so a blade, palm or chain follows the copy while Itachi moves away.
+  function opposingBody(b, id) {
+    if (b.mirror?.target.id === id && rigs.mirror) return rigs.mirror.root;
+    return rigs[b.p.find((f) => f.id !== id).id].root;
+  }
   function take(type, factory) {
     if (!pools.has(type)) pools.set(type, { items: [], index: 0 });
     const pool = pools.get(type);
@@ -575,6 +581,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
 
   const flashBeats = ['cross', 'kick', 'rise', 'finish'];
   function bladeMode(f) {
+    if (f.id === 4 && ['cross', 'arc', 'absorb'].includes(f.mode)) return 'tag';
+    if (f.id === 4 && ['wheel', 'dive'].includes(f.mode)) return 'kick';
     if (f.id === 3 && f.mode === 'jab') return 'tag';
     if (f.id === 3 && f.mode === 'air') return 'cross';
     if (f.mode === 'chain') {
@@ -701,7 +709,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     }
     const alpha = strength * ease(0.065, weapon ? 0.84 : 0.42, length);
     if (alpha < 0.01) return;
-    const hue = f.id === 1 ? aqua : f.id ? lilac : lemon;
+    const hue = f.id === 4 ? brass : f.id === 1 ? aqua : f.id ? lilac : lemon;
     const width = (weapon ? (rig.kunai ? 0.166 : 0.255) : foot ? 0.152 : 0.088) * alpha;
     // Ink wash, an almost white cutting edge and one broken dry line.
     for (let layer = 0; layer < 3; layer++) {
@@ -712,7 +720,17 @@ window.makeEffects3D = function (scene, camera, rigs) {
         const w = width * taper;
         const fade = alpha * ease(0, 0.28, u);
         if (layer === 0)
-          pair(!i, edge, axis, w, 0, f.id ? brushBlue : goldEdge, 0, hue, 0.75 * fade);
+          pair(
+            !i,
+            edge,
+            axis,
+            w,
+            0,
+            f.id === 4 ? cinder : f.id ? brushBlue : goldEdge,
+            0,
+            hue,
+            0.75 * fade,
+          );
         if (layer === 1) pair(!i, edge, axis, -0.014 * taper, 0.012 * taper, hot, 0.96 * fade);
         if (layer === 2) {
           const offset = w * (1.18 + 0.21 * sin(u * 8));
@@ -731,7 +749,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     sprites.push({
       kind: 'light',
       p: edge.clone(),
-      color: f.id === 1 ? '#49dafb' : f.id ? '#bd92ff' : '#ffc430',
+      color: f.id === 4 ? '#ff8124' : f.id === 1 ? '#49dafb' : f.id ? '#bd92ff' : '#ffc430',
       size: foot ? 0.21 : 0.29,
       alpha: 0.65 * alpha,
     });
@@ -1044,7 +1062,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     const at = t - f.contactTick;
     const power = ease(-4, -0.5, at) * (1 - ease(0, 5, at));
     if (power < 0.01 || f.broken) return;
-    const foe = rigs[b.p.find((other) => other !== f).id].root;
+    const foe = opposingBody(b, f.id);
     hand.set(0, -0.054, 0).applyMatrix4(rig.bones.handR.matrixWorld);
     end.copy(foe.position).addScaledVector(up, 1.19);
     // At arm's length the palm can cross the opponent's centre. Follow
@@ -1994,7 +2012,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     const at = t - f.contactTick;
     const power = ease(-6, -1, at) * (1 - ease(1, 8, at));
     if ((m === 'snare' || m === 'planet') && at < 1) {
-      const victim = rigs[b.p.find((x) => x !== f).id].root.position;
+      const victim = opposingBody(b, f.id).position;
       const p =
         m === 'planet' && f.focusPoint
           ? new V(f.focusPoint.x / meter, 0, f.focusPoint.z / meter)
@@ -2019,7 +2037,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
       });
     } else if (m === 'fireball' && at <= 1 && f.focusPoint) {
       const mouth = new V(0, -0.047, 0.132).applyMatrix4(rig.bones.head.matrixWorld);
-      const foe = rigs[b.p.find((x) => x !== f).id].root.position;
+      const foe = opposingBody(b, f.id).position;
       const target = foe.clone();
       target.y += 1.11;
       const u = ease(2, 12, t);
@@ -2054,7 +2072,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     const power = ease(1, 7, t) * (1 - ease(f.connected ? 16 : 9, f.connected ? 21 : 14, t));
     if (power < 0.01) return;
     hand.set(0, -0.065, 0).applyMatrix4(rig.bones.handL.matrixWorld);
-    const target = rigs[b.p.find((other) => other !== f).id].root;
+    const target = opposingBody(b, f.id);
     end.copy(target.position).addScaledVector(up, 1.14);
     forward.subVectors(end, hand);
     const reach = forward.length();
@@ -2322,6 +2340,29 @@ window.makeEffects3D = function (scene, camera, rigs) {
       pair(!i, joint, crowSide, -0.17 * w, (i === 3 ? 0.03 : 0.106) * w, soot, alpha, quill, alpha);
     }
   }
+  // Between the two crow bursts, a handful of rising feathers identify
+  // the target even when all three silhouettes overlap. Follow its recoil.
+  function mirrorFeathers(mirror, time) {
+    const rig = rigs.mirror;
+    rig.bones.hips.getWorldPosition(centre);
+    const pulse = ease(0, 5, mirror.copy.flash);
+    rig.doubleRim.value = 0.71 + 0.12 * sin(0.23 * time) + 0.48 * pulse;
+    for (let i = 0; i < 11; i++) {
+      const u = (noise(i * 27) + time * 0.032) % 1;
+      const theta = 2.4 * i + 2.85 * u + 0.05 * time;
+      const d = 0.34 + 0.22 * noise(i) + 0.21 * u * u;
+      crowCenter.set(d * cos(theta), -0.77 + u * 1.86, d * sin(theta)).add(centre);
+      const alpha = sin(pi * u);
+      feather(crowCenter, i + 4.1 * u, 0.13 + noise(i + 8) * 0.11, alpha);
+      if (i % 2) glint(crowCenter, 0.011, 0.043, garnet, alpha);
+    }
+    if (pulse) {
+      // Brief matching glints on the actual body signal the loss of HP
+      // without interrupting its pose or telegraphing a second hit.
+      rigs[mirror.target.id].bones.chest.getWorldPosition(centre);
+      orbitMotes(centre, 0.48, time, 14, pulse, garnet, true);
+    }
+  }
   function flyingCrows(f, b, time, root) {
     const landing = f.mode === 'reform';
     const expand = landing ? 1 - ease(0, 9, f.t) : ease(-1, 6, f.flight);
@@ -2531,6 +2572,291 @@ window.makeEffects3D = function (scene, camera, rigs) {
     }
   }
 
+  // A passing strike opens a local spiral just in front of the struck surface.
+  // Only an impact emits this effect. Holding phase never modifies the rig.
+  const brass = new T.Color(0xff9c3f),
+    iris = new T.Color(0x39204e),
+    foldPoint = new V(),
+    radial = new V(),
+    foldCenter = new V();
+  function aperture(p, radius, turn, fade, travel = false) {
+    if (fade < 0.003) return;
+    const fadeIn = fade * (travel ? 1 : 0.87);
+    const q = camera.quaternion;
+    foldCenter
+      .set(0, 0, min(0.38, 0.21 + radius * 0.15))
+      .applyQuaternion(q)
+      .add(p);
+    const arms = travel ? 8 : 5;
+    for (let j = 0; j < arms; j++) {
+      const base = turn + (tau * j) / arms;
+      const length = radius * (0.83 + 0.26 * noise(j + 38));
+      for (let layer = 0; layer < 3; layer++) {
+        const sweep = (travel ? 4.46 : 5.05) + 0.31 * noise(j);
+        for (let i = 0; i <= 28; i++) {
+          const u = i / 28;
+          const a = base - u * sweep;
+          radial.set(cos(a), sin(a), 0).applyQuaternion(q);
+          const size = length * (0.039 + u * u);
+          const w = size * (travel ? 0.16 : 0.149) * sin(pi * u);
+          foldPoint.copy(foldCenter).addScaledVector(radial, size);
+          // Fade out against the floor, with a thin broken secondary streak.
+          const alpha = fadeIn * ease(0.03, 0.44, foldPoint.y);
+          if (layer === 0)
+            pair(!i, foldPoint, radial, -w * 1.19, w, iris, 0.81 * alpha, flameTip, 0.53 * alpha);
+          else if (layer === 1)
+            pair(!i, foldPoint, radial, 0.76 * w, 1.18 * w, brass, alpha, hot, alpha);
+          else {
+            const skip = alpha * ease(0.17, 0.34, u) * (1 - ease(0.75, 0.91, u));
+            pair(!i, foldPoint, radial, 1.61 * w, 1.74 * w, brass, skip, hot, skip * 0.26);
+          }
+        }
+      }
+      if (foldPoint.y > 0.12) glint(foldPoint, 0.009 * radius, 0.065 * radius, brass, fadeIn);
+    }
+    sprites.push({
+      kind: 'light',
+      p: foldCenter.clone(),
+      size: 0.45 * radius,
+      color: '#ff9437',
+      alpha: 0.48 * fadeIn,
+    });
+  }
+
+  // The shaft and its smaller thorns use tapered, twisting rings. A broken
+  // blonde ridge cuts down one side of the dark striated bark.
+  const thorn = (() => {
+    const positions = [],
+      colors = [];
+    const tint = new T.Color();
+    function branch(height, scale, bend, angle) {
+      const rows = [
+        [0, 1],
+        [0.19, 0.92],
+        [0.48, 0.67],
+        [0.71, 0.52],
+        [0.82, 0.32],
+        [1, 0],
+      ];
+      function vertex(i, row, color) {
+        const [u, w] = rows[row];
+        const a = (i * tau) / 12 + 0.31 * u;
+        const r = w * scale * 0.118 * (1 + 0.16 * sin(7 * i + row));
+        const lean = scale * (bend * u * u + 0.055 * sin(7.5 * u));
+        positions.push(
+          lean * cos(angle) + r * cos(a),
+          height + u * scale,
+          lean * sin(angle) + r * sin(a),
+        );
+        colors.push(color.r, color.g, color.b);
+      }
+      for (let i = 0; i < 12; i++) {
+        for (let j = 0; j + 1 < rows.length; j++) {
+          const split = (i + 1) % 5 === 0 && j > 1;
+          tint.setHex(split ? 0xffd28b : i % 3 ? 0xa5683f : 0x543038);
+          tint.multiplyScalar((0.36 + 0.72 * noise(i)) * (0.75 + j * 0.13));
+          vertex(i, j, tint);
+          vertex(i, j + 1, tint);
+          vertex(i + 1, j + 1, tint);
+          vertex(i, j, tint);
+          vertex(i + 1, j + 1, tint);
+          vertex(i + 1, j, tint);
+        }
+      }
+    }
+    branch(0, 1, 0.05, 0);
+    branch(0.28, 0.43, 0.68, 1.18);
+    branch(0.34, 0.33, 0.65, 4.69);
+    branch(0.58, 0.25, 0.71, 2.77);
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    return geo;
+  })();
+  const bark = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
+  const stakePose = new T.Object3D();
+  function lance(p, dir, age) {
+    const shaft = take('lance', () => new T.Mesh(thorn, bark));
+    shaft.name = 'Wood lance';
+    const reach = min(1.23, 0.32 + age * 0.18);
+    shaft.position.copy(p).addScaledVector(dir, -reach);
+    shaft.scale.set(0.79, reach, 0.79);
+    shaft.quaternion.setFromUnitVectors(up, dir);
+    shaft.rotateY(age * 0.25);
+    glint(p, 0.014, 0.097, brass, 0.96);
+    normal.crossVectors(dir, up).normalize();
+    lateral.crossVectors(normal, dir);
+    for (let j = 0; j < 5; j++) {
+      for (let i = 0; i <= 13; i++) {
+        const u = i / 13;
+        const a = 2.4 * j - age * 0.18 + 2.5 * u;
+        radial.copy(normal).multiplyScalar(cos(a)).addScaledVector(lateral, sin(a));
+        tip
+          .copy(p)
+          .addScaledVector(dir, -u * reach * 1.84)
+          .addScaledVector(radial, 0.216 * u);
+        const w = 0.014 * sin(pi * u);
+        pair(!i, tip, radial, -w, w, brass, 0.92 * (1 - u), hot, 0.74 * (1 - u));
+      }
+    }
+  }
+  function thicket(f, b, t) {
+    if (!f.focusPoint || t < 12 || t >= 46) return;
+    centre.set(f.focusPoint.x / meter, 0.02, f.focusPoint.z / meter);
+    const axis = f.aim || b.axis;
+    forward.set(axis.x * f.face, 0, axis.z * f.face);
+    lateral.crossVectors(forward, up);
+    const growth = ease(12, 19, t),
+      fall = 1 - ease(29, 46, t);
+    const trees = take('forest', () => {
+      const mesh = new T.InstancedMesh(thorn, bark, 24);
+      mesh.name = 'Rising thicket';
+      mesh.frustumCulled = false;
+      return mesh;
+    });
+    trees.count = 0;
+    for (let j = 0; j < 24; j++) {
+      const along = (j % 8) / 7,
+        across = (Math.floor(j / 8) - 0.94) * 0.63;
+      const h = 16 + 5 * along + 2 * noise(j);
+      const lift = ease(h - 1.7, h + 4.7, t);
+      const taper = 1 - ease(31 + 6 * noise(j), 45, t);
+      const height = (1.31 + 1.56 * noise(17 + j)) * lift * taper;
+      const size = (0.63 + 0.48 * noise(j)) * (1 + abs(across));
+      const pose = stakePose;
+      pose.position
+        .copy(centre)
+        .addScaledVector(forward, (along - 0.5) * 3.06 + 0.31 * (noise(j + 7) - 0.5))
+        .addScaledVector(lateral, across + 0.37 * (noise(j + 27) - 0.5));
+      glint(pose.position, 0.038, 0.193 * growth, brass, growth * fall * (1 - lift));
+      if (height < 0.01) continue;
+      pose.position.y = -0.083;
+      tip
+        .copy(up)
+        .addScaledVector(forward, 0.22 + 0.41 * noise(j + 29))
+        .addScaledVector(lateral, 0.78 * across + 0.48 * (noise(j + 12) - 0.5))
+        .normalize();
+      pose.quaternion.setFromUnitVectors(up, tip);
+      pose.rotateY(j * 2.4);
+      pose.scale.set(size * lift * taper, height, size * lift * taper);
+      pose.updateMatrix();
+      trees.setMatrixAt(trees.count++, pose.matrix);
+      tip.multiplyScalar(height).add(pose.position);
+      glint(tip, 0.021, 0.154, brass, fall * (1 - ease(20, 31, t)));
+    }
+    trees.instanceMatrix.needsUpdate = true;
+    if (t > 16 && t < 42) {
+      const u = (t - 16) / 26;
+      debris(centre, u, 0.94, 25, 232);
+      if (u < 0.72) groundBlast(centre, u / 0.72, 0.69, 87);
+      for (const sign of [-1, 1]) {
+        tip.copy(centre).addScaledVector(forward, 1.1 * sign);
+        dust(tip, u, 1.42, sign + 10);
+      }
+    }
+  }
+  // Follow the casting wrist, shoot into the opponent's chest, then pull
+  // slack back into the hand. Alternate the link planes along the curve.
+  const ironLink = new T.TorusGeometry(0.039, 0.009, 5, 12);
+  const chainPose = new T.Object3D();
+  function snare(f, rig, b, t) {
+    if (t < 4 || t > 24) return;
+    const links = take('snare', () => {
+      const mesh = new T.InstancedMesh(
+        ironLink,
+        new T.MeshLambertMaterial({ color: 0x68748e, flatShading: true }),
+        54,
+      );
+      mesh.name = 'Binding links';
+      mesh.frustumCulled = false;
+      return mesh;
+    });
+    const rival = opposingBody(b, f.id);
+    const pull = ease(4, 11, t) * (1 - ease(14, 24, t));
+    rig.bones.handR.getWorldPosition(start);
+    end.copy(rival.position).y += 1.08;
+    forward.subVectors(end, start);
+    const reach = min(2.49, forward.length());
+    forward.normalize();
+    lateral.crossVectors(forward, up).normalize();
+    const curl = ease(8, 13, t) * (1 - ease(15, 23, t));
+    const length = pull * reach + curl * 2.2;
+    const n = (links.count = Math.min(54, Math.ceil(length / 0.085)));
+    point.copy(start);
+    for (let j = 0; j < n; j++) {
+      const u = (j + 1) / n;
+      const z = u * length;
+      const a = (z - pull * reach) / 0.35;
+      const bend = sin(pi * u) * (1 - pull);
+      if (a <= 0) {
+        tip
+          .copy(start)
+          .addScaledVector(forward, z - u * 0.26 * curl)
+          .addScaledVector(lateral, 0.32 * bend)
+          .addScaledVector(up, -0.41 * bend);
+      } else {
+        tip
+          .copy(start)
+          .addScaledVector(forward, reach * pull - 0.29 * cos(a) * curl)
+          .addScaledVector(lateral, 0.39 * sin(a) * curl)
+          .addScaledVector(up, 0.043 * a * curl);
+      }
+      chainPose.position.copy(point).lerp(tip, 0.5);
+      line.subVectors(tip, point);
+      chainPose.scale.set(1, max(0.47, line.length() * 15.7), 1);
+      chainPose.quaternion.setFromUnitVectors(up, line.normalize());
+      chainPose.rotateY(j % 2 ? 1.22 : -0.4);
+      chainPose.updateMatrix();
+      links.setMatrixAt(j, chainPose.matrix);
+      if (j % 7 === 3) glint(tip, 0.009, 0.067, silver, 0.93 * pull);
+      point.copy(tip);
+    }
+    links.instanceMatrix.needsUpdate = true;
+    glint(point, 0.018, 0.16, brass, pull);
+  }
+  function vortexFlame(p, dir, time, age) {
+    const r = 0.29 + 0.439 * ease(0, 6, age);
+    fireSphere(p, r, time, 1);
+    normal.crossVectors(dir, up).normalize();
+    lateral.crossVectors(normal, dir).normalize();
+    for (let j = 0; j < 17; j++) {
+      const length = min(0.28 + age * 0.22, 1.62 + 1.28 * noise(j));
+      for (let i = 0; i <= 20; i++) {
+        const u = i / 20;
+        const a = 2.4 * j - 0.24 * time + u * (3.3 + noise(j + 34));
+        radial.copy(normal).multiplyScalar(cos(a)).addScaledVector(lateral, sin(a));
+        const d = r * (0.94 - 0.61 * u + 0.16 * sin(9 * u + j - 0.37 * time));
+        tip
+          .copy(p)
+          .addScaledVector(radial, d)
+          .addScaledVector(dir, -u * length);
+        const flutter = 0.76 + 0.24 * sin(u * 19 + j - 0.57 * time);
+        const w = r * (0.33 + 0.37 * noise(j)) * sin(u * pi) * (1 - u) * flutter;
+        pair(!i, tip, radial, -w, w, j % 3 ? lemon : hot, 1 - u, flameTip, 0.94 - u * 0.87);
+      }
+      glint(tip, 0.008, 0.033, brass, 0.52);
+    }
+  }
+  function phaseArts(f, rig, b, t, time) {
+    const m = f.mode;
+    if (m === 'heavy') snare(f, rig, b, t);
+    if (m === 'nova' && !b.cut) thicket(f, b, t);
+    if (m === 'absorb' || m === 'fan') {
+      const warp = m === 'fan';
+      const fade = ease(0, 4, t) * (1 - ease(warp ? 4 : 10, warp ? 7 : 15, t));
+      // Start the distortion at the hole in the mask. A grab follows
+      // the reaching palm into contact with the other fighter.
+      hand.set(-0.046, 0.005, 0.114).applyMatrix4(rig.bones.head.matrixWorld);
+      if (!warp) hand.lerp(rig.bones.handL.getWorldPosition(aim), ease(4, 10, t));
+      aperture(hand, 0.11 + (warp ? 0.73 : 0.42) * fade, -t * 0.4, fade);
+    }
+    if (m === 'super') {
+      const heat = b.cut ? 0.52 * ease(0, 20, 38 - b.cut) : ease(1, 12, t) * (1 - ease(13, 17, t));
+      hand.set(0, -0.052, 0.242).applyMatrix4(rig.bones.head.matrixWorld);
+      fireSphere(hand, 0.24 * heat, time, heat);
+    }
+  }
+
   function fighter(f, b, time) {
     const rig = rigs[f.id],
       root = rig.root;
@@ -2539,6 +2865,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     if (!root.visible) return;
     const t = f.t + (!b.cut && !b.stop ? time - b.time : 0);
     if (f.id === 2) sasuke(f, rig, b, t, time);
+    if (f.id === 4) phaseArts(f, rig, b, t, time);
     if (f.id === 3 && ['barrage', 'super'].includes(f.mode)) {
       const u = ease(0, 7, t) * (1 - ease(f.move[0], f.move[0] + 6, t));
       hand.set(0.042, 0.012, 0.105).applyMatrix4(rig.bones.head.matrixWorld);
@@ -2567,10 +2894,10 @@ window.makeEffects3D = function (scene, camera, rigs) {
     const cast = f.id === 1 && (f.mode === 'barrage' || f.mode === 'nova');
     if (f.mode === 'charge') {
       const heat = ease(0, 15, t);
-      const col = [0xffb007, 0x50e7ff, 0xb073ff, 0xff3a15][f.id];
+      const col = [0xffb007, 0x50e7ff, 0xb073ff, 0xff3a15, 0xff9343][f.id];
       aura(root, heat * 1.27, time, col);
       centre.copy(root.position).y += 1;
-      orbitMotes(centre, 1.04, time, 24, heat, [lemon, aqua, lilac, cinder][f.id], true);
+      orbitMotes(centre, 1.04, time, 24, heat, [lemon, aqua, lilac, cinder, brass][f.id], true);
       if (t < 22) dust(root.position, t / 22, 0.83, 83 + f.id);
       else dust(root.position, ((t - 22) % 38) / 38, 0.57, 72 + f.id);
       const base = simple(ring, 'charging', col, heat * 0.52);
@@ -2604,7 +2931,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
         root,
         heat * (f.id ? 1 : 0.61),
         time,
-        f.id === 3 ? 0xff3a15 : f.id === 2 ? 0xb073ff : f.id ? 0x50e7ff : 0xffb007,
+        [0xffb007, 0x50e7ff, 0xb073ff, 0xff3a15, 0xff9343][f.id],
       );
     }
     if (f.id < 2 && special && (!flashCombo || b.cut || f.slice === 3)) {
@@ -2685,6 +3012,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     if (
       !cast &&
       !(f.id && f.mode === 'step') &&
+      !(f.id === 4 && ['heavy', 'absorb'].includes(f.mode)) &&
       f.move &&
       !ranged.includes(f.mode) &&
       ![
@@ -2909,6 +3237,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
   function projectile(s, time, sub) {
     point.set(s.x + s.vx * sub, s.y + s.vy * sub, s.z + s.vz * sub).divideScalar(meter);
     aim.set(s.vx, s.vy, s.vz).normalize();
+    if (s.type === 'vortex') return vortexFlame(point, aim, time, s.age + sub);
+    if (s.type === 'lance') return lance(point, aim, s.age + sub);
     if (s.id === 3) {
       if (s.mode === 'blackfire') {
         const length = min(2.68, 0.36 + s.age * 0.182);
@@ -3180,7 +3510,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
                 : launch
                   ? -0.17
                   : 0.013);
-    const palette = guard || id === 1 ? 1 : id === 2 ? 2 : id === 3 ? 3 : cool ? 1 : 0;
+    const palette = guard || id === 1 ? 1 : id === 2 ? 2 : id === 3 || id === 4 ? 3 : cool ? 1 : 0;
     const art = {
       style,
       angle,
@@ -3246,15 +3576,26 @@ window.makeEffects3D = function (scene, camera, rigs) {
     if (u >= 1) return;
     const p = new V(e.fromX ?? e.x, e.fromY ?? e.y, e.fromZ ?? e.z).divideScalar(meter);
 
+    const cross = e.type === 'absorb' || e.type === 'unfold';
+    if (cross || e.type === 'phase' || e.type === 'rift') {
+      const pass = e.type === 'phase';
+      const size = pass ? 0.43 : cross ? 2.04 : 1.15;
+      const direction = e.type === 'unfold' ? -1 : 1;
+      const fade = 1 - ease(0.18, 0.93, u);
+      aperture(p, size * (0.64 + 0.44 * ease(0, 0.36, u)), -u * 6.4 * direction, fade, !pass);
+      if (!pass) orbitMotes(p, size, time, cross ? 26 : 15, fade, brass, true);
+      return;
+    }
     if (e.type === 'reveal' || e.type === 'flock')
       return scatterCrows(p, u, time, e.type === 'reveal');
     if (e.type === 'firecast')
       return finishingCast(e, p, clamp((e.t + time - b.time) / e.life, 0, 1), time, b);
     if (e.type === 'echo' && e.id === 3) {
-      const host = rigs[4].root;
+      const clone = rigs[5] || rigs[4];
+      const host = clone.root;
       if (!host.visible || !b.p.some((f) => f.id === 3 && f.mode === 'chain')) return;
       const victim = rigs[b.p.find((f) => f.id !== 3).id].root;
-      const origin = rigs[4].bones.handR.getWorldPosition(new V());
+      const origin = clone.bones.handR.getWorldPosition(new V());
       for (let i = 0; i < 3; i++) {
         const v = clamp(2.2 * u - 0.19 * i, 0, 1);
         if (v >= 1) continue;
@@ -3316,7 +3657,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
         contactPoint(rigs[0], 'tag', hand);
         p.lerp(hand, 1 - ease(0.04, 0.18, u));
       }
-      const victim = rigs[b.p.find((f) => f.id !== 0).id].root;
+      const victim = opposingBody(b, 0);
       if (victim.visible) {
         centre.copy(victim.position).y += 195 / meter;
         if (p.distanceToSquared(centre) < 3.6) p.lerp(centre, ease(0.04, 0.17, u));
@@ -3360,12 +3701,18 @@ window.makeEffects3D = function (scene, camera, rigs) {
       const blast = ease(0, 0.68, u);
       const size = e.size;
       groundBlast(p, u, size, e.seed);
-      const red = b.p.some((f) => f.id === 3 && f.mode === 'nova');
+      const red = b.p.some((f) => (f.id === 3 || f.id === 4) && f.mode === 'nova');
       shield(p, (0.21 + blast * 2.18) * size, 1 - u * u, red ? 0xff4a0d : 0x33dfff).scale.y *= 0.87;
       debris(p, u, size, b.impactSide ? 8 : 34, e.seed);
     } else if (e.type === 'hit') {
       if (elapsed > 16) return;
       if (e.attackerId === 1 && (e.attack === 'barrage' || e.attack === 'nova')) return;
+      if (e.attackerId === 4 && e.attack === 'super' && e.size >= 1) {
+        const life = ease(0, 16, elapsed);
+        fireSphere(p, 0.67 + 0.47 * life, time, 1 - life);
+        const base = p.clone().addScaledVector(up, -0.68);
+        inferno(base, 0.96, 1.66 * (1 - life), 1 - life, time, 15);
+      }
       const attacker = b.p.find((f) => f.id === e.attackerId);
       // A ground burst has no attached attacker or move.
       const move = attacker && attacker.mode === e.attack ? bladeMode(attacker) : e.attack;
@@ -3391,7 +3738,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
           tip.add(point.set(0, 0.056, 0.107).applyQuaternion(rigs[attacker.id].root.quaternion));
         // The contact spark follows a cutting edge up to the near side
         // of the defender. A long blade may already extend past the body.
-        const victim = rigs[b.p.find((f) => f.id !== attacker.id).id].root;
+        const victim = opposingBody(b, attacker.id);
         const forward = aim.set(e.axis.x * e.dir, 0, e.axis.z * e.dir);
         const overreach = point.subVectors(tip, victim.position).dot(forward);
         const weight = 1 - ease(2, 6, elapsed);
@@ -3505,6 +3852,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
         }
     } else for (const f of b.p) fighter(f, action, time);
     if (!b.cut && !privateScene) {
+      if (b.mirror && rigs.mirror?.root.visible) mirrorFeathers(b.mirror, time);
       if (b.rewind) rewindTrail(b.rewind, b.stop ? 0 : time - b.time);
       for (const zone of b.zones) flameField(zone, time);
       const fooled = b.p.find((f) => f.id === 0 && f.falseSecurity > 0 && b.seesDeception(f));
@@ -3534,7 +3882,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     if (point.z >= -0.06) return null;
     const k = min(1250, (-360 * camera.projectionMatrix.elements[5]) / point.z);
     point.applyMatrix4(camera.projectionMatrix);
-    return { x: 640 + 640 * point.x, y: 360 - 360 * point.y, k };
+    return { x: 640 + 360 * camera.aspect * point.x, y: 360 - 360 * point.y, k };
   }
 
   function celestialFlash(piece, pos, scale) {

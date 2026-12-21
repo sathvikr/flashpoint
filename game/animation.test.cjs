@@ -25,7 +25,7 @@ const { Battle, kits, specials, footwork } = vm.runInContext(
   runtime,
 );
 const { THREE, makeFighter3D, poseFighter, makeDirector } = runtime;
-const rigs = [0, 1, 2, 3].map((id) => {
+const rigs = [0, 1, 2, 3, 4].map((id) => {
   const r = makeFighter3D(id);
   r.head = runtime.makeHead3D(id);
   r.bones.head.add(r.head);
@@ -46,12 +46,12 @@ function animate(b, f, time, dt, reset) {
   }
   const prop = r.kunai || r.sword || r.staff;
   assert.ok(
-    prop.matrixWorld.elements.every(Number.isFinite),
+    f.id === 4 ? !prop : prop.matrixWorld.elements.every(Number.isFinite),
     'Invalid weapon transform in ' + f.mode,
   );
   return r;
 }
-for (const id of [0, 1, 2, 3]) {
+for (const id of [0, 1, 2, 3, 4]) {
   test(
     'Fighter ' + id + ' keeps a complete skeleton through moves, transitions and portraits',
     () => {
@@ -74,6 +74,7 @@ for (const id of [0, 1, 2, 3]) {
         'dash',
         'jump',
         'guard',
+        'charge',
         'hit',
         'down',
         ...Object.keys(kits[id]),
@@ -123,6 +124,27 @@ for (const id of [0, 1, 2, 3]) {
     }
     assert.ok(samples >= 7);
   });
+  test('Fighter ' + id + ' steps under a moving charge while keeping the charging pose', () => {
+    const b = new Battle(1, id, 1, true);
+    b.intro = 0;
+    const f = b.p[0];
+    const heights = [];
+    for (let i = 0; i < 52; i++) {
+      b.tick([{ walk: true, dir: -1, charge: true }, { dir: 0 }]);
+      const r = animate(b, f, b.time, 1, i === 0);
+      assert.equal(f.mode, 'charge');
+      if (i > 18) heights.push(r.bones.footL.getWorldPosition(new V()).y);
+    }
+    assert.ok(Math.max(...heights) - Math.min(...heights) > 0.08);
+    const { chest, handL } = rigs[id].bones;
+    const handAtChest = () => chest.worldToLocal(handL.getWorldPosition(new V()));
+    const hold = handAtChest();
+    for (let i = 0; i < 24; i++) {
+      b.tick([{ walk: true, dir: 0, charge: true }, { dir: 0 }]);
+      animate(b, f, b.time, 1, false);
+    }
+    assert.ok(hold.distanceTo(handAtChest()) < 0.04);
+  });
   test('Fighter ' + id + ' decelerates into jab range without pushing or running in place', () => {
     const b = new Battle(2, id, 1, true, (id + 1) % 4);
     b.intro = 0;
@@ -162,7 +184,7 @@ for (const id of [0, 1, 2, 3]) {
   });
 }
 test('Each fighter plants the free hand to rise and stays down after a knockout', () => {
-  for (const id of [0, 1, 2, 3]) {
+  for (const id of [0, 1, 2, 3, 4]) {
     for (const dt of [1, 0.5]) {
       const b = new Battle(1, id, 1, true),
         f = b.p[0];
@@ -201,7 +223,50 @@ test('Each fighter plants the free hand to rise and stays down after a knockout'
     }
   }
 });
-test('Each entrance cuts to a framed face, opens the eyelids and animates the jaw with its ink', () => {
+test('Obito keeps his recessed eye framed through the opening and holds the mask rigid', () => {
+  const b = new Battle(1, 4, 1, true, 3);
+  const camera = new THREE.PerspectiveCamera(43, 16 / 9, 0.042, 240);
+  const direct = makeDirector(camera);
+  const mask = rigs[4].head.getObjectByName('Spiral mask');
+  const eye = rigs[4].head.getObjectByName('Recessed eye');
+  assert.ok(mask && eye && !mask.morphTargetInfluences);
+  const center = new V().fromBufferAttribute(eye.geometry.attributes.position, 0);
+  assert.ok(center.x < -0.04 && center.z > 0.09);
+  for (let t = 0; t < 29; t++) {
+    b.time = t;
+    b.intro = 99 - t;
+    for (const f of b.p) animate(b, f, t, 1, !t);
+    direct(b, rigs, t, 1, !t, false);
+    camera.updateMatrixWorld();
+    const pos = eye.localToWorld(center.clone()).project(camera);
+    assert.ok(Math.abs(pos.x) < 0.85 && Math.abs(pos.y) < 0.86 && pos.z < 1);
+  }
+});
+
+test('Obito materializes between chain contacts without resetting a limb or exposing the feint', () => {
+  const b = new Battle(1, 4, 1, true, 3);
+  b.intro = 0;
+  const [f, rival] = b.p;
+  f.x = -60;
+  rival.x = 60;
+  f.set('chain');
+  f.route = 'neutral';
+  f.stage = 0;
+  const sample = (phased) => {
+    const path = [];
+    for (let t = 0; t < f.move[2]; t++) {
+      b.time = f.t = t;
+      f.phaseTicks = phased && t <= f.move[0] ? t + 1 : 0;
+      const r = animate(b, f, t, 1, !t);
+      for (const joint of ['head', 'handL', 'handR', 'footR'])
+        path.push(...r.bones[joint].matrixWorld.elements);
+    }
+    return path;
+  };
+  assert.deepEqual(sample(true), sample(false));
+});
+
+test('Unmasked entrances frame the face, open the eyelids and animate the jaw with its ink', () => {
   for (const id of [0, 1, 2, 3]) {
     const b = new Battle(0, id, 1, true, (id + 1) % 4);
     const camera = new THREE.PerspectiveCamera(43, 16 / 9, 0.042, 240);
@@ -268,7 +333,7 @@ test('staff plants on idle and sword clears the floor through a run, strafe, ret
 });
 
 test('each victory pose stays finite and returns to neutral when a new round starts', () => {
-  for (const id of [0, 1, 2, 3]) {
+  for (const id of [0, 1, 2, 3, 4]) {
     const b = new Battle(2, id, 1, true, (id + 1) % 4);
     b.arrived = 0;
     b.intro = 0;

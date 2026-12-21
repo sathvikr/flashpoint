@@ -5,10 +5,10 @@ const modeIndex = [0, 1, 3, 2];
 const arenas = ['Cypress Falls', 'Fire Court'];
 let arenaIndex = 0;
 const difficulties = ['Easy', 'Normal', 'Hard'];
-const pages = ['Controls', 'Minato', 'Whis', 'Sasuke', 'Itachi', 'Routes', 'Escapes', 'Gamepad'];
-function nextFighter(id, dir, excluded) {
+const pages = ['Controls', ...names, 'Routes', 'Escapes', 'Gamepad'];
+function nextFighter(id, dir, excluded, count = names.length) {
   do {
-    id = (id + dir + names.length) % names.length;
+    id = (id + dir + count) % count;
   } while (id === excluded);
   return id;
 }
@@ -173,7 +173,7 @@ function input(k, source = k) {
     if (kind === 2 && practice.input(k)) return;
     for (let i = 0; i < (kind === 1 ? 2 : 1); i++) {
       const f = battle.p[kind === 3 ? battle.localSeat : i];
-      controls[i].down(k, f, source, t, heading(i), battle.gravityKit);
+      controls[i].down(k, f, source, t, heading(i), battle.gravityKit, battle.mirrorUpdate);
     }
     return;
   }
@@ -317,7 +317,7 @@ function title() {
   c.rotate(-0.045);
   c.drawImage(image.logo, -16, -5, 526, 176);
   c.restore();
-  txt('MINATO    /    WHIS    /    SASUKE    /    ITACHI', 287, 252, 18, paper, 'center', plain, 3);
+  txt(names.join('   /   ').toUpperCase(), 287, 252, 17, paper, 'center', plain, 3);
   menuList(90, 314, modes, 361, 55);
   hints([
     ['↑↓', 'Select'],
@@ -472,7 +472,7 @@ function selectScreen() {
   c.restore();
   region(24, 501, 493, 92, go, confirm);
   txt(
-    ['First to two rounds', 'First to two rounds', 'Unlimited Ki'][kind],
+    kind === 2 ? (choice >= 3 ? 'Unlimited Chakra' : 'Unlimited Ki') : 'First to two rounds',
     244,
     608,
     17,
@@ -503,6 +503,7 @@ function selectScreen() {
       'Ultra Instinct   /   Divine Light',
       'Rinnegan   /   Amenotejikara',
       'Genjutsu   /   Tsukuyomi',
+      'Kamui   /   Wood Style',
     ][featured],
     0,
     67,
@@ -528,7 +529,7 @@ const guides = [
       ['Approach / back away', 'W / S', '↑ / ↓'],
       ['Sidestep left / right', 'A / D', '← / →'],
       ['Defend  ·  hold while moving', 'E', '0'],
-      ['Charge  ·  hold while standing still', 'M', '7'],
+      ['Charge  ·  hold while moving or standing', 'M', '7'],
       ['Attack  ·  tap as each strike lands', 'J', '1'],
       ['Launcher / heavy strike', 'W+J / S+J', '↑+1 / ↓+1'],
       ['Jump  ·  tap again in the air', 'K', '2'],
@@ -641,12 +642,12 @@ const guides = [
         'Steer Itachi. Your double fights and fakes damage until release.',
       ],
       ['Shuriken', 'U', '4', 'Throw a single blade.'],
-      ['Shuriken spread', 'W+U', '↑+4', 'Cover a sidestep with ricocheting blades.'],
+      ['Shuriken spread', 'W+O', '↑+6', 'Cover a sidestep with ricocheting blades.'],
       [
-        'Genjutsu counter  ·  15 chakra',
+        'Mirror Genjutsu  ·  15 chakra',
         'W+U',
         '↑+4',
-        'During hit stun, trap a nearby rival in a false pause for 0.3s.',
+        'For 0.8s, hits on your rival’s copy cost them real HP.',
       ],
       [
         'Crow flight  ·  20 chakra',
@@ -669,13 +670,54 @@ const guides = [
         'Replace the diving kick with a Fireball at no chakra cost.',
       ],
     ],
-    tip: 'Sasuke sees both bodies. His attacks still hit the double. He resists the false pause and can tap Q to break Tsukuyomi.',
+    tip: 'Use W+U mid-combo or against incoming shots. The copy takes the hit. Your rival takes the damage, even with Rinnegan.',
+  },
+  {
+    heading: 'Obito Uchiha',
+    rows: [
+      [
+        'Kamui  ·  hold  ·  1.5 chakra per second',
+        'E',
+        '0',
+        'Hold even while taking hits. Release to land your next strike.',
+      ],
+      [
+        'Feint into a combo',
+        'E+J J J',
+        '0+1 1 1',
+        'Release Kamui mid-combo to land the remaining strikes.',
+      ],
+      ['Launcher', 'W+J', '↑+1', 'Lift your rival and follow with aerial strikes.'],
+      ['Chain Snare', 'S+J', '↓+1', 'Catch your rival and slam them down.'],
+      ['Wood Lance', 'U', '4', 'Fire a piercing branch.'],
+      ['Kamui Warp  ·  15 chakra', 'W+U', '↑+4', 'Slip behind your rival.'],
+      [
+        'Kamui Escape  ·  20 chakra',
+        'S+U',
+        '↓+4',
+        'Escape alone for 5s. Move or charge. Repeat to return.',
+      ],
+      ['Vortex Fireball  ·  25 chakra', 'I', '5', 'Launch a spiraling blast.'],
+      [
+        'Kamui Absorption  ·  50 chakra',
+        'W+I',
+        '↑+5',
+        'Grab a rival for 15s in Kamui. Repeat to return.',
+      ],
+      [
+        'Forest Eruption  ·  75 chakra',
+        'S+I',
+        '↓+5',
+        'Drive a thicket of spikes through the ground.',
+      ],
+    ],
+    tip: 'Only Obito charges 5× faster inside Kamui. Both trips share a cooldown equal to time inside. E only costs chakra.',
   },
   {
     heading: 'Combo routes',
     rows: [
       [
-        'Minato, Whis or Sasuke  ·  start',
+        'Minato, Whis, Sasuke or ' + names[4] + '  ·  start',
         'J J J J',
         '1 1 1 1',
         'After four taps, pick one of the three endings below.',
@@ -767,16 +809,22 @@ const guides = [
         'Tap after capture to escape for free. Holding early has no effect.',
       ],
       [
-        'Itachi  ·  genjutsu  ·  15 chakra',
+        'Itachi  ·  Mirror Genjutsu  ·  15 chakra',
         'W+U',
         '↑+4',
-        'Stun a nearby attacker for 0.3 seconds. Sasuke is immune.',
+        'Redirect a combo for 0.8s. The last hit knocks your rival back.',
       ],
       [
         'Itachi  ·  crow flight  ·  20 chakra',
         'S+U',
         '↓+4',
         'Break free or cancel your own strikes. Repeat to land.',
+      ],
+      [
+        names[4] + '  ·  Kamui Escape  ·  20 chakra',
+        'S+U',
+        '↓+4',
+        'Escape alone for up to 5s. Repeat to reappear early.',
       ],
     ],
     tip: 'Escape before knockdown. Whis can still rewind when down. Only Sasuke can escape Tsukuyomi.',
@@ -843,11 +891,12 @@ function help() {
   rect(0, 0, 1280, 720, '#030a1ae8');
   txt('Battle Guide', 68, 75, 42, paper, 'left', brushTitle, 5, 0.04);
   pages.forEach((page, i) => {
-    const x = 378 + 113 * i,
+    const width = 900 / pages.length;
+    const x = 320 + (i + 0.5) * width,
       active = i === slot;
-    brush(x - 54, 50, 109, 51, active ? gold : '#273952c9');
-    txt(page, x, 76, 21, active ? black : paper, 'center', brushTitle, active ? 0 : 3, 0.03);
-    region(x - 56, 45, 112, 61, -1, () => {
+    brush(x - width / 2 + 2, 50, width - 4, 51, active ? gold : '#273952c9');
+    txt(page, x, 76, 18, active ? black : paper, 'center', brushTitle, active ? 0 : 3, 0.03);
+    region(x - width / 2, 45, width, 61, -1, () => {
       slot = i;
       Sound.play('move');
     });
@@ -903,15 +952,16 @@ function play() {
       const sealed = battle.p[0].suppressed;
       const defense = sealed
         ? 'Guard'
-        : ['Guard', 'Instinct', 'Guard', 'Genjutsu'][fighter];
+        : ['Guard', 'Instinct', 'Guard', 'Genjutsu', 'Kamui'][fighter];
       let technique;
       if (sealed && !fighter) technique = 'U  Seal / Kunai    W+U  Spread';
       else if (sealed && fighter === 3) technique = 'U  Shuriken    S+I  Susanoo';
+      else if (fighter === 4)
+        technique = sealed
+          ? 'U  Lance    S+I  Forest'
+          : 'S+U  Escape    W+I  ' + (battle.realm ? 'Return' : 'Absorb');
       else if (fighter === 3)
-        technique =
-          canCounter(battle.p[0]) && !battle.piercesGenjutsu(battle.p[1])
-            ? 'W+U  Counter    S+U  Crows'
-            : 'S+U  Crows    W+I  Tsukuyomi';
+        technique = 'W+U  Mirror    S+U  Crows    W+I  Tsukuyomi';
       else if (fighter === 2)
         technique = battle.gravityKit
           ? 'W+U  Pull    S+U  Swap    E+U/I  Objects'

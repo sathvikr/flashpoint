@@ -715,20 +715,81 @@
     });
   }
 
+  // One continuous groove winds out from the aperture. The colour bands
+  // and the shallow relief share polar coordinates on the mask surface.
+  const turns = 6.3;
+  function spiralLacquer() {
+    return canvasTexture(1024, 2048, (c) => {
+      const coat = c.createLinearGradient(0, 0, 0, 2048);
+      for (const [v, tone] of [
+        [0, '#9c421f'],
+        [0.05, '#df6529'],
+        [0.25, '#f28031'],
+        [0.73, '#ff913b'],
+        [0.96, '#ed7226'],
+        [1, '#ba4f1d'],
+      ])
+        coat.addColorStop(v, tone);
+      c.fillStyle = coat;
+      c.fillRect(0, 0, 1024, 2048);
+      c.scale(1024, 2048);
+      for (let i = -1; i < turns; i++) {
+        const line = (offset, width, tint) => {
+          c.beginPath();
+          c.moveTo(-0.1, 1 - (i - 0.1 + offset) / turns);
+          c.lineTo(1.1, 1 - (i + 1.1 + offset) / turns);
+          c.strokeStyle = tint;
+          c.lineWidth = width;
+          c.stroke();
+        };
+        line(-0.2, 0.053, '#ffbb5938');
+        line(0.11, 0.037, '#b93e1833');
+        line(0.05, 0.021, '#93321c60');
+        line(0, 0.011, '#602313');
+        line(0, 0.005, '#2e191d');
+      }
+    });
+  }
+
+  function insetEye() {
+    return canvasTexture(384, 384, (c) => {
+      c.setTransform(10, 0, 0, 10, 192, 192);
+      c.fillStyle = '#080613';
+      c.fillRect(-20, -20, 40, 40);
+      const dot = (x, y, r, color) => {
+        c.beginPath();
+        c.arc(x, y, r, 0, tau);
+        c.fillStyle = color;
+        c.fill();
+      };
+      c.save();
+      c.clip(new Path2D('M-16 -4 Q-1 -13 16 -2 Q0 14 -16 -4Z'));
+      c.fillStyle = '#885664';
+      c.fillRect(-20, -20, 40, 40);
+      dot(0, -1, 10.4, '#1b0916');
+      dot(0, -1, 9.1, '#b71628');
+      dot(0, -1, 5.8, '#620c22');
+      dot(0, -1, 5, '#ec2632');
+      dot(0, -1, 2.3, '#190318');
+      for (let i = 0; i < 3; i++) {
+        const a = (tau * i) / 3 + 0.28;
+        dot(5.4 * sin(a), -1 - 5.4 * cos(a), 1.32, '#200819');
+      }
+      dot(-3, -3.2, 1.13, '#ffd6af');
+      c.restore();
+    });
+  }
+
   function make(id) {
     const T = THREE,
       whis = id === 1,
       itachi = id === 3,
+      masked = id === 4,
       sasuke = id === 2,
-      uchiha = sasuke || itachi;
+      uchiha = sasuke || itachi,
+      darkHair = uchiha || masked;
     const group = new T.Group();
-    group.name = itachi
-      ? 'Itachi head'
-      : sasuke
-        ? 'Sasuke head'
-        : whis
-          ? 'Whis head'
-          : 'Minato head';
+    group.name = ['Minato', 'Whis', 'Sasuke', 'Itachi', 'Obito'][id] + ' head';
     const ramp = new T.DataTexture(
       new Uint8Array([35, 60, 86, 178, 191, 208, 236, 248]),
       8,
@@ -743,10 +804,10 @@
     hair.name = 'Hair';
     const flat = new T.MeshBasicMaterial({ vertexColors: true });
     const ink = new T.MeshBasicMaterial({
-      color: uchiha ? '#0a0d1d' : whis ? '#312c48' : '#321d25',
+      color: darkHair ? '#0a0d1d' : whis ? '#312c48' : '#321d25',
       side: T.BackSide,
     });
-    const textures = toon({ map: features(whis, uchiha, itachi) });
+    const textures = masked ? null : toon({ map: features(whis, uchiha, itachi) });
     // Merge the many sculpted pieces by material, including their ink shells.
     const buffers = new Map();
     function bucket(mat) {
@@ -906,35 +967,36 @@
       ),
     );
     const jawStart = bucket(ink).pos.length / 3;
-    patch(
-      textures,
-      136,
-      96,
-      (u, v) => {
-        const [y, w, f, b, m] = skullSections[Math.round(96 * v)];
-        const mirror = u > 0.5 ? -1 : 1;
-        const i = 68 * min(u, 1 - u);
-        const a =
-          mirror *
-          (i < 18
-            ? i * 0.059
-            : i < 25
-              ? lerp(1.062, pi / 2, (i - 18) / 7)
-              : lerp(pi / 2, pi, (i - 25) / 9));
-        const co = cos(a),
-          x = w * sin(a),
-          front = co > 0;
-        const z = front
-          ? m + (f - m) * pow(co, whis ? 0.76 : 0.655) + faceProfile(x, y) * smooth(co * 4)
-          : m + (m - b) * co;
-        const uv = [0.5 + x / 200, co >= -0.05 ? 0.5 + y / 250 : 0.64];
-        return [[x, y, z], white, uv, unit([sin(a), (whis ? 0.72 : 1.75) * (v - 0.5), co])];
-      },
-      whis ? 1.36 : 1.62,
-      true,
-    );
+    if (!masked)
+      patch(
+        textures,
+        136,
+        96,
+        (u, v) => {
+          const [y, w, f, b, m] = skullSections[Math.round(96 * v)];
+          const mirror = u > 0.5 ? -1 : 1;
+          const i = 68 * min(u, 1 - u);
+          const a =
+            mirror *
+            (i < 18
+              ? i * 0.059
+              : i < 25
+                ? lerp(1.062, pi / 2, (i - 18) / 7)
+                : lerp(pi / 2, pi, (i - 25) / 9));
+          const co = cos(a),
+            x = w * sin(a),
+            front = co > 0;
+          const z = front
+            ? m + (f - m) * pow(co, whis ? 0.76 : 0.655) + faceProfile(x, y) * smooth(co * 4)
+            : m + (m - b) * co;
+          const uv = [0.5 + x / 200, co >= -0.05 ? 0.5 + y / 250 : 0.64];
+          return [[x, y, z], white, uv, unit([sin(a), (whis ? 0.72 : 1.75) * (v - 0.5), co])];
+        },
+        whis ? 1.36 : 1.62,
+        true,
+      );
     const jawEnd = bucket(ink).pos.length / 3;
-    for (const d of [-1, 1]) {
+    for (const d of masked ? [] : [-1, 1]) {
       // Build the ear in a plane turned toward profile. A raised outer
       // helix, separate inner ridge and shadow well read from both sides.
       const lobe = whis ? 1.12 : 1;
@@ -1040,14 +1102,14 @@
       const vdir = unit(add(tip, root, -1));
       const across = unit(cross(vdir, normal));
       const out = unit(cross(across, vdir));
-      const low = uchiha ? raven : whis ? silver : honey;
+      const low = darkHair ? raven : whis ? silver : honey;
       const lockAt = (u, t) => {
         const a = tau * u,
           sa = sin(a),
           ca = cos(a);
         const f =
-          uchiha || whis
-            ? pow(1 - t, uchiha ? 1.03 : 0.87) * (0.82 + 1.1 * t)
+          darkHair || whis
+            ? pow(1 - t, darkHair ? 1.03 : 0.87) * (0.82 + 1.1 * t)
             : pow(1 - t, 0.937) * (0.99 + 0.28 * t);
         const n = out.map((l) => l * ca);
         const point = add(
@@ -1058,22 +1120,22 @@
         // Large connected planes of colour survive the transition from
         // a face close-up to a long shot. Darken the roots and undersides.
         const under = smooth((0.46 - ca + 0.24 * sa) * 2.6);
-        const occlusion = (uchiha || whis ? 0.18 : 0.36) * (1 - smooth(t * 3.5));
-        let tint = mix(tone, low, under * (uchiha || whis ? 0.53 : 0.68) + occlusion);
+        const occlusion = (darkHair || whis ? 0.18 : 0.36) * (1 - smooth(t * 3.5));
+        let tint = mix(tone, low, under * (darkHair || whis ? 0.53 : 0.68) + occlusion);
         // A tapered lighter plane and a second, narrower brush stroke.
         const plane = smooth((ca - 0.68 - 0.21 * sa) * 5) * smooth(t * 4);
-        tint = mix(tint, uchiha ? sheen : white, plane * (uchiha ? 0.16 : 0.074));
+        tint = mix(tint, darkHair ? sheen : white, plane * (darkHair ? 0.16 : 0.074));
         return [point, tint, nullUV, add(n, across, sa)];
       };
-      patch(hair, 14, 10, lockAt, uchiha ? 0.86 : whis ? 1.05 : 0.97, true);
+      patch(hair, 14, 10, lockAt, darkHair ? 0.86 : whis ? 1.05 : 0.97, true);
       if (accent) {
         patch(flat, 1, 6, (u, v) => {
           const a = 0.24 + 0.64 * v;
           const p = lockAt(0.865 + 0.054 * v + u * 0.013 * sin(pi * v), a)[0];
-          return [add(p, out, 0.35), uchiha ? sheen : whis ? graphite : darkGold];
+          return [add(p, out, 0.35), darkHair ? sheen : whis ? graphite : darkGold];
         });
       }
-      if (!whis && !uchiha) {
+      if (!whis && !darkHair) {
         // Brush strokes run along each lock's ridge. The highlight
         // narrows towards the point and breaks across the hairline.
         for (const k of [0, 1])
@@ -1106,7 +1168,120 @@
     };
     let hairOutlineStart = bucket(ink).pos.length / 3;
     const ribbonStarts = new Map();
-    if (sasuke) {
+    if (masked) {
+      // A dark undersuit continues beneath the jaw and behind the opening.
+      ovalStack(
+        [
+          [-118, 8, 37, 19],
+          [-99, 42, 53, 2],
+          [-75, 64, 66, -48],
+          [-34, 83, 86, -94],
+          [11, 91, 86, -104],
+          [58, 85, 75, -103],
+          [91, 67, 54, -74],
+          [132, 5, 6, -9],
+        ],
+        raven,
+      );
+      const plate = toon({ map: spiralLacquer() });
+      plate.name = 'Spiral mask';
+      const socket = (u, v) => {
+        const a = tau * u - pi / 2;
+        const sa = sin(a),
+          ca = cos(a);
+        const x = lerp(-44 + 15 * sa, (93 + 11 * ca) * sa, v);
+        const y = lerp(5 + 15 * ca, 134 * ca - 2, v);
+        const h = (y + 2) / 134;
+        const r2 = sq(x / (94 + 11 * h)) + h * h;
+        const arch = sqrt(max(0, 1 - r2));
+        const phase = v * turns - u;
+        const groove = 0.84 * pow(0.5 + 0.5 * cos(tau * phase), 7);
+        const z = 3 + 120 * arch - 4 * exp(-v * 54) - groove;
+        return [[x, y, z], white, [u, v], [x / 96, h * 0.82, arch]];
+      };
+      patch(plate, 108, 124, socket, 1.4);
+      // A short wall connects the lip to a recessed eye. The aperture
+      // occludes the pupil naturally in profile as the head turns.
+      const lining = color('#120617'),
+        bevel = color('#833113');
+      const rim = new T.MeshBasicMaterial({ vertexColors: true });
+      const eyeDepth = (x) => 98 + 0.58 * (x + 44);
+      patch(rim, 108, 6, (u, v) => {
+        const [p] = socket(u, 0);
+        p[2] = lerp(eyeDepth(p[0]), p[2], v);
+        return [p, mix(lining, bevel, pow(v, 5))];
+      });
+      const eye = new T.MeshBasicMaterial({ map: insetEye() });
+      eye.name = 'Recessed eye';
+      patch(eye, 108, 5, (u, v) => {
+        const a = tau * u - pi / 2;
+        const x = 15 * v * sin(a),
+          y = 15 * v * cos(a);
+        return [
+          [x - 44, y + 5, eyeDepth(x - 44) + 2.6 * (1 - v * v)],
+          white,
+          [0.5 + x / 38, 0.5 + y / 38],
+        ];
+      });
+      // The rolled edge closes the shell where it overlaps the temples.
+      patch(rim, 108, 4, (u, v) => {
+        const [p] = socket(u, 1);
+        p[0] *= 1 - 0.13 * v * v;
+        p[1] *= 1 - 0.11 * v * v;
+        p[2] -= 23 * v;
+        return [p, mix(bevel, raven, smooth(v * 1.6))];
+      });
+      hairOutlineStart = bucket(ink).pos.length / 3;
+      // Short, broken points above the forehead and close to the nape.
+      patch(
+        hair,
+        52,
+        21,
+        (u, v) => {
+          const a = tau * u,
+            ca = cos(a),
+            sa = sin(a);
+          const phi = lerp(-1.35 + 2.54 * smooth((ca + 0.21) / 1.02), pi / 2, v);
+          const w = cos(phi) * (1 + 0.013 * sin(a * 13 + 2 * v));
+          return [
+            [98 * sa * w, 31 + 112 * sin(phi), -9 + 106 * ca * w],
+            mix(raven, jet, 0.18 + 0.13 * sin(phi)),
+            nullUV,
+            [sa * w, sin(phi), ca * w],
+          ];
+        },
+        1.2,
+        true,
+      );
+      const crown = color('#1b2434');
+      for (const d of [-1, 1]) {
+        const spike = (x, y, z, dx, dy, dz, size, height) => {
+          const root = [x * d, y, z];
+          const tip = [dx * d, dy - d * 5, dz];
+          const n = unit([x, y - 19, z]);
+          n[0] *= d;
+          lock(root, add(mix(root, tip, 0.47), n, 7), tip, n, size, height, crown, false);
+        };
+        spike(78, 22, -36, 101, -13, -48, 21, 13);
+        spike(66, 35, -54, 108, 31, -89, 26, 17);
+        spike(54, 13, -73, 79, -43, -92, 23, 13);
+        spike(31, -3, -77, 41, -66, -99, 22, 18);
+        spike(30, 44, -87, 51, 44, -137, 32, 22);
+        spike(44, 73, -66, 65, 97, -127, 31, 22);
+        spike(70, 68, -33, 107, 83, -69, 29, 19);
+        spike(79, 50, -3, 115, 31, -16, 23, 15);
+        spike(74, 64, 12, 115, 62, 25, 23, 15);
+        spike(59, 84, 31, 106, 108, 12, 26, 17);
+        spike(47, 106, 25, 88, 146, 32, 24, 18);
+        spike(58, 98, -19, 89, 132, -73, 27, 20);
+        spike(36, 107, -42, 50, 146, -100, 28, 18);
+        spike(13, 118, 14, 44, 171, 16, 26, 21);
+      }
+      lock([0, 20, -92], [4, 2, -122], [4, -61, -112], [0, 0, -1], 28, 16, crown, false);
+      lock([5, 97, -54], [-5, 117, -100], [-9, 111, -144], [0, 1, -0.26], 33, 23, crown, false);
+      lock([16, 123, 15], [1, 149, 33], [-18, 178, 27], [0, 0.35, 1], 28, 17, crown, false);
+      lock([-17, 117, -24], [3, 134, -44], [19, 170, -67], [0, 1, -0.36], 33, 20, crown, false);
+    } else if (sasuke) {
       // Continuous cap, with a receding front hairline and a full nape.
       patch(
         hair,
@@ -1569,7 +1744,7 @@
           new T.BufferAttribute(sway, 3),
         ];
       }
-      if (material === textures || material === ink) {
+      if (!masked && (material === textures || material === ink)) {
         // Hinge the chin down and slightly back. Use the same weights on
         // the face and its ink shell, with no motion above the upper lip.
         const points = g.attributes.position;
@@ -1587,7 +1762,14 @@
       }
       const m = new T.Mesh(material === textures ? cacheExpressions(id, g) : g, material);
       m.castShadow = material !== ink;
-      m.name = material === ink ? 'Head contours' : material === textures ? 'Face' : 'Head detail';
+      m.name =
+        material === ink
+          ? 'Head contours'
+          : material === textures
+            ? 'Face'
+            : material.name === 'Spiral mask' || material.name === 'Recessed eye'
+              ? material.name
+              : 'Head detail';
       group.add(m);
     }
     return group;
@@ -1598,13 +1780,13 @@
     head.scale.set(id === 1 ? 1.07 : 1.053, id === 1 ? 1.034 : 1.052, 1.018);
     const face = head.getObjectByName('Face');
     // A decoy and its owner can look in different directions.
-    if (id === 3) face.material = face.material.clone();
+    if (face) face.material = face.material.clone();
     const variants = faceFrames.get(id);
     const hairParts = head.children.filter((m) => m.morphTargetInfluences?.length >= 2);
     const jawParts = head.children.filter((m) => m.morphTargetDictionary?.jaw !== undefined);
     const aim = new THREE.Vector3();
     const gaze = new THREE.Vector4(0, 0, 1, 0);
-    head.eyes = { map: irisTexture(id), gaze };
+    if (face) head.eyes = { map: irisTexture(id), gaze };
     head.lookAtPoint = (target, dt, reset, attend = 1) => {
       head.worldToLocal(aim.copy(target));
       aim.z -= 0.087;
@@ -1615,14 +1797,15 @@
       const dy = Math.atan2(aim.y, max(0.14, Math.hypot(aim.x, aim.z))) * 9.4 * attend;
       gaze.x = lerp(gaze.x, max(-6.1, min(6.1, dx)), amount);
       gaze.y = lerp(gaze.y, max(-2.6, min(2.6, dy)), amount);
+      if (!face) head.rotation.set(-gaze.y * 0.018, gaze.x * 0.015, 0);
     };
     let jaw = 0;
     let wind = 0,
       previous,
       lastTime;
     head.emote = (f, time, b) => {
-      const expression = expressionFor(id, f, time, b);
-      face.geometry = variants[expression];
+      const expression = face ? expressionFor(id, f, time, b) : 'neutral';
+      if (face) face.geometry = variants[expression];
       gaze.z = expression === 'focus' ? 1.09 : expression === 'shout' ? 0.91 : 1;
       gaze.w =
         expression === 'brace' || expression === 'shout'

@@ -126,21 +126,39 @@ window.makeDirector = function (camera) {
     camera.rotateZ(-0.12 + 0.18 * arc + 0.035 * hit);
     camera.updateMatrixWorld();
   }
+  // While separated, each pilot keeps the same heading for WASD. In
+  // particular, neither orbit nor focus may follow the hidden opponent.
+  function soloShot(b, rigs, clock) {
+    const actor = b.p[b.localSeat];
+    const root = rigs[actor.id].root;
+    front.set(b.axis.x, 0, b.axis.z).multiplyScalar(b.soloFacing);
+    side.set(-front.z, 0, front.x);
+    look.copy(root.position).addScaledVector(front, 0.38);
+    look.y += 1.12 + (actor.id === 1 ? 0.22 : 0);
+    camera.position.copy(look).addScaledVector(front, -4.35).addScaledVector(side, 0.92);
+    camera.position.y += 1.31 + 0.035 * sin(clock / 31);
+    camera.fov = 43;
+    camera.updateProjectionMatrix();
+    camera.lookAt(look);
+    camera.updateMatrixWorld();
+  }
   function frame(b, rigs, clock, dt, reset, portrait) {
+    if (b.solo) return soloShot(b, rigs, clock);
     if (b.phantomAge != null) return phantomShot(b, rigs);
     const [a, b2] = b.p;
     // The Rinnegan shows three bodies. Only a private Itachi camera
     // switches shoulders. Shared play still frames the two combatants.
     const local = b.p[b.localSeat ?? 0];
-    const visibleItachi = !portrait && !b.film && rigs[4]?.root.visible && (a.veil || b2.veil);
+    const visibleItachi = !portrait && !b.film && rigs[5]?.root.visible && (a.veil || b2.veil);
+    const reflection = b.mirror && rigs.mirror?.root.visible ? rigs.mirror : null;
     const owner = b.kind !== 1 && visibleItachi && local.veil && b.showTruth(local) ? local : null;
     const pilot = (f) => (f === owner || (b.kind === 1 && visibleItachi && f.veil) ? f.veil : f);
-    const track = (f) => rigs[f === owner ? 4 : f.id].root.position;
+    const track = (f) => rigs[f === owner ? 5 : f.id].root.position;
     // When the double dissolves, return to the pair from the last
     // three-body composition, including any extra room for the third rig.
     if (reset || owner || b.cut || portrait) handoff = 0;
-    else if (framingThree && !visibleItachi) handoff = 1;
-    framingThree = !!visibleItachi && !owner;
+    else if (framingThree && !visibleItachi && !reflection) handoff = 1;
+    framingThree = !!(visibleItachi || reflection) && !owner;
     if (handoff) {
       previousEye.copy(camera.position);
       previousTurn.copy(camera.quaternion);
@@ -260,6 +278,13 @@ window.makeDirector = function (camera) {
       const phase = b.rewind.t / b.rewind.duration;
       goal = bearing + whis.face * (0.3 - 0.53 * phase);
     }
+    // A counter at arm's length leaves Itachi one step to the side of
+    // the hit. Open that triangle so the copy does not mask his escape.
+    const reveal = reflection ? 1 - curve(1.1, 2.9, half) : 0;
+    // Even at long range, open the line enough to see a second body
+    // directly in front of the attacker instead of two stacked heads.
+    if (reflection)
+      goal += atan2(sin(bearing - goal), cos(bearing - goal)) * (0.43 + 0.37 * reveal);
     if (b.impactSide) goal = bearing + b.impactSide * (0.44 - 0.99 * curve(0, 26, b.stop));
     // Sidestepping must not drive the lens around the opponent. The same
     // stable ground reference drives both local seats and both online views.
@@ -351,7 +376,7 @@ window.makeDirector = function (camera) {
         ? curve(0, 6, launchAge) * (1 - curve(10, 22, launchAge))
         : 0;
     margin -= 0.52 * slamWeight;
-    margin += 0.57 * pillar + 0.48 * rewind - 0.37 * dodge;
+    margin += 0.57 * pillar + 0.48 * rewind - 0.37 * dodge + 0.34 * reveal;
     const blast = boom ? curve(3, 17, clock - boom.born) * (1 - curve(19, 36, boom.t)) : 0;
     const framing =
       abs(depth) + max(margin, 1.22 * abs(parallel) + 0.92) + blast * 1.95 + 0.7 * fadeIntro;
@@ -372,7 +397,8 @@ window.makeDirector = function (camera) {
       ) -
         0.055 * chase +
         0.124 * pillar +
-        0.21 * rewind,
+        0.21 * rewind +
+        0.19 * reveal,
       approach(launching || sweeping ? 0.18 : 0.09 + 0.078 * fightWeight),
     );
     front.set(sin(yaw), 0, cos(yaw));
@@ -385,7 +411,8 @@ window.makeDirector = function (camera) {
     if (!owner && shot && fightWeight > 0.01) {
       const weight = aim * fightWeight * (attacker.hidden ? 0 : 0.28);
       rigs[attacker.id].bones[shot[3]].getWorldPosition(trace);
-      hook.copy(rigs[defender.id].root.position);
+      const victim = reflection && attacker === b.mirror.target ? reflection : rigs[defender.id];
+      hook.copy(victim.root.position);
       hook.y += 1.12;
       look.lerp(hook, fightWeight * (attacker.hidden ? 0.52 : 0.15));
       trace.y = clamp(trace.y, look.y - 0.46, look.y + 0.4);
@@ -411,8 +438,11 @@ window.makeDirector = function (camera) {
     if (framingThree) {
       // Ease toward the third subject before the safety pullback. A
       // distant reveal should not yank the frame away from Sasuke.
-      hook.copy(rigs[4].root.position);
+      hook.copy((reflection || rigs[5]).root.position);
       hook.y = look.y;
+      // At range the copy is usually between the two real bodies.
+      // A small correction keeps a nearby reflection in the action.
+      if (reflection) hook.sub(look).clampLength(0, 1.35).add(look);
       look.lerp(hook, 0.32);
     }
     center.lerp(look, approach(a.hidden || b2.hidden ? 0.29 : 0.166 + 0.075 * fightWeight));
@@ -453,13 +483,13 @@ window.makeDirector = function (camera) {
       const hero = rigs[a.id];
       const u = curve(0, 53, clock - b.arrived);
       const arc =
-        [0.31, -0.11, -0.24, 0.067][a.id] +
+        [0.31, -0.11, -0.24, 0.067, 0.15][a.id] +
         (a.id === 2 ? 0.78 : -0.6) * (1 - u) +
         0.032 * sin(0.84 * seconds);
       front.set(sin(arc), 0, cos(arc)).applyQuaternion(hero.root.quaternion);
       side.set(front.z, 0, -front.x);
       hero.bones.head.getWorldPosition(look);
-      const range = [1.65, 2.03, 1.74, 1.82][a.id] + 0.85 * (1 - u);
+      const range = [1.65, 2.03, 1.74, 1.82, 1.81][a.id] + 0.85 * (1 - u);
       look.addScaledVector(side, -0.285 * range);
       look.y -= 0.208 + 0.13 * (1 - u);
       camera.position.copy(look).addScaledVector(front, range);
@@ -628,7 +658,7 @@ window.makeDirector = function (camera) {
     // Keep the controlled body close to the lens and the target clear of
     // its shoulder. The decoy can fall out of frame. Ease back on release.
     if (shoulder > 0) {
-      const anchor = rigs[owner ? 4 : local.id].root.position;
+      const anchor = rigs[owner ? 5 : local.id].root.position;
       const rival = rigs[local === a ? b2.id : a.id].root.position;
       front.set(sin(yaw), 0, cos(yaw));
       side.set(front.z, 0, -front.x);
@@ -700,7 +730,7 @@ window.makeDirector = function (camera) {
         tanX = tanY * camera.aspect;
       let need = 0;
       for (const f of b.p) {
-        const rig = rigs[f === owner ? 4 : f.id];
+        const rig = rigs[f === owner ? 5 : f.id];
         const showStaff =
           f.id === 1 &&
           (f.mode === 'nova' ||
@@ -725,14 +755,17 @@ window.makeDirector = function (camera) {
           );
         }
       }
-      // Frame the revealed body or the scripted combo clone as well.
-      if (!owner && rigs[4]?.root.visible) {
-        eyeSpace.copy(rigs[4].root.position).y += 1;
+      // W+U can coexist with the older E / combo rig. Neither changes
+      // the camera's steering lane or which body owns the controller.
+      for (const extra of [owner ? null : rigs[5], reflection]) {
+        if (!extra?.root.visible) continue;
+        const height = extra === reflection && b.mirror.copy.id === 1 ? 1.22 : 1;
+        eyeSpace.copy(extra.root.position).y += height;
         eyeSpace.applyMatrix4(camera.matrixWorldInverse);
         need = max(
           need,
           eyeSpace.z + (abs(eyeSpace.x) + 0.62) / (0.91 * tanX),
-          eyeSpace.z + (abs(eyeSpace.y) + 1.12) / (0.88 * tanY),
+          eyeSpace.z + (abs(eyeSpace.y) + height + 0.12) / (0.88 * tanY),
         );
       }
       safety = max(need, reset || entering ? 0 : safety * Math.exp(-dt * 0.115));
@@ -749,7 +782,7 @@ window.makeDirector = function (camera) {
         // point while the CPU attacks on the other side of the screen.
         const body = pilot(f);
         const lane = body.steering || b.moveAxis;
-        eyeSpace.copy(rigs[body === f ? f.id : 4].root.position).y += 1;
+        eyeSpace.copy(rigs[body === f ? f.id : 5].root.position).y += 1;
         eyeSpace.applyMatrix4(camera.matrixWorldInverse);
         offset.set(-lane.z, 0, lane.x).transformDirection(camera.matrixWorldInverse);
         return sign(eyeSpace.x * offset.z - eyeSpace.z * offset.x);

@@ -821,9 +821,11 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
     );
     const body = rigs[id].root;
     root.position.copy(body.position);
-    root.rotation.y = atan2(-b.axis.z * f.face, b.axis.x * f.face);
+    const reflected = b.mirror?.target === f && rigs.mirror;
+    const axis = reflected ? b.mirror.axis : b.axis;
+    root.rotation.y = atan2(-axis.z * f.face, axis.x * f.face);
     root.scale.z = f.face;
-    const foeRoot = rigs[foe.id].root;
+    const foeRoot = (reflected || rigs[foe.id]).root;
     const gap = Math.hypot(
       foeRoot.position.x - body.position.x,
       foeRoot.position.z - body.position.z,
@@ -839,12 +841,9 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
     uniforms.show.value = strength;
     uniforms.clock.value = time;
     uniforms.charge.value = impact;
-    const dx = camera ? camera.position.x - body.position.x : -b.axis.z;
-    const dz = camera ? camera.position.z - body.position.z : b.axis.x;
-    const viewAngle = atan2(
-      (dx * b.axis.x + dz * b.axis.z) * f.face,
-      dz * b.axis.x - dx * b.axis.z,
-    );
+    const dx = camera ? camera.position.x - body.position.x : -axis.z;
+    const dz = camera ? camera.position.z - body.position.z : axis.x;
+    const viewAngle = atan2((dx * axis.x + dz * axis.z) * f.face, dz * axis.x - dx * axis.z);
     let size = 1,
       pitch = 0,
       roll = 0,

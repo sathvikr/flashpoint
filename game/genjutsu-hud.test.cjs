@@ -43,11 +43,17 @@ function match(caster, id) {
     const before = structuredClone(b.p);
     const game = Object.assign(Object.create(b), { localSeat: viewer, kind });
     labels.length = 0;
+    guard = undefined;
     page.duelSide(game, b.p[fighter], fighter, 0.5);
     assert.deepEqual(structuredClone(b.p), before);
     return { text: labels.join(' '), hp, red, ki, guard };
   };
-  return { b, sasuke, victim, view, opponent };
+  const clock = () => {
+    labels.length = 0;
+    page.duelClock(b, 0.5);
+    return labels.join(' ');
+  };
+  return { b, sasuke, victim, view, opponent, clock };
 }
 
 for (const caster of [0, 1]) {
@@ -216,41 +222,104 @@ test('Minato keeps his mark without a disabled slash prompt under suppression', 
 });
 
 for (const seat of [0, 1]) {
-  test('P' + (seat + 1) + ' sees the same HP bar, number and delayed trace as a genuine hit', () => {
-    const fake = match(seat, 3);
-    const real = match(seat, 3);
-    const view = (g, viewer, kind) => g.view(viewer, seat, kind);
-    const full = view(fake, seat, 3);
-    fake.b.conceal(fake.victim);
-    for (const g of [fake, real]) {
-      g.victim.set('heavy');
-      g.b.strike(g.victim, g.sasuke, g.victim.move, 'heavy');
-    }
-    assert.equal(fake.sasuke.hp, 100);
-    assert.equal(real.sasuke.hp, 96.7);
-    for (const kind of [0, 1, 2, 3]) {
-      for (const viewer of [0, 1]) {
-        const hit = view(fake, viewer, kind);
-        assert.match(hit.text, /97 HP/);
-        assert.equal(hit.hp, view(real, viewer, kind).hp);
-        assert.equal(hit.red, full.red);
+  test(
+    'P' + (seat + 1) + ' sees the same HP bar, number and delayed trace as a genuine hit',
+    () => {
+      const fake = match(seat, 3);
+      const real = match(seat, 3);
+      const view = (g, viewer, kind) => g.view(viewer, seat, kind);
+      const full = view(fake, seat, 3);
+      fake.b.conceal(fake.victim);
+      for (const g of [fake, real]) {
+        g.victim.set('heavy');
+        g.b.strike(g.victim, g.sasuke, g.victim.move, 'heavy');
       }
-    }
-    for (let t = 0; t < 32; t++) {
-      for (const g of [fake, real]) g.b.control(g.sasuke, g.victim, { dir: 0 }, false);
-    }
-    const delayed = view(fake, seat, 3);
-    assert.ok(delayed.red < full.red && delayed.red > delayed.hp);
-    assert.equal(delayed.red, view(real, seat, 3).red);
-    fake.b.reveal(fake.victim, fake.sasuke);
-    const restored = view(fake, seat, 3);
-    assert.match(restored.text, /100 HP/);
-    assert.equal(restored.hp, full.hp);
-    assert.equal(restored.red, full.red);
-    fake.sasuke.hp = 2;
-    fake.b.conceal(fake.victim);
-    fake.b.strike(fake.victim, fake.sasuke, [0, 0, 0, 0, 15], 'heavy');
-    assert.match(view(fake, seat, 3).text, /\b1 HP/);
-    assert.equal(fake.sasuke.hp, 2);
+      assert.equal(fake.sasuke.hp, 100);
+      assert.equal(real.sasuke.hp, 96.7);
+      for (const kind of [0, 1, 2, 3]) {
+        for (const viewer of [0, 1]) {
+          const hit = view(fake, viewer, kind);
+          assert.match(hit.text, /97 HP/);
+          assert.equal(hit.hp, view(real, viewer, kind).hp);
+          assert.equal(hit.red, full.red);
+        }
+      }
+      for (let t = 0; t < 32; t++) {
+        for (const g of [fake, real]) g.b.control(g.sasuke, g.victim, { dir: 0 }, false);
+      }
+      const delayed = view(fake, seat, 3);
+      assert.ok(delayed.red < full.red && delayed.red > delayed.hp);
+      assert.equal(delayed.red, view(real, seat, 3).red);
+      fake.b.reveal(fake.victim, fake.sasuke);
+      const restored = view(fake, seat, 3);
+      assert.match(restored.text, /100 HP/);
+      assert.equal(restored.hp, full.hp);
+      assert.equal(restored.red, full.red);
+      fake.sasuke.hp = 2;
+      fake.b.conceal(fake.victim);
+      fake.b.strike(fake.victim, fake.sasuke, [0, 0, 0, 0, 15], 'heavy');
+      assert.match(view(fake, seat, 3).text, /\b1 HP/);
+      assert.equal(fake.sasuke.hp, 2);
+    },
+  );
+}
+
+for (const side of [0, 1]) {
+  test('only trips have a timer and cooldown, no E meter on seat ' + side, () => {
+    const { b, view, clock, victim: f } = match(1 - side, 4);
+    const baseline = view(1 - side);
+    f.phaseTicks = 450;
+    assert.equal(view(side).guard, undefined);
+    assert.equal(baseline.guard, undefined);
+    assert.match(view(side).text, /PHASED/);
+    assert.deepEqual(view(1 - side), baseline);
+    f.phaseTicks = 0;
+    f.riftAxis = { x: 1, z: 0, face: f.side };
+    f.riftEscape = 300;
+    assert.match(view(side).text, /S\+U +EXIT/);
+    assert.match(clock(), /SOLO KAMUI +5\.0s/);
+    delete f.riftAxis;
+    f.riftEscape = 0;
+    b.realm = 900;
+    assert.match(clock(), /KAMUI DIMENSION +15\.0s/);
+    assert.match(view(side).text, /W\+I +RETURN/);
+    f.set('hit');
+    f.stun = 14;
+    assert.doesNotMatch(view(side).text, /S\+U ESCAPE/);
+    b.realm = 0;
+    f.kamuiCD = 145;
+    assert.match(view(side).text, /RIFT +2\.5s/);
+    assert.doesNotMatch(view(side).text, /S\+U ESCAPE/);
+    f.kamuiCD = 0;
+    assert.match(view(side).text, /S\+U ESCAPE/);
+    f.suppressed = 60;
+    assert.equal(view(side).guard, 128);
+  });
+  test('legacy phase timer and meter stay private on seat ' + side, () => {
+    const { b, view, victim: f } = match(1 - side, 4);
+    b.kamuiUpdate = false;
+    const baseline = view(1 - side);
+    assert.doesNotMatch(baseline.text, /undefined|NaN|CHAKRA .*KI/);
+    assert.match(baseline.text, /CHAKRA 50/);
+    f.phaseTicks = 150;
+    const own = view(side);
+    assert.match(own.text, /KAMUI +2.5s/);
+    assert.equal(own.guard, 64);
+    assert.deepEqual(view(1 - side), baseline);
+    const shared = view(0, side, 1);
+    assert.doesNotMatch(shared.text, /2.5s/);
+    assert.equal(shared.guard, 128);
+    f.phaseTicks = 0;
+    b.realm = 250;
+    assert.match(view(side).text, /W\+I +RETURN/);
+    assert.match(view(side, side, 3, true).text, /↑\+Y +RETURN/);
+    f.set('hit');
+    f.stun = 14;
+    f.energy = 10;
+    assert.match(view(side).text, /S\+U ESCAPE/);
+    b.realm = 0;
+    assert.doesNotMatch(view(side).text, /S\+U ESCAPE/);
+    f.suppressed = 60;
+    assert.match(view(side).text, /KAMUI SEALED/);
   });
 }

@@ -41,8 +41,49 @@ test('guarded backsteps and defensive costs', () => {
     assert.ok(Math.abs(f.energy - [50, 48.8, 50, 48.5][id]) < 0.0001);
   }
 });
-test('charge starts after 15 ticks, stops on movement, caps, and cannot stack with defense', () => {
-  const { a, wait } = duel(1);
+test('charging through a sidestep, diagonal and retreat keeps normal movement and gain for all five fighters', () => {
+  for (let id = 0; id < 5; id++) {
+    const charging = duel(id, id === 0 ? 1 : 0, 900);
+    const running = duel(id, id === 0 ? 1 : 0, 900);
+    for (let t = 0; t < 93; t++) {
+      const move = {
+        walk: true,
+        dir: t < 36 ? 1 : 0,
+        depth: t < 25 ? 0 : t < 60 ? -1 : 1,
+      };
+      running.tick(move);
+      charging.tick({ ...move, charge: t >= 12 && t < 87 });
+      const { a } = charging;
+      assert.equal(a.x, running.a.x);
+      assert.equal(a.z, running.a.z);
+      assert.equal(a.mode, t >= 12 && t < 87 ? 'charge' : 'run');
+      assert.equal(a.energy, (150 + Math.min(60, Math.max(0, t - 26))) / 3);
+    }
+  }
+});
+test('moving charge keeps its warmup across stops, caps on the run and gives way to guard and attacks', () => {
+  const { a, tick, wait } = duel(1, 0, 900);
+  const move = { charge: true, walk: true, dir: -1 };
+  wait(10, move);
+  wait(5, { charge: true });
+  assert.equal(a.energy, 50);
+  wait(15, move);
+  assert.equal(a.energy, 55);
+  a.energy = 99.9;
+  const previousZ = a.z;
+  tick(move);
+  assert.equal(a.energy, 100);
+  assert.equal(a.mode, 'run');
+  assert.ok(a.z < previousZ);
+  wait(60, { ...move, guard: true });
+  assert.equal(a.mode, 'guard');
+  assert.equal(a.energy, 98.8);
+  tick({ ...move, press: 'jab' });
+  assert.equal(a.mode, 'jab');
+});
+test('older rooms still stop charging on movement', () => {
+  const { a, g, wait } = duel(1);
+  g.mirrorUpdate = false;
   wait(15, { charge: true });
   assert.equal(a.energy, 50);
   wait(60, { charge: true });
@@ -339,10 +380,11 @@ test('a captured airborne rival stays suspended through a hazard and regains con
   assert.ok(b.y > y);
 });
 
-test('W+U breaks hit stun on either side, locks only the attacker for 0.3 seconds (18 ticks)', () => {
+test('Legacy rooms: W+U breaks hit stun on either side, locks only the attacker for 0.3 seconds (18 ticks)', () => {
   for (const seat of [0, 1])
     for (const rival of [0, 1]) {
       const { g, tick } = seat ? duel(rival, 3) : duel(3, rival);
+      g.mirrorUpdate = false;
       const caster = g.p[seat],
         victim = g.p[1 - seat];
       const play = (itachi = '', other = '') => (seat ? tick(other, itachi) : tick(itachi, other));
@@ -379,9 +421,10 @@ test('W+U breaks hit stun on either side, locks only the attacker for 0.3 second
     }
 });
 
-test('the pause illusion uses Tsukuyomi range, has its own cost and never queues a spread', () => {
+test('Legacy rooms: the pause illusion uses Tsukuyomi range, has its own cost and never queues a spread', () => {
   for (const reason of ['range', 'energy', 'down', 'veil', 'expired', 'tsuku', 'in range']) {
     const { a, b, tick, wait, g } = duel(3, 0, reason === 'range' ? 699 : 698);
+    g.mirrorUpdate = false;
     a.set(reason === 'down' ? 'down' : 'hit');
     a.stun = 10;
     if (reason === 'energy') a.energy = 14;
@@ -406,10 +449,11 @@ test('the pause illusion uses Tsukuyomi range, has its own cost and never queues
   }
 });
 
-test('CPU loses 18 ticks of control and a punish can cause independent hit stun', () => {
+test('Legacy rooms: CPU loses 18 ticks of control and a punish can cause independent hit stun', () => {
   for (const punish of [false, true]) {
     const { a, b, g, tick, wait } = duel();
     g.kind = 0;
+    g.mirrorUpdate = false;
     g.ai = () => ({ press: 'jab', dir: 0 });
     for (let i = 0; i < 30 && !a.stun; i++) tick();
     tick('eyeCounter');
@@ -431,10 +475,11 @@ test('CPU loses 18 ticks of control and a punish can cause independent hit stun'
   }
 });
 
-test('a final-tick W+U reaches Itachi over the three-frame online delay only', () => {
+test('Legacy rooms: a final-tick W+U reaches Itachi over the three-frame online delay only', () => {
   for (const delay of [3, 4]) {
     const { a, b, tick, g, wait } = duel(3, 0);
     g.kind = 3;
+    g.mirrorUpdate = false;
     g.netSeed = 18;
     tick('', 'jab');
     for (let i = 0; i < 45 && a.stun !== 1; i++) tick();

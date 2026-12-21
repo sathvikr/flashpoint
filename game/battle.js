@@ -4,8 +4,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(v, b)),
   lerp = (a, b, k) => a + (b - a) * k;
 const sign = (x) => (x < 0 ? -1 : 1),
   random = (n) => Math.random() * n;
-const names = ['Minato', 'Whis', 'Sasuke', 'Itachi'],
-  colors = ['#ffbf38', '#70efff', '#ae92ff', '#f05356'];
+const names = ['Minato', 'Whis', 'Sasuke', 'Itachi', 'Obito'],
+  colors = ['#ffbf38', '#70efff', '#ae92ff', '#f05356', '#ff9343'];
 // Camera cuts, poses and the name brush share the same simulation clock.
 const ENTRANCE_TICKS = 29;
 function openingSeat(b) {
@@ -18,6 +18,7 @@ const movement = [
   { run: 11.1, dash: 56, retreat: 40 },
   { run: 9.25, dash: 44, retreat: 34 },
   { run: 9.25, dash: 46, retreat: 34 },
+  { run: 9.25, dash: 46, retreat: 34 },
 ];
 const STAGE_HALF = 1480,
   START_X = 417,
@@ -26,8 +27,7 @@ const STAGE_DEPTH = 960;
 const depthLimit = (z) => clamp(z, -STAGE_DEPTH, STAGE_DEPTH);
 const separation = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // A projected hit can empty the visible bar down to its last sliver, never score a KO.
-const apparentHP = (f) =>
-  Math.max(Math.min(1, f.hp), +(f.hp - (f.illusionDamage || 0)).toFixed(2));
+const apparentHP = (f) => Math.max(Math.min(1, f.hp), +(f.hp - (f.illusionDamage || 0)).toFixed(2));
 const TAG_REACH = 177;
 const canTag = (a, b) => !a.id && separation(a, b) <= TAG_REACH && Math.abs(a.y - b.y) < 114;
 // The HUD's combo count lingers after a player can move freely. Restrict
@@ -146,13 +146,29 @@ const FLIGHT_COST = 20;
 const EYE_DURATION = 180,
   EYE_RANGE = 698;
 const COUNTER_COST = 15,
-  PAUSE_TICKS = 18;
+  PAUSE_TICKS = 18,
+  MIRROR_TICKS = 48;
 const ONLINE_INPUT_DELAY = 3;
 const canCounter = (f) =>
   f.id === 3 && f.mode === 'hit' && f.stun > 0 && f.hp > 0 && !f.tsuku && !f.veil && !f.flight;
 const counterRange = (a, b) => b.hp > 0 && b.mode !== 'down' && separation(a, b) <= EYE_RANGE;
+const KAMUI_SHARED = 15 * 60,
+  KAMUI_SOLO = 5 * 60;
+const RIFT_COST = { fan: 15, step: 20, super: 25, absorb: 50, barrage: 50, nova: 75 };
+const riftCost = (f, key, realm) =>
+  realm && (key === 'absorb' || key === 'barrage')
+    ? 0
+    : (RIFT_COST[key] || 0) * (realm && f.id === 4 ? 0.5 : 1);
+const vanished = (f) => !!(f.flight || f.riftEscape);
+const outOfReach = (f) => !!(f.phaseTicks || f.riftEscape);
 const costOf = (id, key) =>
-  id === 3 && key === 'nova' ? 75 : id === 3 && key === 'super' ? 25 : KI_COST[key];
+  id === 4
+    ? RIFT_COST[key]
+    : id === 3 && key === 'nova'
+      ? 75
+      : id === 3 && key === 'super'
+        ? 25
+        : KI_COST[key];
 const chainTiming = [6, 10, 26, 260, 4, 0];
 const endTiming = [11, 13, 35, 290, 12, 0];
 const kits = [
@@ -222,9 +238,31 @@ const kits = [
     nova: [18, 33, 58, 545, 42, 0],
     blackfire: [0, 0, 0, 0, 18, 0],
   },
+  {
+    ...extensions,
+    jab: [5, 8, 18, 162, 6, 5],
+    kick: [8, 11, 25, 198, 7, 5],
+    cross: [6, 9, 23, 202, 6, 4],
+    finish: [9, 12, 31, 238, 9, 4],
+    heavy: [11, 14, 33, 361, 14, 3],
+    rise: [7, 11, 28, 224, 8, 6],
+    air: [5, 8, 22, 219, 7, 4],
+    arc: [6, 9, 22, 231, 5, 4],
+    wheel: [7, 10, 24, 251, 6, 4],
+    dive: [9, 12, 34, 312, 12, 0],
+    shot: [7, 8, 24, 0, 8, 0],
+    fan: [5, 6, 14, 0, 0, 0],
+    super: [13, 15, 38, 0, 25, 0],
+    absorb: [11, 14, 32, 214, 0, 3],
+    nova: [20, 29, 48, 550, 38, 0],
+  },
 ];
 class Actor {
   constructor(id, x, side) {
+    if (id === 4) {
+      this.phaseTicks = this.riftEscape = 0;
+      this.feint = false;
+    }
     Object.assign(this, {
       id,
       x,
@@ -304,10 +342,11 @@ class Actor {
       lastHit: 0,
     });
   }
-  set(m) {
+  set(m, keepTravel = false) {
     this.mode = m;
+    if (this.id === 4) this.feint = false;
     if (this.nearUntil) delete this.nearUntil;
-    if (!['run', 'guard', 'idle', 'jump'].includes(m)) {
+    if (!keepTravel && !['run', 'guard', 'idle', 'jump'].includes(m)) {
       this.steering = this.drift = this.pass = null;
     }
     this.broken = false;
@@ -455,6 +494,9 @@ class Battle {
     this.duelUpdate = true;
     this.illusoryDouble = true;
     this.revealCast = true;
+    this.phaseOnHit = true;
+    this.mirrorUpdate = true;
+    this.kamuiUpdate = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -464,7 +506,10 @@ class Battle {
   }
   reset() {
     this.round++;
+    this.mirror = null;
     this.clock = 99 * 60;
+    this.realm = 0;
+    this.outside = null;
     this.p = [new Actor(this.choice, -START_X, 1), new Actor(this.rival, START_X, -1)];
     this.axis = { x: 1, z: 0 };
     this.moveAxis = this.axis;
@@ -542,6 +587,10 @@ class Battle {
   }
   blockedPower(f, key) {
     if (!f.suppressed) return false;
+    if (f.id === 4)
+      return (
+        key === 'fan' || key === 'step' || (!this.realm && ['barrage', 'absorb'].includes(key))
+      );
     if (!f.id) return ['step', 'groundWarp', 'chase', 'barrage', 'nova'].includes(key);
     return f.id === 3 && ['step', 'eyeCounter', 'barrage'].includes(key);
   }
@@ -582,6 +631,8 @@ class Battle {
       // Absolute Suppression dispels the double at the hidden body's position.
       if (this.rinneganBreak && b.veil) this.reveal(b, a);
       b.suppressed = SUPPRESSION_TICKS;
+      if (b.riftAxis) this.endSolo(b);
+      if (b.id === 4) b.phaseTicks = b.riftEscape = 0;
       b.dodge = 0;
       b.guardLatch = false;
       b.eyeRequest = false;
@@ -590,7 +641,8 @@ class Battle {
       b.followUps = b.followUps.filter((q) => !this.blockedPower(b, q.press));
       if (
         (!b.id && (this.blockedPower(b, b.mode) || (b.mode === 'dash' && b.tagged))) ||
-        (b.id === 1 && b.mode === 'riposte')
+        (b.id === 1 && b.mode === 'riposte') ||
+        (b.id === 4 && this.blockedPower(b, b.mode))
       ) {
         b.set(b.airborne ? 'jump' : 'idle');
         b.hidden = b.inv = b.vx = b.vz = 0;
@@ -687,9 +739,24 @@ class Battle {
   // The signed combat axis drives facing, knockback and hitboxes. It can
   // turn significantly in a single step at close range.
   direction(a, b) {
-    return sign((b.x - a.x) * this.axis.x + (b.z - a.z) * this.axis.z);
+    if (a.riftAxis) return a.riftAxis.face;
+    if (b.riftAxis) return -b.riftAxis.face;
+    const axis =
+      this.mirror && (a === this.mirror.copy || b === this.mirror.copy)
+        ? this.mirror.axis
+        : this.axis;
+    return sign((b.x - a.x) * axis.x + (b.z - a.z) * axis.z);
   }
   orient() {
+    if (this.p[0].riftAxis || this.p[1].riftAxis) return;
+    if (this.mirror) {
+      const { copy, target } = this.mirror;
+      const gap = separation(target, copy);
+      if (gap >= 1) {
+        const k = this.direction(target, copy) / gap;
+        this.mirror.axis = { x: (copy.x - target.x) * k, z: (copy.z - target.z) * k };
+      }
+    }
     const [a, b] = this.p,
       span = separation(a, b);
     if (span < 1) return;
@@ -733,6 +800,11 @@ class Battle {
     const pick = (n = 1) => (double ? this.roll(n) : random(n));
     let press = '';
     const neutral = { dir: 0, depth: 0, press: '' };
+    if (a.riftAxis || b.riftAxis) {
+      if (a.energy < 85) return { ...neutral, charge: true };
+      if (a.riftAxis && a.riftEscape < KAMUI_SOLO - 75) return { ...neutral, press: 'step' };
+      return { ...neutral, walk: true, dir: Math.floor(this.time / 42) % 2 ? 1 : -1 };
+    }
     if (a.tsuku || a.mindPause || a.phantom) return neutral;
     if (a.id === 2 && !a.stun && b.genjutsu) {
       const r = pick();
@@ -768,6 +840,17 @@ class Battle {
         return { ...neutral, press };
       }
     }
+    if (
+      a.id === 4 &&
+      a.mode === 'hit' &&
+      b.combo >= 2 &&
+      a.stun === 7 &&
+      (!this.kamuiUpdate || (!this.realm && !a.kamuiCD)) &&
+      a.energy >= riftCost(a, 'step', this.realm) &&
+      !a.suppressed &&
+      pick() < 0.15 + 0.22 * lv
+    )
+      return { ...neutral, press: 'step' };
     if (a.flight) return { ...neutral, walk: true, depth: -1, press: a.flight >= 24 ? 'step' : '' };
     if (a.veil && !double) {
       // A CPU caster holds E independently of the double's own block decisions.
@@ -776,7 +859,9 @@ class Battle {
     }
     // A double can block and attack, but cannot cast a second genjutsu.
     const canFool = !double;
-    const useCounter = !this.piercesGenjutsu(b) && counterRange(a, b);
+    const useCounter = this.mirrorUpdate
+      ? !this.mirror && !a.suppressed
+      : !this.piercesGenjutsu(b) && counterRange(a, b);
     if (
       canCounter(a) &&
       b.combo >= 3 &&
@@ -857,6 +942,20 @@ class Battle {
         press = 'amaterasu';
       else if (a.id === 3 && a.energy >= 25 && d > 300 && r > 0.76 && !this.zones.length)
         press = 'super';
+      else if (
+        a.id === 4 &&
+        !a.suppressed &&
+        d < 185 &&
+        !this.realm &&
+        !a.kamuiCD &&
+        a.energy >= 50 &&
+        r < 0.24
+      )
+        press = 'barrage';
+      else if (a.id === 4 && d < 500 && a.energy >= riftCost(a, 'nova', this.realm) && r < 0.34)
+        press = 'nova';
+      else if (a.id === 4 && d > 370 && a.energy >= riftCost(a, 'fan', this.realm) && r < 0.24)
+        press = 'fan';
       else if (canTag(a, b) && !b.mark && r < 0.34 + 0.07 * lv) press = 'shot';
       else if (a.energy >= 50 && r < 0.21 + 0.096 * lv && (a.id || b.mark || d < 260)) {
         if (a.id === 1) press = pick() < 0.45 ? 'super' : 'barrage';
@@ -926,10 +1025,21 @@ class Battle {
           : 1
         : 0;
     if (this.blockedPower(a, press)) press = d < 170 ? 'jab' : 'dash';
+    if (a.id === 4) {
+      // Start swinging under E, then materialize between the first two beats.
+      if (guard && d < 185 && !a.move) press = 'jab';
+      if (a.feint && ['jab', 'kick', 'cross'].includes(a.mode) && a.t === a.move[1]) {
+        press = 'jab';
+        if (a.mode !== 'jab' || pick() < 0.63) a.defend = 0;
+      }
+      if (a.mode === 'fan' && a.t === 6) press = 'jab';
+      return { dir: a.intent, depth, press, guard: a.defend > 0 };
+    }
     return { dir: a.intent, depth, press: guard ? '' : press, guard };
   }
   buffer(a, input, combo) {
     if (a.mindPause || a.phantom || (this.rinneganBreak && a.tsuku)) return;
+    if (a.riftAxis && input.press !== 'step') return;
     if (this.blockedPower(a, input.press)) return this.refuse(a, 'SUPPRESSED');
     if (
       a.id === 2 &&
@@ -940,7 +1050,10 @@ class Battle {
       if (!a.stun) a.eyeChoice ??= input.press;
       return;
     }
-    if (input.press === 'eyeCounter' || (input.press === 'fan' && canCounter(a))) {
+    if (
+      input.press === 'eyeCounter' ||
+      (!this.mirrorUpdate && input.press === 'fan' && canCounter(a))
+    ) {
       if (this.counterWindow(a)) a.eyeRequest = true;
       return;
     }
@@ -999,7 +1112,7 @@ class Battle {
     // Keep quick taps ordered across hit-stop. Movement and defense can replace a pending route.
     const linking =
       ['chain', 'finish', 'air', 'pull', 'riposte'].includes(a.mode) ||
-      (a.id === 2 && (enders[a.mode] || airRoute[a.mode])) ||
+      ((a.id === 2 || a.id === 4) && (enders[a.mode] || airRoute[a.mode])) ||
       ['jab', 'kick', 'cross', 'step', 'rise', 'tag', 'shot', 'fan', 'dash'].includes(a.mode);
     const waiting =
       a.ttl &&
@@ -1054,7 +1167,7 @@ class Battle {
     if (a.suppressed) return;
     let side = this.direction(b, a) * (behind ? -1 : 1);
     // Never squeeze a fighter offstage just to swap sides at a wall.
-    const { x, z } = this.axis;
+    const { x, z } = this.attackAxis(a);
     if (Math.abs(b.x + x * side * gap) > STAGE_HALF || Math.abs(b.z + z * side * gap) > STAGE_DEPTH)
       side = -side;
     this.blink(a, b.x + x * side * gap, y, b.z + z * side * gap);
@@ -1064,7 +1177,8 @@ class Battle {
   // two coordinates. At the edge try the reverse arc, then a shorter step.
   flashPass(a, b, pass) {
     const side = this.direction(a, b);
-    const base = Math.atan2(this.axis.z, this.axis.x);
+    const axis = this.attackAxis(a);
+    const base = Math.atan2(axis.z, axis.x);
     const hand = a.side;
     const candidates = [hand * pass.angle, -hand * pass.angle, hand * 0.22, -hand * 0.22, 0];
     let best;
@@ -1091,6 +1205,11 @@ class Battle {
     this.orient();
   }
   shoot(a, b, mode) {
+    // Untargeted throws stay in the outside arena and follow its fixed heading.
+    if (b.riftAxis) {
+      const { x, z, face } = b.riftAxis;
+      b = { x: a.x - x * face * 900, z: a.z - z * face * 900, y: 0, id: b.id };
+    }
     const shuriken = this.gravityKit && a.id === 2 && mode === 'shot';
     const assist = mode === 'assist',
       dir = this.direction(a, b),
@@ -1108,7 +1227,8 @@ class Battle {
     }
     // The middle shot still tracks the full initial line. The outer
     // blades diverge across the floor and stick at staggered distances.
-    const speed = mode === 'blackfire' ? 26 : [40, 26, 34, 37][a.id];
+    const vortex = a.id === 4 && mode === 'super';
+    const speed = mode === 'blackfire' ? 26 : vortex ? 31 : [40, 26, 34, 37, 43][a.id];
     const slope = clamp((b.y + 137 - y) / Math.max(90, range), -0.55, 0.55);
     const angles = mode !== 'fan' ? [0] : a.id ? [-0.235, 0, 0.235] : [-0.76, -0.34, 0, 0.34, 0.76];
     for (const theta of angles) {
@@ -1133,6 +1253,7 @@ class Battle {
         assist,
         owner: a,
         mode,
+        ...(a.id === 4 ? { type: vortex ? 'vortex' : 'lance', feint: !!a.phaseTicks } : {}),
         ...(shuriken ? { shuriken } : {}),
         ...(this.illusoryDouble && a.veil ? { illusory: true } : {}),
         ...(this.instinctEvades && b.id === 1 && mode === 'fan' ? { volley: this.time } : {}),
@@ -1160,9 +1281,9 @@ class Battle {
   projectiles() {
     this.shots = this.shots.filter((s) => {
       const a = s.owner,
-        b = this.p[a === this.p[0] ? 1 : 0];
+        b = this.targetFor(a, this.p[a === this.p[0] ? 1 : 0]);
       const flame = s.mode === 'blackfire' && s.id === 3;
-      if (flame && s.age < 19 && !s.evaded && !b.flight) {
+      if (flame && s.age < 19 && !s.evaded && !vanished(b)) {
         const d = Math.max(1, separation(b, s));
         s.vx = lerp(s.vx, (26 * (b.x - s.x)) / d, 0.19);
         s.vz = lerp(s.vz, (26 * (b.z - s.z)) / d, 0.19);
@@ -1185,10 +1306,11 @@ class Battle {
       if (
         !s.evaded &&
         !b.flight &&
+        !b.riftAxis &&
         !b.inv &&
         b.mode !== 'down' &&
         b.hp > 0 &&
-        separation(s, b) <= SHOT_RADIUS &&
+        separation(s, b) <= (s.type === 'vortex' ? 109 : SHOT_RADIUS) &&
         s.y >= b.y + SHOT_LOW &&
         s.y <= b.y + SHOT_HIGH
       ) {
@@ -1206,6 +1328,8 @@ class Battle {
         b.id === 1 &&
         !s.evaded &&
         !s.instinctPassed &&
+        !s.feint &&
+        !a.phaseTicks &&
         !a.tsuku &&
         !b.flight &&
         separation(s, b) <= SHOT_RADIUS + INSTINCT_MARGIN &&
@@ -1276,7 +1400,7 @@ class Battle {
     a.set('dash');
     a.ttl = a.noticeTime = 0;
     // A marked warp neither starts nor resets the ground dash cooldown.
-    if (key === 'chase' && !a.id && b.mark && !b.flight) {
+    if (key === 'chase' && !a.id && b.mark && !vanished(b)) {
       a.tagged = true;
       this.beside(a, b, true, 124);
       return;
@@ -1307,7 +1431,8 @@ class Battle {
   }
   swapTarget(a, b, kind, manual = 0) {
     const self = kind === 'selfSwap';
-    if (!this.gravityKit || a.id !== 2 || (!self && (b.flight || b.mode === 'down'))) return null;
+    if (!this.gravityKit || a.id !== 2 || (!self && (vanished(b) || b.mode === 'down')))
+      return null;
     const actor = self ? a : b,
       other = self ? b : a;
     const retreat = this.swapPressure(a, b),
@@ -1477,7 +1602,25 @@ class Battle {
         specials.includes(m) ? 'blast' : m === 'heavy' && !a.id ? 'kunai' : 'swing',
         this.pan(a.x),
       );
-    if (ranged.includes(m) && t === move[0]) this.shoot(a, b, m);
+    if (a.id === 4) {
+      if (m === 'fan' && t === move[0]) this.riftWarp(a, b);
+      if (m === 'super' && t === move[0]) {
+        this.shoot(a, b, m);
+        Sound.play('fireball', this.pan(a.x));
+      }
+      if (m === 'nova' && t === move[0]) {
+        this.shake = 8;
+        Sound.play('heavy', this.pan(a.focusPoint.x));
+      }
+      // A feint advances this attacker's sequence without giving either
+      // fighter hit stun, combo credit, meter, a mark or a guard reaction.
+      if (a.phaseTicks && t >= move[0] && t <= move[1]) a.feint = true;
+      if (airRoute[m] || m === 'dive') {
+        if (t <= move[0]) a.vx = a.face * clamp(separation(a, b) - 121, 0, 30);
+        if (t <= move[1] && b.mode === 'hit') a.vy = clamp((b.y - a.y + 14) * 0.42, -19, 19);
+      }
+    }
+    if (ranged.includes(m) && t === move[0] && !(a.id === 4 && m === 'fan')) this.shoot(a, b, m);
     if (a.id === 2) {
       if (a.pursuit && t <= move[0]) {
         a.vx = (a.face * Math.max(0, separation(a, b) - 112)) / (move[0] - t + 1);
@@ -1502,7 +1645,8 @@ class Battle {
       if (['arc', 'wheel', 'air', 'dive'].includes(m) && t <= move[1] && b.mode === 'hit')
         a.vy = clamp((b.y - a.y + (m === 'dive' ? 64 : 12)) * 0.45, -19, 19);
     }
-    if (m === 'super' && !a.id && t === 8 && a.tagged && !b.flight) this.beside(a, b, false, 161);
+    if (m === 'super' && !a.id && t === 8 && a.tagged && !vanished(b))
+      this.beside(a, b, false, 161);
     if (m === 'super' && a.id === 1 && t === move[0]) {
       const aim = a.aim || this.axis;
       this.effect(
@@ -1516,7 +1660,7 @@ class Battle {
         a.z + aim.z * 120 * a.face,
       ).axis = aim;
     }
-    if (!a.id && a.tagged && !b.flight && ['step', 'cross', 'finish'].includes(m) && t === 2) {
+    if (!a.id && a.tagged && !vanished(b) && ['step', 'cross', 'finish'].includes(m) && t === 2) {
       // Reappear outside arm's reach and carry the exit velocity through
       // the swing. The basic route preserves the player's original axis.
       const elevation = m === 'finish' ? 76 : m === 'cross' ? 41 : 13;
@@ -1525,7 +1669,7 @@ class Battle {
       a.approach = { speed: (gap - 116) / (a.contactTick - 1), hit: a.contactTick };
       a.vy = -elevation / (a.contactTick - 1) + 0.48 * (a.contactTick - 2);
     }
-    if (m === 'barrage' && !a.id && !b.flight) {
+    if (m === 'barrage' && !a.id && !vanished(b)) {
       const i = flashPasses.findIndex((pass) => pass.blink === t);
       if (i >= 0) {
         a.slice = i;
@@ -1557,7 +1701,7 @@ class Battle {
       }
       a.vx = t >= 5 && t <= 20 ? a.face * clamp(separation(a, b) - 108, 0, 49) : 0;
     }
-    if (a.id === 2 && m === 'barrage' && !b.flight) {
+    if (a.id === 2 && m === 'barrage' && !vanished(b)) {
       const pass = flashPasses.findIndex((p) => p.blink === t);
       if (pass >= 0) {
         a.slice = pass;
@@ -1568,7 +1712,7 @@ class Battle {
       if (t === a.contactTick - 2 && a.slice)
         Sound.play(a.slice === 3 ? 'blast' : 'swing', this.pan(a.x));
     }
-    if (m === 'nova' && !a.id && !b.flight) {
+    if (m === 'nova' && !a.id && !vanished(b)) {
       if (t === 8) this.beside(a, b, true, 98, 199);
       if (t >= 9 && t <= 13) a.vy = 0;
       if (t === 14) a.vy = -25;
@@ -1580,6 +1724,13 @@ class Battle {
     }
   }
   temporalDoOver(a, opponent) {
+    this.mirror = null;
+    if (opponent.id === 4) {
+      if (this.realm) this.shiftRealm(opponent, a, false);
+      if (opponent.riftAxis) this.endSolo(opponent);
+      opponent.phaseTicks = opponent.riftEscape = 0;
+      delete opponent.phaseTap;
+    }
     if (opponent.veil) this.reveal(opponent, a);
     opponent.flight = 0;
     const path = [rewindSample(opponent, this.axis), ...this.history.slice().reverse()];
@@ -1730,12 +1881,22 @@ class Battle {
     if (!this.zones.length) return;
     this.zones = this.zones.filter((zone) => {
       const a = this.p.find((f) => f.id === (zone.id ?? 2)),
-        b = this.p.find((f) => f !== a);
+        b = this.targetFor(
+          a,
+          this.p.find((f) => f !== a),
+        );
       if (!a || !b) return false;
       const rift = zone.type === 'rift';
       if (++zone.age > zone.life) return false;
       if (zone.wait > 0) zone.wait--;
-      if (b.flight || zone.wait || (rift && zone.age < 11) || b.mode === 'down' || !b.hp || !a.hp)
+      if (
+        vanished(b) ||
+        zone.wait ||
+        (rift && zone.age < 11) ||
+        b.mode === 'down' ||
+        !b.hp ||
+        !a.hp
+      )
         return true;
       const gap = separation(zone, b) - (rift ? 92 : fieldRadius);
       const height = Math.abs(zone.y - b.y) - (rift ? 163 : 94);
@@ -1773,9 +1934,144 @@ class Battle {
       attacker.vx = attacker.vz = 0;
     }
   }
+  // Only the affected fighter's attacks get a different body to aim at.
+  // Keep the two players as the camera and input reference.
+  targetFor(f, rival) {
+    return this.mirror && this.mirror.target === f ? this.mirror.copy : rival;
+  }
+  attackAxis(f) {
+    const m = this.mirror;
+    return m && (f === m.copy || f === m.target) ? m.axis : this.axis;
+  }
+  mirrorPoint(caster, target) {
+    const gap = separation(caster, target);
+    if (caster.mode === 'hit' && gap < 350) return caster;
+    // Meet an incoming shot on the flight line. Prefer the middle of a
+    // fan, and never bring an outbound or spent projectile back into play.
+    let best = Infinity,
+      point;
+    for (const s of this.shots) {
+      if (s.owner !== target || s.evaded || s.feint) continue;
+      const dx = caster.x - s.x,
+        dz = caster.z - s.z;
+      const speed = Math.hypot(s.vx, s.vz);
+      const toward = (dx * s.vx + dz * s.vz) / speed;
+      if (!(toward > 0)) continue;
+      const score = Math.abs(dx * s.vz - dz * s.vx) / speed + toward * 0.2;
+      if (score >= best) continue;
+      best = score;
+      const frames = clamp(toward / speed, 1, 4);
+      point = {
+        x: onStage(s.x + s.vx * frames),
+        z: depthLimit(s.z + s.vz * frames),
+        y: clamp(s.y + s.vy * frames - 145, 0, 201),
+      };
+    }
+    if (point) return point;
+    if (
+      target.focusPoint &&
+      (['kirin', 'planet', 'burial', 'amaterasu'].includes(target.mode) ||
+        (target.id === 4 && target.mode === 'nova') ||
+        (target.id === 1 && target.mode === 'barrage'))
+    )
+      return target.focusPoint;
+    if (gap <= 161) return caster;
+    return {
+      x: lerp(target.x, caster.x, 132 / gap),
+      z: lerp(target.z, caster.z, 132 / gap),
+      y: target.y,
+    };
+  }
+  castMirror(caster, target) {
+    if (!target.hp || caster.suppressed) return;
+    if (target.riftAxis) return this.refuse(caster, 'NO TARGET');
+    if (caster.energy < COUNTER_COST) return this.refuse(caster, 'NEED 15 CHAKRA');
+    const point = this.mirrorPoint(caster, target);
+    const copy = new Actor(target.id, point.x, caster.side);
+    copy.lastX = copy.x;
+    copy.y = copy.lastY = point.y ?? 0;
+    copy.z = copy.lastZ = point.z;
+    copy.mark = caster.mark;
+    if (caster.mode === 'hit' && point === caster) {
+      copy.set('hit');
+      copy.stun = caster.stun;
+      copy.reaction = caster.reaction;
+      copy.vy = caster.vy;
+      copy.vx = caster.vx;
+    }
+    caster.energy -= COUNTER_COST;
+    caster.set(caster.airborne ? 'jump' : 'idle');
+    caster.stun = caster.flash = caster.ttl = caster.followUps.length = 0;
+    caster.noticeTime = caster.vx = caster.vy = caster.vz = 0;
+    caster.reaction = caster.drift = caster.steering = caster.pass = caster.cancelDir = null;
+    caster.queue = '';
+    // Clear the copy's silhouette without taking Itachi out of jab range.
+    if (separation(copy, caster) < 90) {
+      const { x, z } = this.axis;
+      let step = 104 * caster.side;
+      if (Math.abs(caster.x - z * step) > STAGE_HALF || Math.abs(caster.z + x * step) > STAGE_DEPTH)
+        step *= -1;
+      caster.x = caster.lastX = onStage(caster.x - z * step);
+      caster.z = caster.lastZ = depthLimit(caster.z + x * step);
+    }
+    this.mirror = { caster, target, copy, left: MIRROR_TICKS, axis: this.axis, recoil: null };
+    this.orient();
+    copy.face = this.direction(copy, target);
+    target.face = -copy.face;
+    this.effect('flock', copy.x, copy.y + 110, copy.face, colors[3], 1, 16, copy.z);
+    Sound.play('flock', this.pan(copy.x));
+  }
+  advanceCopy() {
+    const { copy, target } = this.mirror;
+    copy.lastX = copy.x;
+    copy.lastY = copy.y;
+    copy.lastZ = copy.z;
+    copy.t++;
+    if (copy.flash) copy.flash--;
+    if (copy.stun && !--copy.stun) copy.set(copy.airborne ? 'jump' : 'idle');
+    this.physics(copy);
+    copy.face = this.direction(copy, target);
+  }
+  endMirror() {
+    const { copy, target, recoil } = this.mirror;
+    this.mirror = null;
+    this.effect('reveal', copy.x, copy.y + 105, copy.face, colors[3], 1, 28, copy.z);
+    Sound.play('reveal', this.pan(copy.x));
+    if (!recoil || target.tsuku || (target.hp && target.mode === 'down')) return;
+    this.breakCombo(target);
+    target.set(recoil.mode);
+    target.stun = Math.max(target.stun, recoil.stun);
+    target.hidden = target.inv = 0;
+    target.cancelDir = null;
+    delete target.cancelSwap;
+    if (target.riftAxis) this.endSolo(target);
+    if (target.id === 4) target.phaseTicks = target.riftEscape = 0;
+    const { x, z } = this.axis;
+    // Preserve the last hit's world direction across sidesteps and cross-ups.
+    target.vx = recoil.x * x + recoil.z * z;
+    target.vz = recoil.z * x - recoil.x * z;
+    target.vy = recoil.vy;
+    target.flash = 5;
+    target.reaction = this.beat = { ...recoil.reaction, at: this.time, stop: 0 };
+    this.effect('hit', target.x, target.y + 145, target.face, colors[3], 1, 15, target.z);
+    Sound.play('hit', this.pan(target.x));
+  }
   counterWindow(f) {
+    if (this.mirrorUpdate)
+      return (
+        f.id === 3 &&
+        f.hp > 0 &&
+        !this.mirror &&
+        !this.ending &&
+        !f.veil &&
+        !f.flight &&
+        !f.tsuku &&
+        !f.phantom &&
+        f.mode !== 'down' &&
+        f.mode !== 'reform'
+      );
     // Only the explicit defensive packet can use these last delayed frames.
-    // A new W+U after recovery still means a normal shuriken spread.
+    // In older rooms a new W+U after recovery still means shuriken spread.
     return (
       canCounter(f) ||
       (this.kind === 3 &&
@@ -1787,11 +2083,12 @@ class Battle {
         ['idle', 'run', 'jump'].includes(f.mode))
     );
   }
-  // The attacker loses control, but the duel and both clients keep running.
-  // A failed counter cannot turn into a shuriken throw on recovery.
+  // Resolve the same command for new and legacy room rules. The old
+  // false menu must only be simulated when an older peer expects it.
   eyeCounter(a, b) {
     if (a.suppressed || !this.counterWindow(a)) return;
     a.counterUntil = -1;
+    if (this.mirrorUpdate) return this.castMirror(a, b);
     if (this.piercesGenjutsu(b)) return this.refuse(a, 'RINNEGAN');
     if (!counterRange(a, b)) return this.refuse(a, 'OUT OF RANGE');
     if (a.energy < COUNTER_COST) return this.refuse(a, 'NEED ' + COUNTER_COST + ' CHAKRA');
@@ -1818,7 +2115,7 @@ class Battle {
     a.cancelDir = null;
     if (a.mode === 'down' || !a.hp || (!a.id && a.suppressed)) return false;
     const hit = a.mode === 'hit';
-    if (a.id === 2 && b.flight && kind !== 'selfSwap') {
+    if (a.id === 2 && vanished(b) && kind !== 'selfSwap') {
       this.refuse(a, 'NO TARGET');
       return false;
     }
@@ -1861,6 +2158,7 @@ class Battle {
         b.mode !== 'nova' &&
         !b.inv &&
         !b.barrier &&
+        !outOfReach(b) &&
         b.t <= b.move[1]
       ) {
         b.set('hit');
@@ -1911,6 +2209,7 @@ class Battle {
   // Keep right fixed during a sidestep, including a brief stop or reversal.
   // Only visible movement can turn the reference shared by both players.
   updateMoveAxis() {
+    if (this.p[0].riftAxis || this.p[1].riftAxis) return;
     const moving = this.p.find((f) => f.steering);
     if (moving) {
       this.moveAxis = moving.steering;
@@ -1922,7 +2221,10 @@ class Battle {
     if (
       this.lockOnSteering &&
       !this.film &&
-      this.p.some((f) => f.move || f.mode === 'dash' || f.mode === 'run')
+      this.p.some(
+        (f) =>
+          f.move || f.mode === 'dash' || f.mode === 'run' || (f.mode === 'charge' && f.strideStep),
+      )
     ) {
       const { x, z } = this.axis;
       const side = sign(this.moveAxis.x * x + this.moveAxis.z * z);
@@ -1955,7 +2257,11 @@ class Battle {
     let dx = rival.x - f.x,
       dz = rival.z - f.z;
     const gap = Math.hypot(dx, dz);
-    if (gap > 0.01) {
+    if (f.riftAxis || rival.riftAxis) {
+      const face = f.riftAxis ? f.riftAxis.face : -rival.riftAxis.face;
+      dx = this.axis.x * face;
+      dz = this.axis.z * face;
+    } else if (gap > 0.01) {
       dx /= gap;
       dz /= gap;
     } else {
@@ -1997,19 +2303,24 @@ class Battle {
   locomotion(a, input, scale = 1) {
     // Only brake a straight approach. A side chord, hidden pass or dash
     // must still be able to carry the fighter past the opponent.
-    const other = this.p[a === this.p[0] ? 1 : 0];
+    const other = this.targetFor(a, this.p[a === this.p[0] ? 1 : 0]);
     const approaching = input.walk
       ? input.depth === -1 && !input.dir
       : input.dir === a.face && !input.depth;
     const approach =
-      this.guardSpacing && !a.airborne && other.y < 86 && approaching
+      this.guardSpacing &&
+      !outOfReach(a) &&
+      !other.riftAxis &&
+      !a.airborne &&
+      other.y < 86 &&
+      approaching
         ? clamp((separation(a, other) - 110) / 53, 0, 1)
         : 1;
-    const speed = movement[a.id].run * scale * approach;
+    const boost = a.riftAxis ? 1.65 : this.realm && a.id === 4 ? 1.25 : 1;
+    const speed = movement[a.id].run * scale * approach * boost;
     const rate = a.airborne ? 0.14 : 0.41;
     if (input.walk) {
-      const rival = this.p[a === this.p[0] ? 1 : 0];
-      this.drive(a, this.walkVector(a, rival, input, speed), rate);
+      this.drive(a, this.walkVector(a, other, input, speed, outOfReach(a)), rate);
       return;
     }
     // CPU and cinema commands already specify radial and tangent motion.
@@ -2163,7 +2474,7 @@ class Battle {
     a.lastZ = a.z;
     this.orient();
     a.face = this.direction(a, b);
-    if (!b.move && !b.stun && !b.flight) b.face = -a.face;
+    if (!b.move && !b.stun && !vanished(b)) b.face = -a.face;
     if (b.link || b.mode === 'barrage' || b.mode === 'chain' || b.approach) {
       b.ttl = b.link = b.combo = b.followUps.length = 0;
       b.approach = null;
@@ -2241,7 +2552,7 @@ class Battle {
   strikeLink(a, b) {
     const { t, stage, route } = a;
     const range = separation(a, b);
-    if (!a.finisher && t === 9 && a.connected) {
+    if (!a.finisher && t === 9 && (a.connected || a.feint)) {
       a.slice = 1;
       a.used = false;
       Sound.play('swing', this.pan(a.x));
@@ -2277,6 +2588,185 @@ class Battle {
       a.vy = clamp((b.y - a.y + (route === 'flame' ? 110 : 0)) / (a.move[0] - t + 1), -22, 19);
     }
   }
+  canPhaseHit(f) {
+    // Sasuke's initial eye trap also uses the hit pose, without a physical impact.
+    return this.phaseOnHit && f.mode === 'hit' && f.stun > 0 && (!f.genjutsu || !!f.reaction);
+  }
+  // E is sampled independently of the attack timeline. Releasing E never
+  // resets a move, consumes the next queued jab or starts a recovery timer.
+  updatePhase(f, input) {
+    const onHit = this.canPhaseHit(f);
+    const guard = input.guard || (onHit && f.phaseTap);
+    if (f.phaseTap) delete f.phaseTap;
+    if (!guard) f.guardLatch = false;
+    if (
+      !guard ||
+      f.guardLatch ||
+      f.suppressed ||
+      f.tsuku ||
+      f.phantom ||
+      (f.stun && !onHit) ||
+      f.mindPause ||
+      f.riftEscape ||
+      !f.hp
+    ) {
+      f.phaseTicks = 0;
+      return;
+    }
+    // A simultaneous S+U needs its full meter and still interrupts the attacker.
+    if (
+      (onHit || this.kamuiUpdate) &&
+      (!this.kamuiUpdate || (!this.realm && !f.kamuiCD)) &&
+      (input.press === 'step' || f.cancelDir !== null) &&
+      f.energy >= riftCost(f, 'step', this.realm)
+    )
+      return;
+    if ((!this.kamuiUpdate && f.phaseTicks === 300) || !this.spend(f, 1.5)) {
+      f.guardLatch = true; // Release and press again, even on the next tick.
+      f.phaseTicks = 0;
+      return;
+    }
+    if (onHit) {
+      // Release just Obito. The attacker keeps swinging, so a subsequent
+      // contact passes through him only for as long as E stays held.
+      f.stun = f.flash = f.vx = f.vy = f.vz = 0;
+      f.reaction = null;
+      f.set(f.airborne ? 'jump' : 'idle');
+    }
+    f.phaseTicks++;
+  }
+  riftFX(f) {
+    this.effect('rift', f.x, f.y + 146, f.face, colors[4], 1, 19, f.z);
+    Sound.play('warp', this.pan(f.x));
+  }
+  riftWarp(a, b) {
+    if (a.suppressed || vanished(b)) return;
+    this.riftFX(a);
+    let side = this.direction(a, b);
+    const { x, z } = this.attackAxis(a);
+    if (Math.abs(b.x + x * side * 119) > STAGE_HALF || Math.abs(b.z + z * side * 119) > STAGE_DEPTH)
+      side = -side;
+    a.x = a.lastX = onStage(b.x + x * side * 119);
+    a.z = a.lastZ = depthLimit(b.z + z * side * 119);
+    a.y = a.lastY = b.y;
+    a.vx = a.vy = a.vz = 0;
+    a.trail.length = 0;
+    a.face = -side;
+    a.travelYaw = null;
+    this.orient();
+    this.riftFX(a);
+  }
+  endSolo(f) {
+    if (!f.riftAxis) return;
+    // Count active combat ticks, including the entry tick. Never charge
+    // a full five seconds for a brief visit or a forced return.
+    f.kamuiCD = Math.max(1, KAMUI_SOLO - f.riftEscape);
+    f.riftEscape = 0;
+    delete f.riftAxis;
+    delete f.riftOrigin;
+    f.drift = f.steering = f.pass = f.travelYaw = null;
+    f.vx = f.vz = f.ttl = f.followUps.length = 0;
+    f.set(f.airborne ? 'jump' : 'idle');
+    this.orient();
+    this.riftFX(f);
+  }
+  riftStep(a, b, input) {
+    const toggle = input.press === 'step' || a.cancelDir !== null;
+    a.cancelDir = null;
+    if (a.riftAxis) {
+      if (toggle) this.endSolo(a);
+      // Let the ordinary run and charge animations advance until exit.
+      return toggle;
+    }
+    if (a.riftEscape) {
+      if (toggle || --a.riftEscape === 0) {
+        a.riftEscape = 0;
+        a.vx = a.vz = 0;
+        a.set(a.airborne ? 'jump' : 'idle');
+        this.riftFX(a);
+      } else this.locomotion(a, input, 1.65);
+      return true;
+    }
+    if (!toggle || a.suppressed || a.mode === 'down' || !a.hp) return false;
+    if (this.kamuiUpdate && (this.realm || a.kamuiCD)) {
+      a.notice = this.realm ? 'ALREADY IN KAMUI' : 'KAMUI RECOVERING';
+      a.noticeTime = 38;
+      return false;
+    }
+    const cost = riftCost(a, 'step', this.realm);
+    if (a.energy < cost) {
+      this.refuse(a, 'NEED ' + cost + ' CHAKRA');
+      return false;
+    }
+    a.energy -= cost;
+    if (this.kamuiUpdate) {
+      if (this.mirror?.target === a) {
+        this.endMirror();
+        b = this.p[a === this.p[0] ? 1 : 0];
+      }
+      // Both players keep their entry heading. Turning either camera
+      // toward a hidden body would betray movement in the other realm.
+      const face = this.direction(a, b);
+      a.riftAxis = { x: this.axis.x, z: this.axis.z, face };
+      a.riftOrigin = { x: a.x, y: a.y, z: a.z };
+      this.moveAxis = this.axis;
+      a.face = face;
+      b.face = -face;
+      b.steering = b.pass = null;
+      a.reaction = null;
+      a.noticeTime = a.hidden = a.trail.length = 0;
+      // Lose the target lock, but an existing False Security illusion persists.
+      delete a.genjutsu;
+    }
+    if (a.stun || b.link || b.approach) this.breakCombo(b);
+    a.stun = a.flash = a.ttl = a.followUps.length = a.phaseTicks = 0;
+    a.vx = a.vy = a.vz = a.combo = a.link = a.inv = 0;
+    a.drift = a.steering = a.pass = null;
+    a.set('idle');
+    a.riftEscape = this.kamuiUpdate ? KAMUI_SOLO : 42;
+    this.riftFX(a);
+    return true;
+  }
+  shiftRealm(a, b, enter) {
+    // Freeze the field left behind. Restoring copies keeps snapshots from
+    // older rollback frames immutable as weapons start moving again.
+    if (enter) {
+      this.outside = {
+        anchors: this.anchors,
+        shots: this.shots,
+        zones: this.zones,
+        scars: this.scars,
+      };
+      this.realm = this.kamuiUpdate ? KAMUI_SHARED : 480;
+      this.anchors = [];
+      this.shots = [];
+      this.zones = [];
+      this.scars = [];
+    } else {
+      const copy = (obj) => ({ ...obj });
+      this.anchors = this.outside.anchors.map(copy);
+      this.shots = this.outside.shots.map(copy);
+      this.zones = this.outside.zones.map(copy);
+      this.scars = this.outside.scars;
+      this.outside = null;
+      if (this.kamuiUpdate) a.kamuiCD = Math.max(1, KAMUI_SHARED - this.realm);
+      this.realm = 0;
+    }
+    this.fx.length = 0;
+    this.effect(
+      enter ? 'absorb' : 'unfold',
+      (a.x + b.x) / 2,
+      137,
+      a.face,
+      colors[4],
+      1.6,
+      34,
+      (a.z + b.z) / 2,
+    );
+    this.flash = 0.22;
+    this.shake = 5;
+    Sound.play('warp', this.pan(a.x));
+  }
   control(a, b, input, combo) {
     if (this.instinctCounter && a.id === 1) {
       a.instinctHits ??= 0;
@@ -2292,7 +2782,15 @@ class Battle {
       this.refuse(a, 'SUPPRESSED');
       input = { ...input, press: '' };
     }
-    if (!input.guard) a.guardLatch = false;
+    if (a.id === 4) {
+      if (this.riftStep(a, b, input)) return;
+      if (a.riftAxis) input = { ...input, press: '', guard: false };
+      // The stance doesn't occupy guard's action slot. Keep ordinary
+      // blocking available during active suppression.
+      if (!a.suppressed) input = { ...input, guard: false, charge: input.charge && !a.phaseTicks };
+      if (input.press === 'step') input = { ...input, press: '' };
+    }
+    if (!input.guard && a.id !== 4) a.guardLatch = false;
     if (a.id === 3) {
       const toggle = input.press === 'step' || a.cancelDir !== null;
       a.cancelDir = null;
@@ -2311,8 +2809,8 @@ class Battle {
       if (toggle) input = { ...input, press: '' };
       if (a.veil) {
         const real = a.veil;
-        const cast = this.revealCast &&
-          (input.press === 'barrage' || (real.ttl && real.queue === 'barrage'));
+        const cast =
+          this.revealCast && (input.press === 'barrage' || (real.ttl && real.queue === 'barrage'));
         real.ttl = 0;
         // With E held, only a paid cast should expose the real body. A
         // deliberate release still reveals even if the cast is unavailable.
@@ -2418,6 +2916,24 @@ class Battle {
       return;
     }
     let key = a.ttl ? a.queue : '';
+    if (a.id === 4 && key === 'barrage') key = 'absorb';
+    if (a.id === 4 && key === 'absorb' && a.kamuiCD) {
+      this.refuse(a, 'KAMUI RECOVERING');
+      key = '';
+    }
+    if (a.id === 4 && key === 'fan' && vanished(b)) {
+      this.refuse(a, 'NO TARGET');
+      key = '';
+    }
+    if (
+      b.riftAxis &&
+      (specials.includes(key) ||
+        ['amaterasu', 'pull'].includes(key) ||
+        (a.id === 2 && key === 'fan'))
+    ) {
+      this.refuse(a, 'NO TARGET');
+      key = '';
+    }
     if (a.id === 2 && key === 'fan') {
       if (this.gravityKit) key = 'pull';
       else if (a.storm) key = 'kirin';
@@ -2426,7 +2942,7 @@ class Battle {
       this.refuse(a, 'LAND GREAT FIRE ASSAULT');
       key = '';
     }
-    const quickSlash = !a.suppressed && key === 'shot' && b.mark && canTag(a, b);
+    const quickSlash = !a.suppressed && !b.riftAxis && key === 'shot' && b.mark && canTag(a, b);
     if (quickSlash) key = 'step';
     if (a.id && key === 'chase') key = 'dash';
     const dashCooling = key !== 'chase' && a.cd > 0;
@@ -2436,16 +2952,17 @@ class Battle {
     }
     if (
       !a.id &&
-      b.flight &&
+      vanished(b) &&
       (key === 'chase' || key === 'nova' || key === 'barrage' || quickSlash)
     ) {
       this.refuse(a, 'NO TARGET');
       key = '';
     }
-    if (costOf(a.id, key) && a.energy < costOf(a.id, key)) {
-      const unit = a.id === 3 && this.revealCast ? ' CHAKRA' : ' KI';
-      this.refuse(a, 'NEED ' + costOf(a.id, key) + unit);
-      if (a.falseSecurity && costOf(a.id, key) <= a.energy + 20) this.releaseSecurity(a);
+    const cost = a.id === 4 ? riftCost(a, key, this.realm) : costOf(a.id, key);
+    if (cost && a.energy < cost) {
+      const unit = a.id === 4 || (a.id === 3 && this.revealCast) ? ' CHAKRA' : ' KI';
+      this.refuse(a, 'NEED ' + cost + unit);
+      if (a.falseSecurity && cost <= a.energy + 20) this.releaseSecurity(a);
       key = '';
     }
     if (m === 'dash') {
@@ -2461,7 +2978,7 @@ class Battle {
     let comboWarp = false;
     if (move && a.t < move[2]) {
       this.advanceAttack(a, b);
-      const linked = a.connected && !a.broken && a.t > move[1];
+      const linked = (a.connected || a.feint) && !a.broken && a.t > move[1];
       const pick = { jab: 'neutral', rise: 'up', heavy: 'down' }[key];
       if (linked && pick && (m === 'finish' || (m === 'cross' && a.id === 3))) {
         return this.beginLink(a, b, pick, 0);
@@ -2489,12 +3006,12 @@ class Battle {
           return this.beginLink(a, b, a.route, a.stage + 1);
         }
       }
-      if (linked && m === 'air' && a.id !== 2 && key === 'jab')
+      if (linked && m === 'air' && a.id !== 2 && a.id !== 4 && key === 'jab')
         return this.beginLink(a, b, 'air', 1);
       const basic = ['jab', 'kick', 'cross'].includes(m);
       const pursuit = a.id === 2 && m === 'step' && a.t >= 7 && (key === 'jab' || key === 'heavy');
       const route =
-        a.id === 2 &&
+        (a.id === 2 || a.id === 4) &&
         linked &&
         (['jab', 'heavy', 'rise'].includes(key)
           ? enders[m] || airRoute[m] || (m === 'rise' ? 'air' : null)
@@ -2513,6 +3030,12 @@ class Battle {
         a.t >= 21 &&
         (pick || specials.includes(key) || key === 'amaterasu' || key === 'shot');
       const cancel =
+        (a.id === 4 &&
+          ((m === 'fan' && a.t >= 7 && pick) ||
+            (linked &&
+              !a.finisher &&
+              ['jab', 'kick', 'cross', 'finish', 'chain'].includes(m) &&
+              ['fan', 'absorb', 'super', 'nova'].includes(key)))) ||
         (m === 'riposte' &&
           a.t >= 10 &&
           ((linked && key === 'jab') || (this.instinctEvades && input.guard && !key))) ||
@@ -2564,7 +3087,12 @@ class Battle {
     // Resolve destinations here, after startup and buffered confirms.
     // Failed inputs never debit meter, erase an existing mark, or auto-fire.
     // U picks its move at startup. A missed palm never turns into a projectile.
-    if (follow === 'shot' && canTag(a, b)) follow = 'tag';
+    if (a.id === 4 && follow === 'absorb' && this.realm) {
+      a.ttl = 0;
+      this.shiftRealm(a, b, false);
+      return;
+    }
+    if (follow === 'shot' && !b.riftAxis && canTag(a, b)) follow = 'tag';
     if (!a.id && follow === 'step') {
       const blade = quickSlash ? null : this.bladeTarget(a);
       if (blade?.decoy) {
@@ -2572,7 +3100,7 @@ class Battle {
         return this.releaseSecurity(a);
       }
       if (blade) return this.flyToBlade(a, b, blade);
-      if (!b.mark || b.flight) {
+      if (!b.mark || vanished(b)) {
         this.refuse(a, 'NO KUNAI OR MARK');
         key = follow = '';
       }
@@ -2625,7 +3153,7 @@ class Battle {
       a.vz = 0;
       a.set(follow);
       a.pursuit = a.id === 2 && m === 'step' && key === 'jab';
-      a.aim = this.axis;
+      a.aim = this.attackAxis(a);
       a.noticeTime = 0;
       if (!a.id) {
         // A confirmed melee cross-up is local to its animation. A palm
@@ -2633,7 +3161,7 @@ class Battle {
         a.tagged =
           !a.suppressed &&
           (comboWarp ||
-            (!b.flight && b.mark && ['step', 'super', 'barrage', 'nova'].includes(follow)));
+            (!vanished(b) && b.mark && ['step', 'super', 'barrage', 'nova'].includes(follow)));
         if (follow === 'step') a.inv = 9;
       } else if (a.id === 1 && follow === 'step') {
         this.raiseBarrier(a);
@@ -2659,42 +3187,64 @@ class Battle {
           Sound.play('charge', this.pan(b.x));
         }
       }
-      if (specials.includes(follow)) {
+      if (a.id === 4) {
+        a.energy -= riftCost(a, follow, this.realm);
+        if (follow === 'nova') {
+          if (!this.mirror && !b.tsuku && !b.phantom && !move && !a.link) {
+            this.cut = 38;
+            this.action = a;
+          }
+          a.focusPoint = {
+            x: onStage(a.x + 255 * a.face * a.aim.x),
+            y: 0,
+            z: depthLimit(a.z + 255 * a.face * a.aim.z),
+          };
+          Sound.play('charge', this.pan(a.x));
+        }
+      } else if (specials.includes(follow)) {
         a.energy -= costOf(a.id, follow);
         a.inv = a.id === 3 ? 0 : 14;
         // A confirmed cancel keeps both combatants in view. The standalone
         // version retains the full charge close-up.
         this.cut =
-          a.id === 3 || b.tsuku || b.phantom || m === 'pull' || (a.link && a.combo) ? 0 : 38;
+          this.mirror || a.id === 3 || b.tsuku || b.phantom || m === 'pull' || (a.link && a.combo)
+            ? 0
+            : 38;
         this.action = a;
         Sound.play('charge');
       }
       a.vx = a.move[5] * a.face;
       return;
     }
+    const moving = input.dir || input.depth;
     if (
       input.charge &&
       !a.veil &&
       !input.guard &&
       !key &&
       !a.airborne &&
-      !input.dir &&
-      !input.depth &&
+      (this.mirrorUpdate || !moving) &&
       a.energy < 100 &&
       !combo
     ) {
-      if (a.mode !== 'charge') a.set('charge');
-      a.vx = a.vz = 0;
-      if (a.t >= 15) this.spend(a, -20);
-      if (a.energy >= 100) a.set('idle');
+      // Keep the held lane and momentum when M is pressed mid-stride.
+      // Changes of direction don't restart the charge windup.
+      if (a.mode !== 'charge') a.set('charge', this.mirrorUpdate);
+      if (this.mirrorUpdate) this.locomotion(a, input);
+      else a.vx = a.vz = 0;
+      if (this.kamuiUpdate && a.id === 4 && (a.riftEscape || this.realm)) {
+        if (a.t >= 6) this.spend(a, -100);
+      } else if (a.t >= 15) this.spend(a, -20);
+      if (a.energy >= 100) a.set(moving ? 'run' : 'idle');
       return;
     }
     this.locomotion(a, input);
-    const state = a.airborne ? 'jump' : input.dir || input.depth ? 'run' : 'idle';
+    const state = a.airborne ? 'jump' : moving ? 'run' : 'idle';
     if (a.mode !== state) a.set(state);
   }
   trackTravel(f) {
-    const running = f.mode === 'run' || f.mode === 'guard';
+    const running =
+      f.mode === 'run' || f.mode === 'guard' || (this.mirrorUpdate && f.mode === 'charge');
     if (!running && (f.mode !== 'dash' || f.tagged)) {
       f.travelYaw = null;
       return;
@@ -2725,7 +3275,28 @@ class Battle {
   physics(a) {
     if (a.tsuku || a.phantom) return;
     if (a.flight) a.y = Math.max(0, a.y - 9);
-    const { x, z } = this.axis;
+    // A phased stride crosses bodies. Punches stay at arm’s length so
+    // a three-hit feint doesn't walk the fourth strike past its target.
+    if (a.id === 4 && a.move && a.vx * a.face > 0) {
+      const gap = separation(a, this.targetFor(a, this.p[a === this.p[0] ? 1 : 0]));
+      a.vx = a.face * Math.min(Math.abs(a.vx), Math.max(0, gap - 103));
+    }
+    if (
+      a.mode === 'down' &&
+      a.reaction?.attacker === 4 &&
+      a.reaction.attack === 'heavy' &&
+      a.t === 10
+    ) {
+      a.vx = 0;
+      a.vy = -24;
+    }
+    const mirror = this.mirror;
+    const attackingCopy = mirror?.target === a && (a.move || a.mode === 'dash');
+    const { x, z } = attackingCopy || mirror?.copy === a ? mirror.axis : this.axis;
+    if (attackingCopy && !a.steering && a.vx * a.face > 0 && !outOfReach(a)) {
+      const reach = a.mode === 'dash' ? 103 : 85;
+      a.vx = a.face * clamp(separation(a, mirror.copy) - reach, 0, Math.abs(a.vx));
+    }
     if (a.mode === 'dash' && a.steering) {
       a.x = onStage(a.x - a.steering.z * a.vx);
       a.z = depthLimit(a.z + a.steering.x * a.vx);
@@ -2749,7 +3320,7 @@ class Battle {
         const cloud = this.effect('dust', a.x, 0, a.face, '#c7d8fb', 1.3, 24, a.z);
         if (slam) cloud.slam = true;
         // A confirmed aerial cut retains its follow-up window on landing.
-        if (a.mode === 'jump' || (a.mode === 'air' && !a.connected)) a.set('idle');
+        if (a.mode === 'jump' || (a.mode === 'air' && !a.connected && !a.feint)) a.set('idle');
       }
     }
     if (a.mode !== 'dash') a.vx *= a.mode === 'down' ? 0.939 : 0.81;
@@ -2764,7 +3335,7 @@ class Battle {
       !m ||
       a.broken ||
       a.tsuku ||
-      b.flight ||
+      vanished(b) ||
       a.used ||
       a.t < m[0] ||
       a.t > m[1] ||
@@ -2782,6 +3353,9 @@ class Battle {
       return false;
     if (a.id === 3 && (a.mode === 'super' || (a.mode === 'nova' && a.t > 20 && a.t < 31)))
       return false;
+    if (a.id === 4 && a.mode === 'super') return false;
+    if (a.id === 4 && a.mode === 'nova')
+      return separation(a.focusPoint, b) <= 295 + margin && b.y < 265 + margin;
     if (a.mode === 'chain' && !a.finisher && a.t > 7 && !a.slice) return false;
     if (
       a.mode === 'chain' &&
@@ -2893,6 +3467,7 @@ class Battle {
   instinctMiss(a, b) {
     const m = a.move;
     if (this.genjutsuKit && a.id === 2 && a.mode === 'nova') return;
+    if (outOfReach(a)) return;
     if (!m || a.used || a.broken || !m[4] || a.t < m[0] || a.t > m[1]) return;
     // Resolve on the last active frame of each swing, even if Whis has
     // already dashed away. A late hit always takes priority over a miss.
@@ -2962,6 +3537,8 @@ class Battle {
     // A shot or flame belongs to the body that created it, even if its
     // owner has split or a barrier has reflected it since then.
     // Reflections hitting the double already use its disposable HP.
+    const reflected = this.mirror?.copy === b;
+    const axis = reflected ? this.mirror.axis : this.axis;
     const source = shot || hazard,
       projected = this.illusoryDouble && !b.veil && (source ? source.illusory : a.veil),
       lingering = mode === 'blaze' && hazard?.age > 1,
@@ -2975,11 +3552,29 @@ class Battle {
         (mode === 'barrage' && a.slice !== 3) ||
         (mode === 'susanoo' && !a.slice),
       superHit = specials.includes(mode) && !flurry,
-      dir = shot ? sign(shot.vx * this.axis.x + shot.vz * this.axis.z) : this.direction(a, b);
+      dir = shot ? sign(shot.vx * axis.x + shot.vz * axis.z) : this.direction(a, b);
     if (!shot && !zone) a.used = true;
-    if (b.flight || a.tsuku) return 'dodge';
+    if (vanished(b) || a.tsuku || shot?.feint) return 'dodge';
+    if (a.phaseTicks || a.riftEscape) return 'dodge';
+    // Genjutsu targets perception. Physical hits, marks and moving
+    // projectiles pass through the body before any on-contact rewards.
+    if (b.phaseTicks && !(a.id === 3 && mode === 'barrage') && !illusion) {
+      this.effect(
+        'phase',
+        b.x,
+        shot?.y ?? b.y + (mode === 'kick' ? 104 : 151),
+        dir,
+        colors[4],
+        1,
+        15,
+        b.z,
+      );
+      return 'dodge';
+    }
     if (b.phantom) this.clearGenjutsu(b);
-    if (b.id === 1) {
+    // A likeness has no passive defenses and cannot open a second dimension.
+    if (reflected && mode === 'absorb') return 'blocked';
+    if (!reflected && b.id === 1) {
       if (
         !lingering &&
         !(illusion && this.genjutsuKit) &&
@@ -2992,6 +3587,20 @@ class Battle {
       if (outcome) return outcome;
     }
     let guard = b.mode === 'guard' && b.face === -dir;
+    if (mode === 'absorb') {
+      if (guard) {
+        Sound.play('block', this.pan(b.x));
+        return 'blocked';
+      }
+      this.breakCombo(b);
+      a.set('idle');
+      b.set('hit');
+      b.stun = 14;
+      b.reaction = null;
+      a.vx = a.vy = a.vz = b.vx = b.vy = b.vz = 0;
+      this.shiftRealm(a, b, true);
+      return 'absorb';
+    }
     if (mode === 'pull') {
       if (guard) {
         Sound.play('block', this.pan(b.x));
@@ -3025,6 +3634,7 @@ class Battle {
         delete b.cancelSwap;
         delete b.eyeChoice;
       }
+      if (b.id === 4) b.phaseTicks = 0;
       b.tsuku = EYE_DURATION;
       b.captiveDamage = 0;
       b.set('idle');
@@ -3069,6 +3679,7 @@ class Battle {
       return;
     }
     if (illusion && this.genjutsuKit) {
+      if (b.id === 4) b.phaseTicks = 0;
       if (guard) Sound.play('block', this.pan(b.x));
       else this.trapInGenjutsu(a, b);
       return guard ? 'blocked' : 'genjutsu';
@@ -3114,7 +3725,15 @@ class Battle {
     const extra = projected ? b.illusionExposure || 0 : 0;
     const limit = Math.min(22 - b.exposure - extra, b.tsuku ? 18 - b.captiveDamage - extra : 22);
     const damage = Math.max(0, Math.min(+scaled.toFixed(2), +limit.toFixed(2)));
-    if (projected) {
+    if (reflected) {
+      // Damage is real immediately. Keep hit reactions on the copy so the
+      // attacker's input queue and timing survive until the illusion breaks.
+      a.hp = Math.max(0, +(a.hp - damage).toFixed(2));
+      a.lastHit = 24;
+      b.hp = a.hp;
+      b.exposure = +(b.exposure + damage).toFixed(2);
+      if (this.kind === 2 && a === this.p[0] && damage) a.trainingRecovery = 180;
+    } else if (projected) {
       // Normal reactions and combo timing, with a separate loss and red
       // trace for the HUD. Never spend real HP, meter or the real damage cap.
       if (damage) {
@@ -3131,7 +3750,7 @@ class Battle {
     }
     b.lastHit = 24;
     const gain =
-      zone || superHit || flurry || b.tsuku || (a.veil && !this.duelUpdate)
+      reflected || zone || superHit || flurry || b.tsuku || (a.veil && !this.duelUpdate)
         ? 0
         : Math.min(15 - a.gained, guard || shot ? 1.5 : 3.5);
     a.gained += gain;
@@ -3203,6 +3822,11 @@ class Battle {
           b.vx = dir * 4;
         }
       }
+    }
+    if (a.id === 4 && mode === 'heavy' && !guard) {
+      // Reel the opponent towards the hand before the downward slam.
+      b.vx = -dir * clamp((separation(a, b) - 98) / 11, 0, 24);
+      b.vy = 6;
     }
     if (!guard && (mode === 'dive' || mode === 'planet')) {
       b.vy = -26;
@@ -3276,13 +3900,23 @@ class Battle {
       at: this.time,
       slice: a.slice,
       dir,
-      x: this.axis.x * dir,
-      z: this.axis.z * dir,
+      x: axis.x * dir,
+      z: axis.z * dir,
       stop: this.stop,
       guard,
       launch,
     };
     b.reaction = this.beat;
+    if (reflected && damage) {
+      this.mirror.recoil = {
+        mode: b.mode,
+        stun: b.stun,
+        vy: b.vy,
+        x: -b.vx * axis.x,
+        z: -b.vx * axis.z,
+        reaction: { ...this.beat, dir: -dir, x: -axis.x * dir, z: -axis.z * dir },
+      };
+    }
     this.flash = launch ? 0.135 : 0.035;
     const hue = guard
       ? '#80cdff'
@@ -3293,13 +3927,13 @@ class Battle {
           : '#ffb03e';
     const impact = this.effect(
       'hit',
-      b.x - this.axis.x * dir * (superHit ? 19 : 36),
+      b.x - axis.x * dir * (superHit ? 19 : 36),
       shot ? shot.y : b.y + (superHit ? 199 : smash ? 96 : 158),
       dir,
       hue,
       launch ? 1.65 : guard ? 0.65 : 1,
       launch ? 26 : 16,
-      b.z - this.axis.z * dir * (superHit ? 19 : 36),
+      b.z - axis.z * dir * (superHit ? 19 : 36),
     );
     impact.attackerId = a.id;
     impact.attack = mode;
@@ -3332,7 +3966,9 @@ class Battle {
       Sound.play('warp', this.pan(f.x));
     }
     const paused = this.p.find((f) => f.mindPause);
+    const inCut = !!this.cut;
     this.simulateFrame(inputs);
+    if (this.mirror && !inCut && --this.mirror.left === 0) this.endMirror();
     // Count real duel ticks, including hit-stop. Do not erase the reactions
     // of any independent strikes landed while the illusion was visible.
     if (paused?.mindPause) paused.mindPause--;
@@ -3367,8 +4003,19 @@ class Battle {
       inputs.forEach((input, i) => {
         // The unused second keyboard must not release CPU Itachi's E
         // during his own hit-stop. His AI resumes on the next live tick.
-        if (this.kind === 0 && i === 1 && this.p[i].veil) return;
-        this.buffer(this.p[i], input, combo);
+        const f = this.p[i];
+        if (this.kind === 0 && i === 1 && f.veil) return;
+        // Preserve a short E press across impact freeze. Charge for the
+        // first playable tick only, even if several frozen inputs arrived.
+        if (
+          f.id === 4 &&
+          input.guard &&
+          this.canPhaseHit(f) &&
+          !f.suppressed &&
+          !(this.kind === 0 && i === 1)
+        )
+          f.phaseTap = true;
+        this.buffer(f, input, combo);
       });
       this.frameFighters();
       return;
@@ -3410,7 +4057,7 @@ class Battle {
       return;
     }
     this.orient();
-    if (this.kind === 0) inputs[1] = this.ai(b, a);
+    if (this.kind === 0) inputs[1] = this.ai(b, this.targetFor(b, a));
     if (this.kind === 2) {
       inputs[1] = { dir: 0, press: this.dummyShot ? 'shot' : '' };
       this.dummyShot = false;
@@ -3423,8 +4070,11 @@ class Battle {
         b.hp = b.red = 100;
       }
     }
+    const obito = a.id === 4 ? a : b.id === 4 ? b : null;
+    if (obito?.kamuiCD) obito.kamuiCD--;
+    if (obito?.riftAxis && --obito.riftEscape === 0) this.endSolo(obito);
+    if (this.realm && --this.realm === 0) this.shiftRealm(obito, obito === a ? b : a, false);
     // Rewind has priority in either seat, including during knockdown.
-    // The ordinary barrier and kunai cancels retain their down-state rules.
     const whisIndex = this.p.findIndex((f) => f.id === 1);
     const whis = this.p[whisIndex],
       opponent = this.p[1 - whisIndex];
@@ -3452,11 +4102,15 @@ class Battle {
     const state = rival && genjutsuStates.find((k) => rival[k]);
     if (state === 'genjutsu') this.resolveGenjutsu(caster, inputs);
     // Resolve a buffered counter before the next strike, in either seat.
-    // Suppress the victim's commands here as well as during the hit pause.
+    // Only the legacy false pause discards the attacker's commands.
     for (let i = 0; i < 2; i++) {
       const f = this.p[i],
         press = inputs[i].press;
-      if (f.eyeRequest || press === 'eyeCounter' || (press === 'fan' && canCounter(f))) {
+      if (
+        f.eyeRequest ||
+        press === 'eyeCounter' ||
+        (!this.mirrorUpdate && press === 'fan' && canCounter(f))
+      ) {
         f.eyeRequest = false;
         this.eyeCounter(f, this.p[1 - i]);
         inputs[i] = { dir: 0, depth: 0, walk: true, press: '' };
@@ -3465,6 +4119,7 @@ class Battle {
     for (let i = 0; i < 2; i++) {
       if (this.p[i].mindPause) inputs[i] = { dir: 0, depth: 0, walk: true, press: '' };
     }
+    for (let i = 0; i < 2; i++) if (this.p[i].id === 4) this.updatePhase(this.p[i], inputs[i]);
     const before = whis
       ? rewindSample(opponent.veil || opponent, opponent.veil?.axis || this.axis)
       : null;
@@ -3481,13 +4136,15 @@ class Battle {
     // A defensive warp wins over a scripted swap on the same tick in
     // either seat. Whis's time reversal still resolves before both.
     const escapeFirst =
-      b.mode === 'hit' &&
-      ((!b.id &&
-        this.anchors.some((obj) => obj.owner === b) &&
-        (b.cancelDir !== null || ['step', 'chase', 'groundWarp'].includes(inputs[1].press))) ||
-        (b.id === 2 &&
-          this.gravityKit &&
-          (b.cancelDir !== null || ['step', 'selfSwap', 'rivalSwap'].includes(inputs[1].press))));
+      (b.id === 4 && (b.riftEscape || b.cancelDir !== null || inputs[1].press === 'step')) ||
+      (b.mode === 'hit' &&
+        ((!b.id &&
+          this.anchors.some((obj) => obj.owner === b) &&
+          (b.cancelDir !== null || ['step', 'chase', 'groundWarp'].includes(inputs[1].press))) ||
+          (b.id === 2 &&
+            this.gravityKit &&
+            (b.cancelDir !== null ||
+              ['step', 'selfSwap', 'rivalSwap'].includes(inputs[1].press)))));
     // An instantaneous swap targets the visible body after an E press
     // or release on this same tick, independent of which player hosts.
     const maskFirst =
@@ -3498,8 +4155,19 @@ class Battle {
       (a.cancelDir !== null || ['step', 'rivalSwap'].includes(inputs[0].press));
     const first = escapeFirst || maskFirst ? 1 : 0,
       second = 1 - first;
-    this.control(this.p[first], this.p[second], inputs[first], combo);
-    if (!this.cut) this.control(this.p[second], this.p[first], inputs[second], combo);
+    this.control(
+      this.p[first],
+      this.targetFor(this.p[first], this.p[second]),
+      inputs[first],
+      combo,
+    );
+    if (!this.cut)
+      this.control(
+        this.p[second],
+        this.targetFor(this.p[second], this.p[first]),
+        inputs[second],
+        combo,
+      );
     else if (inputs[second].press) this.buffer(this.p[second], inputs[second], combo);
     if (this.cut) {
       this.frameFighters();
@@ -3521,6 +4189,8 @@ class Battle {
       !b.phantom &&
       !a.flight &&
       !b.flight &&
+      !outOfReach(a) &&
+      !outOfReach(b) &&
       radial > 48 &&
       tangent
     ) {
@@ -3537,11 +4207,19 @@ class Battle {
     const entrySide = this.direction(a, b);
     this.physics(a);
     this.physics(b);
-    this.drawRival(a, b);
-    this.drawRival(b, a);
+    if (this.mirror) this.advanceCopy();
+    this.drawRival(a, this.targetFor(a, b));
+    this.drawRival(b, this.targetFor(b, a));
     this.orient();
     const d = separation(a, b);
-    if (!a.flight && !b.flight && d < 85 && Math.abs(a.y - b.y) < 86) {
+    if (
+      !vanished(a) &&
+      !vanished(b) &&
+      !a.phaseTicks &&
+      !b.phaseTicks &&
+      d < 85 &&
+      Math.abs(a.y - b.y) < 86
+    ) {
       const side = this.direction(a, b);
       const push = ((headOn ? entrySide : side) * 85 - side * d) * 0.5;
       const fixedA = a.tsuku || a.phantom,
@@ -3554,7 +4232,7 @@ class Battle {
       b.z = depthLimit(b.z + this.axis.z * rightPush);
     }
     for (const f of this.p) {
-      const foe = f === a ? b : a;
+      const foe = this.targetFor(f, f === a ? b : a);
       if (f.veil) this.faceHidden(f.veil, foe);
       if (!f.move && !f.stun && f.mode !== 'dash') f.face = this.direction(f, foe);
     }
@@ -3573,9 +4251,10 @@ class Battle {
       }
     }
     // Resolve simultaneous contacts from one snapshot. Heavy trades keep their knockback.
-    const hits = this.p.map((f, i) =>
-      this.contact(f, this.p[1 - i]) ? [f, this.p[1 - i], f.move, f.mode] : null,
-    );
+    const hits = this.p.map((f, i) => {
+      const victim = this.targetFor(f, this.p[1 - i]);
+      return this.contact(f, victim) ? [f, victim, f.move, f.mode] : null;
+    });
     // Capture suppresses a strike on exactly the same tick, in either seat.
     // If the threshold hit and Whis's own strike coincide, replace his
     // old action with the dodge. Neither seat can get two attacks for one.
@@ -3583,6 +4262,7 @@ class Battle {
       hits[1] &&
       ((b.id === 3 && b.mode === 'barrage') ||
         b.mode === 'pull' ||
+        b.mode === 'absorb' ||
         (hits[0] &&
           !(this.genjutsuKit && b.id === 2 && b.mode === 'nova') &&
           this.instinctContact(b, a, b.move[4]) &&
@@ -3592,17 +4272,20 @@ class Battle {
     for (const pair of hits) {
       if (!pair || pair[0].tsuku) continue;
       const outcome = this.strike(...pair);
-      if (outcome === 'pull' || outcome === 'counter') break;
+      if (outcome === 'pull' || outcome === 'absorb' || outcome === 'counter') break;
     }
     if (this.countEvades && this.instinctCounter && whis) this.instinctMiss(opponent, whis);
     this.projectiles();
     this.hazards();
     if (state) this.advanceGenjutsu(rival, state);
     if (this.kind !== 2 && (!this.clock || !a.hp || !b.hp)) {
+      if (this.mirror) this.endMirror();
+      if (obito?.riftAxis) this.endSolo(obito);
       if (a.veil) this.reveal(a, b);
       if (b.veil) this.reveal(b, a);
       if (this.genjutsuKit) for (const f of this.p) this.clearGenjutsu(f);
       a.tsuku = b.tsuku = a.flight = b.flight = 0;
+      for (const f of this.p) if (f.id === 4) f.phaseTicks = f.riftEscape = 0;
       a.mindPause = b.mindPause = 0;
       a.eyeRequest = b.eyeRequest = false;
       this.win = a.hp === b.hp ? -1 : a.hp > b.hp ? 0 : 1;

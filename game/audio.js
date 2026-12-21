@@ -393,7 +393,7 @@
       }
       const age = Math.min(1, f.t / 186),
         rise = Math.min(1, f.t / 16);
-      const base = [103, 141, 87, 73][f.id];
+      const base = [103, 141, 87, 73, 92][f.id];
       voice.source.frequency.setTargetAtTime(
         base * (1 + 0.71 * age + 0.019 * Math.sin(f.t * 0.39)),
         now,

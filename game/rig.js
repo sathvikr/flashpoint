@@ -651,7 +651,7 @@
   const ash = 0xc2c6de,
     midnight = 0x283150,
     ivory = 0xffded4;
-  function limbs(id, bones, tailor, sasuke = false, itachi = false) {
+  function limbs(id, bones, tailor, sasuke = false, cloak = false) {
     const { cut, egg, rod, cord } = tailor;
     for (const side of ['L', 'R']) {
       const s = side === 'L' ? 1 : -1;
@@ -681,7 +681,7 @@
           v.z *= crease;
         }
       };
-      if (itachi) cloakSleeve(s, sleeve, fore, tailor);
+      if (cloak) cloakSleeve(s, sleeve, fore, tailor);
       else
         cut(
           sleeve,
@@ -789,7 +789,7 @@
             ],
             0.0007,
           );
-      } else if (!itachi && (id || s === 1))
+      } else if (!cloak && (id || s === 1))
         cut(
           fore,
           id ? wine : 0x363b60,
@@ -817,7 +817,7 @@
       // Trouser volume pinches into bandages at the calves.
       cut(
         legs,
-        itachi ? midnight : sasuke ? 0x333a57 : id ? wine : navy,
+        cloak ? midnight : sasuke ? 0x333a57 : id ? wine : navy,
         !id
           ? profile(
               [
@@ -936,7 +936,7 @@
               'wrap',
             );
           }
-        if (!sasuke && !itachi && s < 0) {
+        if (!sasuke && !cloak && s < 0) {
           for (let i = 0; i < 2; i++) {
             const y = -0.24 + 0.049 * i;
             cut(
@@ -979,7 +979,7 @@
           );
           egg(thigh, 0xd5c7a2, -0.14, -0.214, 0, 0.005, 0.01, 0.01);
         }
-        if (!itachi) {
+        if (!cloak) {
           // Flared open sleeves, with a thin ink edge rather than a solid cap.
           const shoulder = [
             upper,
@@ -1577,8 +1577,9 @@
     hoop(chest, 0xdcfeff, [0, 0.322, 0.005], 0.268, 0.006, pi * 0.663, 0, 0);
   }
 
-  function freeHand(bones, { cut, egg }, angel, sword = false, itachi = false) {
-    const color = sword ? ivory : angel ? skin[1] : 0xffc8a2;
+  const leather = 0x424652;
+  function freeHand(bones, { cut, egg }, angel, sword = false, itachi = false, glove = false) {
+    const color = glove ? leather : sword ? ivory : angel ? skin[1] : 0xffc8a2;
     const sign = angel ? -1 : 1;
     const palm = angel ? bones.handR : bones.handL;
     cut(
@@ -1630,7 +1631,7 @@
       link(bones[key + 'Tip'], fingerLengths[i] * 0.49, radius * 0.87);
       egg(
         bones[key + 'Tip'],
-        itachi ? 0x352337 : angel ? 0xe3ebff : 0xffc8a9,
+        glove ? leather : itachi ? 0x352337 : angel ? 0xe3ebff : 0xffc8a9,
         sign * radius * 0.79,
         -0.011,
         0,
@@ -1664,6 +1665,12 @@
     else if (m === 'guard') open = 0.04;
     if (m === 'charge' || seal) open = 0.91;
     if (actor.id === 3 && m === 'jab') open = 0.96;
+    if (actor.id === 4) {
+      if (m === 'absorb') open = 1.04 - 0.92 * smooth((actor.t - 10) / 5);
+      if (m === 'chain' || m === 'cross') open = 0.04;
+      if (m === 'nova') open = 0.99;
+      if (actor.victory) open = 0.16;
+    }
     const sign = angel ? -1 : 1;
     if (angel) {
       const palm = m === 'jab' || m === 'step';
@@ -1701,11 +1708,11 @@
     bones.thumbTip.rotation.x = relax(bones.thumbTip.rotation.x, 0.92 - 0.75 * open, 19);
   }
 
-  function kunaiGrip(bones, tailor, sword = false) {
+  function kunaiGrip(bones, tailor, sword = false, glove = false) {
     const palm = bones.handR;
     const { cut, rod, cord, sheet, add } = tailor;
-    const flesh = sword ? ivory : 0xffc4a5,
-      crease = 0x83494c;
+    const flesh = glove ? leather : sword ? ivory : 0xffc4a5,
+      crease = glove ? ink : 0x83494c;
     // The hilt runs along local Z. The back of the hand bridges all four
     // knuckles and the distal phalanges close behind the grip.
     cut(
@@ -1819,7 +1826,7 @@
       }
       rod(
         palm,
-        0xbb7465,
+        glove ? leather : 0xbb7465,
         [-0.005, reach - 0.011 * taper, z + r * 0.63],
         [-0.003, reach - 0.011 * taper, z + 0.002],
         0.00042,
@@ -1829,7 +1836,7 @@
       // Nail plates turn away beneath the curled tips.
       cut(
         palm,
-        0xffd2b7,
+        glove ? leather : 0xffd2b7,
         [
           [-0.078, 0.001, r * 0.38, end + 0.011 * taper, z - 0.003],
           [-0.073, 0.0015, r * 0.56, end + 0.011 * taper, z - 0.002],
@@ -1843,7 +1850,7 @@
     // A small sliver of nail shows just below the index knuckle.
     cut(
       palm,
-      0xffd5bc,
+      glove ? leather : 0xffd5bc,
       [
         [-0.104, 0.003, 0.005, 0.03, 0.035],
         [-0.101, 0.0052, 0.007, 0.032, 0.035],
@@ -1866,12 +1873,12 @@
         [0.043, -0.083, 0.054, 0.006, 0.007],
         [0.043, -0.084, 0.054, 0.001, 0.001],
       ],
-      0xffbea0,
+      glove ? leather : 0xffbea0,
       0.00086,
     );
     cut(
       palm,
-      0xffd9bb,
+      glove ? leather : 0xffd9bb,
       [
         [-0.085, 0.004, 0.004, 0.043, 0.054],
         [-0.083, 0.005, 0.005, 0.043, 0.054],
@@ -3531,9 +3538,9 @@
     );
   }
 
-  function highCollar(bones, { sheet, cord, cut, egg }) {
+  function highCollar(bones, { sheet, cord, cut, egg }, mask) {
     const chest = bones.chest;
-    cut(chest, ivory, [
+    cut(chest, mask ? ink : ivory, [
       [0.14, 0.08],
       [0.25, 0.053],
       [0.351, 0.05],
@@ -3557,7 +3564,8 @@
       [0.371, 0.168, 0.167, 0.72],
     ]);
     const surface = ([y, w, r, open], u) => {
-      const a = open + (pi - open) * 2 * u,
+      const slit = mask ? 0.008 : open;
+      const a = slit + (pi - slit) * 2 * u,
         c = Math.cos(a),
         v = smooth((y - 0.206) / 0.16);
       return [w * Math.sin(a), y - v * (0.028 + 0.054 * c), r * c + 0.015 * v];
@@ -3576,6 +3584,22 @@
         rows.map((row) => surface(row, edge)),
         0.003,
       );
+    if (mask) {
+      // The wide silver ring follows the left thumb as the hand closes.
+      cut(
+        bones.thumb,
+        0xdbe0e9,
+        [
+          [-0.031, 0.016],
+          [-0.029, 0.018],
+          [-0.019, 0.018],
+          [-0.017, 0.016],
+        ],
+        0.0008,
+      );
+      egg(bones.thumb, 0x774892, -0.001, -0.024, 0.017, 0.007, 0.005, 0.002, 0.0005);
+      return;
+    }
     // Ruby ring on the articulated hand.
     cut(
       bones.ring,
@@ -3650,7 +3674,7 @@
 
   // One continuous mesh follows the ribcage, hips and both legs. The slit
   // widens for a raised knee and the heavier hem trails pivots and dashes.
-  function itachiCloth(bones) {
+  function cloudCloak(bones) {
     const rows = profile(
       [
         [-0.613, 0.331, 0.252],
@@ -3780,18 +3804,26 @@
 
   window.makeFighter3D = function makeFighter3D(id) {
     const root = new T.Group();
-    if (id === 3) {
-      root.name = 'Itachi';
-      const bones = makeBones(root, 0, 0.401),
+    if (id === 3 || id === 4) {
+      const mask = id === 4;
+      root.name = mask ? 'Obito' : 'Itachi';
+      const bones = makeBones(root, 0, mask ? 0.421 : 0.401),
         body = atelier(bones);
       limbs(0, bones, body, false, true);
-      freeHand(bones, body, false, true, true);
-      kunaiGrip(bones, body, true);
-      highCollar(bones, body);
+      freeHand(bones, body, false, true, !mask, mask);
+      kunaiGrip(bones, body, true, mask);
+      highCollar(bones, body, mask);
       body.finish(root);
-      const updateCloth = itachiCloth(bones);
+      const updateCloth = cloudCloak(bones);
       updateCloth(0, {});
-      return { root, bones, updateCloth, staff: null, sword: null, kunai: shortKunai(bones) };
+      return {
+        root,
+        bones,
+        updateCloth,
+        staff: null,
+        sword: null,
+        kunai: mask ? null : shortKunai(bones),
+      };
     }
     if (id === 2) {
       root.name = 'Sasuke';

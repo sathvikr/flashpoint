@@ -135,10 +135,11 @@ for (const seat of [0, 1]) {
   });
 
   test(
-    'P' + (seat + 1) + ' Itachi can escape Sasuke with crows, but a false pause has no effect',
+    'P' + (seat + 1) + ' legacy room lets Sasuke resist the false pause',
     () => {
       for (const press of ['fan', 'eyeCounter']) {
         const { game, itachi, sasuke, tick } = duel(seat);
+        game.mirrorUpdate = false;
         tick({}, { press: 'jab' });
         for (let i = 0; i < 16 && !itachi.stun; i++) tick();
         assert.ok(game.stop && itachi.stun);
@@ -160,17 +161,20 @@ for (const seat of [0, 1]) {
   );
 }
 
-test('CPU Itachi can cast Tsukuyomi and still chooses crows to escape Sasuke’s combo', () => {
+test('CPU Itachi can cast Tsukuyomi and use the mirror to escape Sasuke’s combo', () => {
   const { game, itachi, sasuke } = duel(1);
   assert.equal(game.ai(itachi, sasuke).press, 'barrage');
   itachi.set('hit');
   itachi.stun = 6;
   sasuke.combo = 3;
+  assert.equal(game.ai(itachi, sasuke).press, 'eyeCounter');
+  game.mirrorUpdate = false;
   assert.equal(game.ai(itachi, sasuke).press, 'step');
 });
 
 test('an earlier online build keeps all three genjutsu in the Sasuke matchup', () => {
   const { game, itachi, sasuke, tick } = duel(0);
+  game.mirrorUpdate = false;
   game.rinneganSight = false;
   game.rinneganBreak = false;
   itachi.energy = 100;

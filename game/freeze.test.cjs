@@ -73,7 +73,7 @@ test('Rasengan Drop renders its ground burst and the strike on a concealed doubl
   b.localSeat = 0;
   b.p[0].x = -68;
   b.p[1].x = 68;
-  const rigs = [0, 1, 2, 3, 3].map(() => ({ root: { visible: false } }));
+  const rigs = [0, 1, 2, 3, 4, 3].map(() => ({ root: { visible: false } }));
   const fx = makeEffects3D(new THREE.Scene(), new THREE.PerspectiveCamera(), rigs);
   b.p[0].mark = true;
   for (let i = 0; i < 120 && !(b.p[1].mode === 'nova' && b.p[1].t === 20); i++) {

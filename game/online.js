@@ -123,7 +123,7 @@ const Online = (() => {
   function change(dir) {
     if (state === 'home') choice = nextFighter(choice, dir);
     else if (state === 'ready' && session.seat && !session.localReady) {
-      session.rival = nextFighter(session.rival, dir, session.fighter);
+      session.rival = nextFighter(session.rival, dir, session.fighter, session.phaseKit ? 5 : 4);
     } else return;
     Sound.play('move');
   }
@@ -182,7 +182,7 @@ const Online = (() => {
     brush(591, 541, 544, 69, '#050b22ee');
     txt(label, 855, 575, 41, paper, 'center', brushName, 5, 0.04);
     txt(
-      ['Flying Raijin', 'Ultra Instinct', 'Rinnegan', 'Tsukuyomi'][id],
+      ['Flying Raijin', 'Ultra Instinct', 'Rinnegan', 'Tsukuyomi', 'Kamui'][id],
       855,
       629,
       23,
@@ -310,13 +310,26 @@ const Online = (() => {
         );
       else if (canPick) line('Choose your fighter with ← and →.', 365, 18, '#bdd4f3');
       const itachi = id === 3 || theirId === 3;
-      if (itachi && (!session.revealCast || !session.illusoryDouble)) {
-        let rule = 'Release E before W+I.';
+      let rule;
+      if (session.phaseFallback) {
+        rule = names[4] + ' unavailable.';
+      } else if (session.phaseKit && !session.phaseOnHit && (id === 4 || theirId === 4)) {
+        rule = 'Use S+U to escape a combo.';
+      } else if (itachi && (!session.revealCast || !session.illusoryDouble)) {
+        rule = 'Release E before W+I.';
         if (!session.rinneganBreak && (id === 2 || theirId === 2)) rule = 'No Rinnegan escape.';
         else if (!session.duelUpdate) rule = 'Itachi’s double stays still.';
         else if (!session.illusoryDouble) rule = 'Itachi’s double deals real damage.';
+      } else if (!session.phaseKit) {
+        rule = names[4] + ' unavailable.';
+      } else if (!session.mirrorUpdate) {
+        rule = itachi ? 'W+U still uses False Pause.' : 'Stand still to charge.';
+      } else if (!session.kamuiUpdate && (id === 4 || theirId === 4)) {
+        rule = '8s Kamui and 0.7s escape.';
+      }
+      if (rule) {
         line('Older rules  /  ' + rule, 405, 18, gold);
-        line('Use 3.6.2 on both Macs for the full moveset.', 431, 16, '#bdd4f3');
+        line('Use 3.9 on both Macs for the full moveset.', 431, 16, '#bdd4f3');
       }
       if (session.localReady) heading('Waiting for rival…', 486, 31);
       else action(result ? 'Rematch' : 'Ready');
@@ -348,6 +361,17 @@ const Online = (() => {
     help.push(['Esc', state === 'home' ? 'Main menu' : ready || result ? 'Leave' : 'Back', back]);
     hints(help);
   }
+  function kamuiHint(local, pad) {
+    if (battle.kamuiUpdate && (battle.realm || local.riftEscape)) {
+      return pad
+        ? `LB  Fast charge     ${battle.realm ? '↑+Y' : '↓+X'}  Return`
+        : `M  Fast charge     ${battle.realm ? 'W+I' : 'S+U'}  Return`;
+    }
+    const solo = battle.kamuiUpdate ? 'Solo / Return' : 'Escape';
+    return pad
+      ? `RT  Phase     B  Strike     ↑+X  Warp     ↓+X  ${solo}     ↑+Y  Absorb / Return`
+      : `E  Phase     J  Strike     W+U  Warp     S+U  ${solo}     W+I  Absorb / Return`;
+  }
   function hud() {
     if (!session?.playing) return;
     const pad = pads.active[0];
@@ -372,11 +396,18 @@ const Online = (() => {
       txt('Waiting for connection…', 640, 510, 27, gold, 'center', display, 4);
     }
     if (battle.cut) return;
-    if (!leaving && battle.time < 357 && !battle.ending)
+    if (!leaving && battle.time < 357 && !battle.ending) {
+      const local = battle.p[session.seat];
       txt(
-        pad
-          ? 'Stick  Move    RT  Defend    LB  Charge    B  Attack    A  Jump    LT  Dash    X  Technique    Y  Special    RB  Assist'
-          : 'W / S  Approach / Retreat     A / D  Circle     E  Defend     M  Charge     J K L   U I O',
+        local.id === 4
+          ? kamuiHint(local, pad)
+          : local.id === 3 && battle.mirrorUpdate
+            ? pad
+              ? 'RT  Double     ↑+X  Mirror     ↑+RB  Spread     ↓+X  Crows     ↑+Y  Tsukuyomi     LB  Charge'
+              : 'E  Double     W+U  Mirror     W+O  Spread     S+U  Crows     W+I  Tsukuyomi     M  Charge'
+            : pad
+              ? 'Stick  Move    RT  Defend    LB  Charge    B  Attack    A  Jump    LT  Dash    X  Technique    Y  Special    RB  Assist'
+              : 'W / S  Approach / Retreat     A / D  Circle     E  Defend     M  Charge     J K L   U I O',
         640,
         678,
         17,
@@ -385,6 +416,7 @@ const Online = (() => {
         plain,
         4,
       );
+    }
     const ping = session.latency;
     brush(20, 656, 166, 39, '#060a20df');
     for (let i = 0; i < 4; i++)

@@ -488,7 +488,10 @@ test('mixed rooms replay either the 3.6 single jab or the earlier six hits with 
       assert.equal(jabs, 1);
       assert.equal(peak, manualBreak ? 1 : 6);
       assert.equal(hp, manualBreak ? 98.68 : 90.3);
-      assert.deepEqual([...moves], manualBreak ? ['jab'] : ['jab', 'kick', 'cross', 'chain', 'heavy']);
+      assert.deepEqual(
+        [...moves],
+        manualBreak ? ['jab'] : ['jab', 'kick', 'cross', 'chain', 'heavy'],
+      );
     }
 });
 
@@ -663,7 +666,9 @@ test('rollback replays a delayed Q release and the visible attacking double in b
 
 test('rollback keeps W+I through the double taking a hit, followed by a manual Q escape', () => {
   for (const seat of [0, 1]) {
-    let hit = false, captured = false, escaped = false;
+    let hit = false,
+      captured = false,
+      escaped = false;
     const { battle } = play(
       seat ? 2 : 3,
       (b) => {
@@ -682,7 +687,8 @@ test('rollback keeps W+I through the double taking a hit, followed by a manual Q
       }),
       seat ? 3 : 2,
       (b) => {
-        const itachi = b.p[seat], sasuke = b.p[1 - seat];
+        const itachi = b.p[seat],
+          sasuke = b.p[1 - seat];
         if (itachi.veil && itachi.hp < 100 && b.stop > 0) hit = true;
         if (sasuke.tsuku) captured = true;
         if (captured && !sasuke.tsuku && b.time < 60) escaped = true;
@@ -703,6 +709,7 @@ test('legacy rooms: delayed W+U ignores the last locked jab and accepts the firs
       const { battle } = play(
         seat ? 2 : 3,
         (b) => {
+          b.mirrorUpdate = false;
           b.illusoryDouble = false;
           b.rinneganSight = false;
           b.rinneganBreak = false;
@@ -725,6 +732,124 @@ test('legacy rooms: delayed W+U ignores the last locked jab and accepts the firs
       assert.equal(battle.p[1 - seat].hp, 100);
     }
   }
+});
+
+test('rollback restores the mirror timer, target and independent copy before the next strike', () => {
+  const { battle, NetMatch } = page(3, 0);
+  const match = new NetMatch({ battle, seed, seat: 0 });
+  battle.intro = 0;
+  battle.tick([{ ...idle(), press: 'eyeCounter' }, idle()]);
+  assert.ok(battle.mirror);
+  const saved = match.snapshot();
+  const hash = match.checksum();
+  const { left, copy } = battle.mirror;
+  copy.x++;
+  assert.notEqual(match.checksum(), hash);
+  copy.x--;
+  battle.mirror.left--;
+  assert.notEqual(match.checksum(), hash);
+  for (let i = 0; i < 50; i++) battle.tick([idle(), idle()]);
+  assert.ok(!battle.mirror);
+  match.restore(saved);
+  assert.equal(match.checksum(), hash);
+  assert.equal(battle.mirror.left, left);
+  assert.equal(battle.mirror.caster, battle.p[0]);
+  assert.equal(battle.mirror.target, battle.p[1]);
+  assert.notEqual(battle.mirror.copy, copy);
+  assert.equal(typeof battle.mirror.copy.set, 'function');
+  assert.notEqual(battle.mirror.copy.trail, copy.trail);
+});
+
+test('W+U during a jab redirects the queued kick across a delayed checkpoint in both seats', () => {
+  for (const seat of [0, 1]) {
+    let firstHit = false,
+      reflected = false,
+      recoil = false;
+    const { battle } = play(
+      seat ? 0 : 3,
+      (b) => {
+        b.intro = 0;
+        b.score = [1, 1];
+        b.clock = 170;
+        b.p[0].x = -65;
+        b.p[1].x = 65;
+      },
+      (i, t) => ({
+        walk: true,
+        dir: i === seat && t > 39 && t < 69 ? 1 : 0,
+        press: (i === seat ? { 30: 'eyeCounter' } : { 24: 'jab', 30: 'jab' })[t] || '',
+      }),
+      seat ? 3 : 0,
+      (b) => {
+        const itachi = b.p[seat],
+          attacker = b.p[1 - seat];
+        if (itachi.stun && b.stop) firstHit = true;
+        if (b.time === 60) {
+          assert.ok(b.mirror && !itachi.stun);
+          assert.equal(attacker.mindPause, 0);
+          reflected = attacker.hp < 100 && attacker.stun === 0;
+        }
+        if (reflected && !b.mirror && attacker.stun) recoil = true;
+      },
+    );
+    assert.ok(firstHit && reflected && recoil);
+    assert.equal(battle.p[seat].hp, 98.68);
+    assert.equal(battle.p[1 - seat].hp, 98.24);
+  }
+});
+
+test('a late neutral W+U changes the target of a kunai already in flight', () => {
+  for (const seat of [0, 1]) {
+    let airborne = false,
+      reflected = false;
+    const { battle } = play(
+      seat ? 0 : 3,
+      (b) => {
+        b.intro = 0;
+        b.score = [1, 1];
+        b.clock = 150;
+      },
+      (i, t) => ({
+        walk: true,
+        // Both input streams change during the jitter harness's network
+        // pause. The attacker's sidestep cannot redirect a launched blade.
+        dir: i !== seat && t >= 42 && t < 58 ? 1 : 0,
+        press: (i === seat ? { 43: 'eyeCounter' } : { 31: 'shot' })[t] || '',
+      }),
+      seat ? 3 : 0,
+      (b) => {
+        if (!b.mirror && b.shots.length && b.shots[0].age > 2) airborne = true;
+        if (b.mirror && b.p[1 - seat].hp < 100) reflected = true;
+      },
+    );
+    assert.ok(airborne && reflected);
+    assert.equal(battle.p[seat].hp, 100);
+    assert.equal(battle.p[1 - seat].hp, 98.46);
+  }
+});
+
+test('moving charge stays in sync through late changes of direction and release', () => {
+  const { battle } = play(
+    0,
+    (b) => {
+      b.intro = 0;
+      b.score = [1, 1];
+      b.clock = 158;
+      b.p[0].hp = 99;
+    },
+    (i, t) => ({
+      walk: true,
+      charge: t < 90,
+      dir: t < 52 ? 1 : t < 90 ? -1 : 0,
+      depth: i && t < 30 ? 1 : 0,
+    }),
+    1,
+    (b) => {
+      if (b.time === 48)
+        for (const f of b.p) assert.ok(Math.abs(f.z) > 15 && f.energy > 50);
+    },
+  );
+  for (const f of battle.p) assert.ok(f.energy > 60 && f.energy < 100);
 });
 
 test('Sasuke replays a hit-stop swap, Pull, pursuit and planted blade under latency in both seats', () => {
@@ -827,5 +952,206 @@ test('Whis replays a close miss then guarded dodges with late Down in either sea
         assert.equal(minato.hp, 99);
       } else assert.ok(minato.hp < 99);
     }
+  }
+});
+
+test('Obito releases E during a combo and reopens the battlefield under delayed inputs', () => {
+  for (const seat of [0, 1]) {
+    let phased = false,
+      real = false,
+      away = false,
+      returned = false;
+    play(
+      seat ? 0 : 4,
+      (b) => {
+        b.intro = 0;
+        b.score = [1, 1];
+        b.clock = 240;
+        b.p[0].x = -65;
+        b.p[1].x = 65;
+        b.p[seat].energy = 100;
+        b.anchors.push({ owner: b.p[1 - seat], x: 521, z: 188, life: 1800, born: 0 });
+      },
+      (i, t) => ({
+        walk: true,
+        guard: i === seat && t < 38,
+        press:
+          i !== seat
+            ? t === 16 || t === 164
+              ? 'jab'
+              : ''
+            : [0, 11, 22, 33, 44].includes(t)
+              ? 'jab'
+              : [123, 181].includes(t)
+                ? 'barrage'
+                : '',
+      }),
+      seat ? 4 : 0,
+      (b) => {
+        const o = b.p[seat],
+          target = b.p[1 - seat];
+        if (o.phaseTicks && o.mode === 'finish' && target.hp === 100) phased = true;
+        if (phased && o.combo >= 2) real = true;
+        if (b.realm && b.anchors.length === 0) away = true;
+        if (away && !b.realm && b.anchors.length === 1) returned = true;
+      },
+    );
+    assert.ok(phased && real && away && returned);
+  }
+});
+
+test('delayed E during hit-stop keeps the jab and dodges the queued kick in both seats', () => {
+  for (const seat of [0, 1]) {
+    let hit = false,
+      escaped = false,
+      missed = false;
+    const { battle } = play(
+      seat ? 0 : 4,
+      (b) => {
+        b.intro = 0;
+        b.score = [1, 1];
+        b.clock = 162;
+        b.p[0].x = -65;
+        b.p[1].x = 65;
+      },
+      (i, t) => ({
+        walk: true,
+        guard: i === seat && t >= 6 && t <= 24,
+        press: i !== seat && (t === 0 || t === 6) ? 'jab' : '',
+      }),
+      seat ? 4 : 0,
+      (b) => {
+        const obito = b.p[seat];
+        if (obito.stun && b.stop) hit = true;
+        if (hit && obito.phaseTicks && !obito.stun) escaped = true;
+        if (escaped && b.fx.some((e) => e.type === 'phase')) missed = true;
+      },
+    );
+    assert.ok(hit && escaped && missed);
+    assert.equal(battle.p[seat].hp, 98.68);
+  }
+});
+
+test('solo Kamui during hit-stop survives rollback and blocks a second trip after early return', () => {
+  for (const seat of [0, 1]) {
+    let entered = 0,
+      returned = 0;
+    const { battle } = play(
+      seat ? 0 : 4,
+      (b) => {
+        b.intro = 0;
+        b.score = [1, 1];
+        b.clock = 174;
+        b.p[0].x = -65;
+        b.p[1].x = 65;
+        b.p[seat].energy = 100;
+      },
+      (i, t) => ({
+        walk: true,
+        dir: i === seat && t >= 43 && t < 62 ? 1 : 0,
+        guard: i === seat && t >= 95 && t < 104,
+        press:
+          i === seat
+            ? { 30: 'step', 82: 'step', 90: 'barrage', 94: 'step' }[t] || ''
+            : { 24: 'jab', 30: 'jab', 43: 'jab', 55: 'shot' }[t] || '',
+      }),
+      seat ? 4 : 0,
+      (b) => {
+        const obito = b.p[seat];
+        assert.equal(b.realm, 0);
+        if (!entered && obito.riftEscape) {
+          entered = b.time;
+          assert.equal(obito.riftEscape, 300);
+          assert.equal(obito.stun, 0);
+        }
+        if (b.time === 75) {
+          assert.ok(obito.riftEscape > 0 && Math.abs(obito.z) > 30);
+          assert.equal(obito.hp, 98.68);
+        }
+        if (entered && !obito.riftEscape && !returned) {
+          returned = b.time;
+          assert.equal(obito.kamuiCD, returned - entered);
+        }
+        if (b.time === 100) {
+          assert.ok(obito.phaseTicks && obito.kamuiCD > 0 && !obito.riftEscape);
+          assert.ok(obito.energy > 79, 'rejected trips consumed chakra');
+        }
+      },
+    );
+    assert.ok(entered && returned);
+    assert.equal(battle.p[seat].hp, 98.68);
+  }
+});
+
+test('a checkpoint captures the remaining solo visit and cooldown, including return rollback', () => {
+  const { battle, NetMatch } = page(4, 0);
+  const match = new NetMatch({ battle, seed, seat: 0 });
+  battle.intro = 0;
+  const tick = (press = '') => battle.tick([{ ...idle(), press }, idle()]);
+  tick('step');
+  for (let i = 0; i < 28; i++) tick();
+  const saved = match.snapshot();
+  const savedHash = match.checksum();
+  const obito = battle.p[0];
+  assert.equal(obito.riftEscape, 272);
+  tick('step');
+  assert.equal(obito.kamuiCD, 29);
+  const cooldownHash = match.checksum();
+  obito.kamuiCD--;
+  assert.notEqual(match.checksum(), cooldownHash);
+  match.restore(saved);
+  assert.equal(match.checksum(), savedHash);
+  assert.equal(obito.riftEscape, 272);
+  assert.ok(!obito.kamuiCD);
+  tick('step');
+  assert.equal(match.checksum(), cooldownHash);
+});
+
+test('late inputs preserve full visits, Obito-only fast charge and continuous phasing', () => {
+  for (const seat of [0, 1]) {
+    const solo = seat === 0;
+    const duration = solo ? 300 : 900;
+    let entered = 0,
+      returned = 0;
+    play(
+      seat ? 0 : 4,
+      (b) => {
+        b.intro = 0;
+        b.score = [1, 1];
+        b.clock = duration + 390;
+        b.p[0].x = -65;
+        b.p[1].x = 65;
+        b.p[seat].energy = solo ? 20 : 50;
+        b.p[1 - seat].energy = 0;
+        b.p[1 - seat].hp = 99;
+      },
+      (i, t) => ({
+        walk: true,
+        press: i === seat && !t ? (solo ? 'step' : 'barrage') : '',
+        charge: t >= 40 && t < 106,
+        dir: t >= 45 && t < 65 ? 1 : 0,
+        guard: i === seat && t >= duration + 28 && t < duration + 367,
+      }),
+      seat ? 4 : 0,
+      (b) => {
+        const obito = b.p[seat],
+          other = b.p[1 - seat];
+        const remaining = solo ? obito.riftEscape : b.realm;
+        if (!entered && remaining === duration) entered = b.time;
+        if (entered && !remaining && !returned) {
+          returned = b.time;
+          assert.equal(obito.kamuiCD, duration);
+        }
+        // Three ticks of input delay, then 66 moving charge ticks. The
+        // opponent recharges normally even when taken into the same realm.
+        if (b.time === 49) assert.equal(obito.energy, 0);
+        if (b.time === 109) {
+          assert.equal(obito.energy, 100);
+          assert.ok(Math.abs(other.energy - 17) < 0.002);
+        }
+        if (b.time === duration + 350) assert.ok(obito.phaseTicks > 300);
+      },
+    );
+    assert.equal(returned - entered, duration);
   }
 });

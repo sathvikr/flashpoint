@@ -75,6 +75,7 @@ class DuelSession {
     this.id = 0;
     this.connected = false;
     this.helloSent = false;
+    this.phaseKit = false;
     this.closed = false;
     this.localReady = false;
     this.remoteReady = false;
@@ -118,11 +119,18 @@ class DuelSession {
     }, 1000);
     // Protocol 8 peers already understand ping. Older games send their
     // capabilities immediately, so we can reply with compatible eye rules.
-    this.send({ t: 'ping', at: Math.floor(this.lastPacket), wantHello: true });
+    this.send({ t: 'ping', at: Math.floor(this.lastPacket), wantHello: true, phaseKit: true });
   }
-  sendHello(rinneganSight) {
+  sendHello(rinneganSight, phaseKit) {
     if (this.helloSent || !this.link) return;
     this.helloSent = true;
+    // A 3.6.2 game requests our hello before sending its own. Its parser
+    // closes on fighter 4, so negotiate the roster on that first ping.
+    if (!phaseKit && this.fighter === 4) {
+      this.fighter = 0;
+      this.rival = 1;
+      this.phaseFallback = true;
+    }
     this.send({
       t: 'hello',
       v: DuelSession.protocol,
@@ -138,6 +146,10 @@ class DuelSession {
       rinneganBreak: rinneganSight,
       illusoryDouble: true,
       revealCast: true,
+      phaseKit: true,
+      phaseOnHit: true,
+      mirrorUpdate: true,
+      kamuiUpdate: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -159,7 +171,7 @@ class DuelSession {
       this.lastPacket = performance.now();
       if (m.t === 'leave') return this.fail('Your rival left the match.');
       if (m.t === 'ping' && Number.isSafeInteger(m.at)) {
-        if (m.wantHello === true) this.sendHello(true);
+        if (m.wantHello === true) this.sendHello(true, m.phaseKit === true);
         return this.send({ t: 'pong', at: m.at });
       }
       if (m.t === 'pong' && Number.isSafeInteger(m.at)) {
@@ -175,20 +187,30 @@ class DuelSession {
           m.t !== 'hello' ||
           m.v !== DuelSession.protocol ||
           m.seat !== 1 - this.seat ||
-          ![0, 1, 2, 3].includes(m.fighter) ||
+          !this.validFighter(m.fighter, m.phaseKit === true) ||
           m.seed !== m.seed >>> 0
         )
           return this.fail('Both players need the same game version.');
         // Sight alone meant automatic immunity to E and W+I. Enable it
         // only when both games can show the double and let Sasuke tap Q.
         this.duelUpdate = m.duelUpdate === true;
-        this.rinneganBreak = m.rinneganSight === true && this.duelUpdate && m.rinneganBreak === true;
+        this.rinneganBreak =
+          m.rinneganSight === true && this.duelUpdate && m.rinneganBreak === true;
         this.rinneganSight = this.rinneganBreak;
-        this.sendHello(this.rinneganSight);
+        this.phaseKit = m.phaseKit === true;
+        this.phaseOnHit = this.phaseKit && m.phaseOnHit === true;
+        // W+U and moving charge share the existing input codes. Only switch
+        // their simulation rules when both games support the new behavior.
+        this.mirrorUpdate = m.mirrorUpdate === true;
+        // A 3.8 peer already understands every command, but expects the
+        // old timers. Both players must simulate the same dimension rules.
+        this.kamuiUpdate = this.phaseOnHit && this.mirrorUpdate && m.kamuiUpdate === true;
+        this.sendHello(this.rinneganSight, this.phaseKit);
         if (this.closed) return;
         if (this.seat) {
+          const selected = this.fighter;
           this.fighter = m.fighter;
-          this.rival = m.fighter === 0 ? 1 : 0;
+          this.rival = selected !== m.fighter ? selected : m.fighter === 0 ? 1 : 0;
           this.seed = m.seed;
         }
         this.guardSpacing = m.guardSpacing === true;
@@ -207,7 +229,7 @@ class DuelSession {
       }
       if (m.t === 'ready' && m.id === this.id + 1) {
         if (!this.seat) {
-          if (![0, 1, 2, 3].includes(m.rival) || m.rival === this.fighter)
+          if (!this.validFighter(m.rival) || m.rival === this.fighter)
             return this.fail('Invalid fighter.');
           this.rival = m.rival;
         }
@@ -224,8 +246,13 @@ class DuelSession {
       this.fail('Invalid game data.');
     }
   }
+  validFighter(id, phaseKit = this.phaseKit) {
+    return Number.isInteger(id) && id >= 0 && id < (phaseKit ? 5 : 4);
+  }
   ready() {
     if (!this.connected || this.closed || this.localReady || this.playing) return;
+    if (this.seat && (!this.validFighter(this.rival) || this.rival === this.fighter))
+      return this.fail('Invalid fighter.');
     this.localReady = true;
     this.send({ t: 'ready', id: this.id + 1, rival: this.rival });
     this.startIfReady();
@@ -246,6 +273,9 @@ class DuelSession {
     game.rinneganBreak = this.rinneganBreak;
     game.illusoryDouble = this.illusoryDouble;
     game.revealCast = this.revealCast;
+    game.phaseOnHit = this.phaseOnHit;
+    game.mirrorUpdate = this.mirrorUpdate;
+    game.kamuiUpdate = this.kamuiUpdate;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

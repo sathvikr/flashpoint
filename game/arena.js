@@ -58,6 +58,41 @@ function phantomView(b, sub = 0) {
     anchors: [],
   });
 }
+// Each side of the portal gets a private scene, even when both views share
+// one display. Aim at empty space on the entry heading so a gaze, special
+// effect or turn of the camera cannot track movement in the other world.
+function soloView(b, obito, seat, split) {
+  const pilot = b.p[seat];
+  const inside = pilot === obito;
+  const lane = obito.riftAxis;
+  // Itachi's pilot still controls the real body. Leave the double and
+  // its target-facing gaze out of both private views until reunion.
+  const actor = pilot.veil ? Object.assign(Object.create(pilot.veil), { axis: lane }) : pilot;
+  const facing = inside ? lane.face : -lane.face;
+  const absent = new Actor(b.p[1 - seat].id, actor.x + 540 * facing * lane.x, -facing);
+  absent.z = actor.z + 540 * facing * lane.z;
+  return Object.assign(Object.create(b), {
+    localSeat: seat,
+    solo: true,
+    split,
+    axis: lane,
+    soloFacing: facing,
+    p: seat ? [absent, actor] : [actor, absent],
+    realm: inside ? obito.riftEscape : 0,
+    beat: null,
+    cut: 0,
+    impactSide: 0,
+    mirror: null,
+    rewind: null,
+    gravityKit: false,
+    // Ground weapons and ongoing casts remain on the battlefield. Both
+    // views see the entry vortex, only its owner sees the charging aura.
+    fx: b.fx.filter((e) => (inside ? e.type === 'rift' : e.type !== 'dust')),
+    shots: inside ? [] : b.shots,
+    anchors: inside ? [] : b.anchors,
+    zones: inside ? [] : b.zones,
+  });
+}
 const Stage = (() => {
   const T = THREE,
     unit = 1 / 143;
@@ -77,7 +112,8 @@ const Stage = (() => {
   const sole = new T.Vector3(),
     shine = new T.Vector3();
   let lastExtra = null,
-    wasPhantom = false;
+    wasPhantom = false,
+    wasSolo = false;
   function shadows(model) {
     // Project the actual skinned silhouette onto the courtyard. Stencil rejects
     // overlapping triangles so a hand never casts a darker patch on the torso.
@@ -153,6 +189,41 @@ const Stage = (() => {
     });
   }
   let lighting, compose;
+  const mirrors = new Map();
+  function makeRig(id, slot) {
+    const model = makeFighter3D(id);
+    model.head = makeHead3D(id);
+    model.bones.head.add(model.head);
+    model.root.name = names[id];
+    model.root.scale.setScalar(id === 1 ? 1.08 : 1);
+    scene.add(model.root);
+    if (slot === 'mirror') {
+      model.root.name += ' • Mirror';
+      model.doubleRim = { value: 0.8 };
+      model.isMirror = true;
+      const ink = new T.MeshBasicMaterial({ color: 0xd42147, side: T.BackSide });
+      model.root.traverse((mesh) => {
+        // The costume atlas and outline are shared by the regular roster.
+        // Only the copy gets the crimson edge, even on a reflected Minato.
+        if (mesh.name === 'cel colors') mesh.material = mesh.material.clone();
+        if (mesh.name === 'ink edge') mesh.material = ink;
+      });
+    } else if (slot === 3) {
+      model.edges = [];
+      model.doubleRim = { value: 0 };
+      const ink = new T.MeshBasicMaterial({ color: 0xe84665, side: T.BackSide });
+      model.root.traverse((mesh) => {
+        if (mesh.name === 'ink edge') model.edges.push([mesh, mesh.material, ink]);
+      });
+    }
+    lighting.dress(model, id);
+    shadows(model);
+    return model;
+  }
+  function hideRig(r) {
+    r.root.visible = r.shadow.visible = false;
+    for (const { spot } of r.contact) spot.visible = false;
+  }
   function build() {
     const canvas = document.createElement('canvas');
     canvas.id = 'arena';
@@ -187,30 +258,12 @@ const Stage = (() => {
     lighting = makeCelLighting(renderer, scene, matte);
     compose = makeComposite(renderer, matte);
     animateWorld = makeWorld3D(scene);
-    // Slot four carries the real Itachi during E or a scripted combo clone.
+    // Slot five carries the real Itachi during E or a scripted combo clone.
     // It never participates in targeting or ownership of combat effects.
-    rigs = [0, 1, 2, 3, 3].map((id, slot) => {
-      const model = makeFighter3D(id);
-      model.head = makeHead3D(id);
-      model.bones.head.add(model.head);
-      model.root.name = names[id];
-      model.root.scale.setScalar(id === 1 ? 1.08 : 1);
-      scene.add(model.root);
-      if (slot === 3) {
-        model.edges = [];
-        model.doubleRim = { value: 0 };
-        const ink = new T.MeshBasicMaterial({ color: 0xe84665, side: T.BackSide });
-        model.root.traverse((mesh) => {
-          if (mesh.name === 'ink edge') model.edges.push([mesh, mesh.material, ink]);
-        });
-      }
-      lighting.dress(model, id);
-      shadows(model);
-      return model;
-    });
+    rigs = [0, 1, 2, 3, 4, 3].map(makeRig);
     direct = makeDirector(camera);
     fx = makeEffects3D(scene, camera, rigs);
-    preview = [0, 1, 2, 3].map((id) => {
+    preview = names.map((_, id) => {
       const b = new Battle(2, id, 1, true);
       b.portrait = true;
       b.p[0].portrait = true;
@@ -226,23 +279,81 @@ const Stage = (() => {
       return;
     }
     const time = b.time + sub;
-    const view = phantomView(b, sub);
+    const solo = !portrait && b.kamuiUpdate && b.p.find((f) => f.riftAxis);
+    const view = solo ? b : phantomView(b, sub);
     const phantom = view !== b;
-    const reset = previous !== b.p || time + 1 < lastFrame || wasPhantom !== phantom;
+    const reset =
+      previous !== b.p || time + 1 < lastFrame || wasPhantom !== phantom || wasSolo !== !!solo;
     const dt = reset ? 1 : clamp(time - lastFrame, 0, 5);
     lastFrame = time;
     previous = b.p;
     wasPhantom = phantom;
-    if (phantom) b = action = view;
+    wasSolo = !!solo;
     c.clearRect(0, 0, 1280, 720);
     renderer.domElement.hidden = false;
-    for (const rig of rigs) {
-      rig.root.visible = rig.shadow.visible = false;
-      for (const { spot } of rig.contact) spot.visible = false;
+    if (!solo)
+      return render(view, phantom ? view : action, time, dt, sub, reset, portrait, phantom);
+    if (b.kind !== 1 && b.kind !== 2) {
+      const local = soloView(b, solo, b.localSeat ?? 0, false);
+      return render(local, local, time, dt, sub, reset);
     }
+    // Couch play and training have one screen. Reuse the same scene and
+    // post-processing targets for two half-width passes until reunion.
+    const { width, height } = renderer.domElement;
+    const half = width / 2;
+    camera.aspect = half / height;
+    renderer.setScissorTest(true);
+    try {
+      for (const seat of [0, 1]) {
+        const local = soloView(b, solo, seat, true);
+        renderer.setViewport(seat * half, 0, half, height);
+        renderer.setScissor(seat * half, 0, half, height);
+        c.save();
+        try {
+          c.beginPath();
+          c.rect(seat * 640, 0, 640, 720);
+          c.clip();
+          c.translate(seat * 640 - 320, 0);
+          render(local, local, time, dt, sub, reset);
+        } finally {
+          c.restore();
+        }
+      }
+    } finally {
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, width, height);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    }
+    rect(637, 0, 6, 720, '#0a0b1b');
+    rect(639, 0, 2, 720, '#ffb567');
+  }
+  function render(b, action, time, dt, sub, reset, portrait = false, phantom = false) {
+    for (const rig of rigs) hideRig(rig);
+    if (rigs.mirror) hideRig(rigs.mirror);
     const captive = captiveView(b);
     const privateView = captive && b.kind !== 1 && !b.film;
     const itachi = b.p.find((f) => f.id === 3);
+    // Build the rival's second skeleton when entering this matchup, never
+    // in the middle of a strike. E and the shuriken clone still own slot five.
+    if (itachi && !portrait && !phantom && (b.mirrorUpdate || b.mirror)) {
+      const id = b.p.find((f) => f !== itachi).id;
+      if (!mirrors.has(id)) {
+        const model = makeRig(id, 'mirror');
+        hideRig(model);
+        mirrors.set(id, model);
+      }
+    }
+    const mirror = !portrait && !phantom && !privateView && !b.cut && b.mirror;
+    rigs.mirror = mirror ? mirrors.get(mirror.copy.id) : null;
+    // Only the attacker and the reflection use this aim line and reach for
+    // inverse kinematics. Itachi's stance and the camera stay in the real duel.
+    const pair =
+      mirror &&
+      Object.assign(Object.create(action), {
+        p: [mirror.target, mirror.copy],
+        axis: mirror.axis,
+      });
     const truth = itachi?.veil && b.showTruth(itachi) && !b.cut && !privateView;
     // The hidden body owns the spare Itachi rig during genjutsu. A
     // combo from the public double must never move or expose that rig.
@@ -267,13 +378,20 @@ const Stage = (() => {
         : null;
     rigs[3].doubleRim.value = truth ? 1 : 0;
     for (const [mesh, normal, falseInk] of rigs[3].edges) mesh.material = truth ? falseInk : normal;
-    for (let slot = 0; slot < (extra ? 3 : 2); slot++) {
-      const f = slot === 2 ? extra : b.p[slot];
-      const r = rigs[slot === 2 ? 4 : f.id],
+    const actors = extra || mirror ? [...b.p, extra, mirror?.copy] : b.p;
+    for (const f of actors) {
+      if (!f) continue;
+      const reflection = f === mirror?.copy;
+      const r = reflection ? rigs.mirror : rigs[f === extra ? 5 : f.id],
         body = r.root;
+      if (b.solo && f === b.p[1 - b.localSeat]) {
+        body.position.set(f.x * unit, 0, f.z * unit);
+        continue;
+      }
       body.visible =
         !f.hidden &&
         !f.flashStep &&
+        (!f.riftEscape || !!b.solo) &&
         (!b.cut || f === b.action) &&
         (!portrait || f === b.p[0]) &&
         (!privateView || f === captive) &&
@@ -291,11 +409,11 @@ const Stage = (() => {
       )
         body.visible = false;
       r.shadow.visible = body.visible;
-      // The private actor's last step must not replay each frame of hit-stop.
-      const fraction = f === itachi?.veil && (action.cut || action.stop) ? 1 : sub;
+      // Extra actors' last steps must not replay each frame of hit-stop.
+      const fraction = (f === itachi?.veil || reflection) && (action.cut || action.stop) ? 1 : sub;
       const blend = (u, v) => unit * lerp(u ?? v, v, fraction);
       body.position.set(blend(f.lastX, f.x), blend(f.lastY, f.y), blend(f.lastZ, f.z));
-      if (slot === 2 && clone) {
+      if (f === extra && clone) {
         const foe = b.p[1 - b.p.indexOf(itachi)];
         const phase = clamp((itachi.stage + itachi.t / 13) / 2, 0, 1);
         const sideways = 1.04 - phase * 1.88;
@@ -319,17 +437,20 @@ const Stage = (() => {
         );
       }
       // Reconstruct the recorded pose on the rig without reviving attacks.
-      const pose = f.id !== 1 && b.rewind && !b.cut ? b.rewind.pose : f;
+      const pose = f.id !== 1 && b.rewind && !b.cut && !reflection ? b.rewind.pose : f;
       // On reveal the public rig may still be facing a hit on the far
       // side of the stage. Start from the private pose, never the decoy's recoil.
       const revealed = f === itachi && lastExtra === 'guard' && !itachi.veil;
       poseFighter(
         r,
         pose,
-        action,
+        reflection || f === mirror?.target ? pair : action,
         time,
         dt,
-        reset || revealed || (slot === 2 && extraPose !== lastExtra),
+        reset ||
+          revealed ||
+          (f === extra && extraPose !== lastExtra) ||
+          (reflection && r.actor !== f),
       );
       r.head.emote?.(pose, time, action);
       r.shadow.position.set(body.position.x, 0.012, body.position.z);
@@ -354,15 +475,21 @@ const Stage = (() => {
     for (const f of b.p) {
       const r = rigs[f.id];
       if (!r.root.visible) continue;
-      const rival = rigs[(f === b.p[0] ? b.p[1] : b.p[0]).id];
+      const rival =
+        mirror && f === mirror.target ? rigs.mirror : rigs[(f === b.p[0] ? b.p[1] : b.p[0]).id];
       // Evaluate both heads first. Looking up last frame's target on one
       // side introduces a very visible delay during a fast cross-up.
       const closeup = portrait || (b.intro && b.kind !== 2 && b.round === 1 && time < 58);
       const catchBlade = b.victory && !f.id && time - b.arrived < 23;
       if (catchBlade) r.kunai.getWorldPosition(sight);
       else if (closeup) sight.copy(camera.position);
+      else if (b.solo) sight.copy(rival.root.position).y += 1.6;
       else rival.bones.head.getWorldPosition(sight);
       r.head.lookAtPoint(sight, dt, reset, closeup && !catchBlade ? 0.7 : 1);
+    }
+    if (mirror) {
+      rigs[mirror.target.id].bones.head.getWorldPosition(sight);
+      rigs.mirror.head.lookAtPoint(sight, dt, reset, 1);
     }
     animateWorld(time / 60, portrait, b, captive, privateView);
     fx.update(b, time, action);
@@ -385,7 +512,7 @@ const Stage = (() => {
       draw(b, time - b.time, true);
       // The sparkle lives on a point along the actual prop. Even on a
       // camera move it can never drift over the fingers or off the blade.
-      const cycle = (time - b.arrived + (victory ? 154 - [18, 29, 0, 9][id] : 6)) % 154;
+      const cycle = (time - b.arrived + (victory ? 154 - [18, 29, 0, 9, 12][id] : 6)) % 154;
       if (cycle < 37) {
         const rig = rigs[id];
         const u = cycle / 37;
@@ -399,14 +526,16 @@ const Stage = (() => {
               : id === 3
                 ? 0.07 + 0.12 * u
                 : 0.099 + 0.19 * u;
-        if (id === 3)
+        if (id === 4)
+          shine.set(-0.044, 0.005, 0.112).applyMatrix4(rig.head.matrixWorld).project(camera);
+        else if (id === 3)
           shine.set(-0.037, -0.011, 0.085).applyMatrix4(rig.head.matrixWorld).project(camera);
         else shine.set(0, y, 0).applyMatrix4(prop.matrixWorld).project(camera);
         const x = 640 * (1 + shine.x),
           row = 360 * (1 - shine.y);
         c.save();
         c.translate(x, row);
-        if (id === 3) c.scale(0.57, 0.57);
+        if (id >= 3) c.scale(0.57, 0.57);
         c.rotate(-0.32 + 0.24 * u);
         glow(0, 0, 88, colors[id], strength * 0.44);
         glow(0, 0, 88, '#e4faff', strength * 0.71, 10);
@@ -420,6 +549,13 @@ const Stage = (() => {
       if (renderer) renderer.domElement.hidden = true;
     },
     strafeSign(b, guard, seat) {
+      // Rollback can restore a solo frame before the next draw. Match the
+      // locked camera even then, for both keyboards and either online seat.
+      const solo = b.p.find((f) => f.riftAxis);
+      if (solo) {
+        const local = b.p[b.kind === 3 ? (b.localSeat ?? 0) : (seat ?? 0)];
+        return local === solo ? solo.riftAxis.face : -solo.riftAxis.face;
+      }
       const current = seat ? direct?.secondSign : direct?.strafeSign;
       return strafeSign(b, guard, previous === b.p ? current : 1);
     },
@@ -462,9 +598,10 @@ function arena(b, sub = 0, clean = false) {
   if (!view.cut) drawDuelHUD(view);
   if (b.cut) {
     const namesByMove = {
-      super: ['Rasengan', 'Divine Light', 'Chidori', 'Amaterasu'],
+      super: ['Rasengan', 'Divine Light', 'Chidori', 'Amaterasu', 'Vortex Fireball'],
       barrage: ['Yellow Flash', 'Pillar of Light', 'Rinnegan Barrage', 'Tsukuyomi'],
-      nova: ['Rasengan Drop', 'Temporal Do-Over', 'Genjutsu', 'Susanoo'],
+      nova: ['Rasengan Drop', 'Temporal Do-Over', 'Genjutsu', 'Susanoo', 'Forest Eruption'],
+      absorb: [null, null, null, null, 'Kamui Absorption'],
       susanoo: [null, null, 'Susanoo'],
       kirin: [null, null, 'Kirin'],
     };

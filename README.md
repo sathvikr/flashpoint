@@ -1,10 +1,49 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.6.2 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.9 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
-A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke and Itachi. Play against the CPU, practice in Training or challenge a friend locally or online.
+A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi and orange-mask Obito. Play against the CPU, practice in Training or challenge a friend locally or online.
 
-## Cypress Falls playtest 3.6.2
+## Kamui in 3.9
+
+Use **3.9 on both Macs** for the new rules. Older rooms keep their previous Kamui controls and timing.
+
+- **S+U** escapes into Kamui alone for up to five seconds. Reposition and charge out of reach. Repeat to return at your new position.
+- **W+I** grabs a nearby opponent for up to 15 seconds in Kamui. Repeat to bring both fighters back early.
+- **Hold M** on the ground during either trip to fill an empty bar in 1.1 seconds. Only Obito gets the faster charge.
+- **S+U** and **W+I** share a cooldown equal to the time spent inside. Leave after two seconds and both moves recover in two seconds. A missed grab starts no cooldown. **E** and **W+U** remain available.
+
+## Mirror Genjutsu and moving charge
+
+Use **3.8 or later on both Macs** for these rules online. Earlier rooms keep the old W+U behavior and stationary charge.
+
+- **Itachi W+U** spends 15 chakra at any distance, even during a combo. Your rival locks onto a copy of themselves for 0.8 seconds. Their hits on the copy take full damage off their real HP immediately. The last hit knocks them back when the copy vanishes. Move or attack freely while it lasts.
+- **Facing Itachi**, stop attacking when you see your copy. A shot already in flight can still hit it. If nothing connects, you take no damage or stun from the mirror.
+- **W+O** now throws Itachi's ricocheting shuriken. On a controller, use Up+X for the mirror and Up+RB for the spread.
+- **Hold M** while moving or standing on the ground to charge. All five fighters regain 20 energy per second after a quarter-second warmup. Local player two uses 7. On a controller, hold LB.
+
+## Orange-mask Obito
+
+Hold **E** during an incoming combo to slip out of hit stun. You can press it during the freeze on impact. The hit you took still counts, and the next physical strike passes through you. Release **E** to counterattack. **S+U** still interrupts your attacker and lets you move unseen.
+
+Use **3.7.1 or later on both Macs** for this move online. With a 3.7 opponent, Obito can still use **S+U** during a combo. Earlier builds support the original four fighters.
+
+Hold **E** for Kamui. Walk through a rival or start a combo while intangible. Release **E** just before a hit to land it and keep the combo going. Try three harmless **J** strikes, release **E** as the fourth winds up, then keep tapping **J**. Phasing costs 1.5 chakra per second with no separate bar, time limit or cooldown.
+
+| Input | Technique | Chakra |
+|---|---|---:|
+| **W+J** | Launch and follow with **J** for an aerial combo | 0 |
+| **S+J** | Catch and slam with a chain | 0 |
+| **U** | Wood Lance | 0 |
+| **W+U** | Warp behind your opponent | 15 |
+| **S+U** | Escape a combo and reposition with WASD | 20 |
+| **I** | Vortex Fireball | 25 |
+| **W+I** | Grab a nearby rival and take both fighters into Kamui | 50 |
+| **S+I** | Forest Eruption | 75 |
+
+During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
+
+## Cypress Falls playtest 3.9
 
 Choose Cypress Falls or Fire Court in the Arena row. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -12,7 +51,7 @@ Minato can plant any number of kunai with **W+U**. Each lasts 30 seconds from la
 
 A/D and lateral dashes follow the camera through crossovers. W/S still close the gap or retreat. New diagonals use the opponent’s current position.
 
-Against Itachi, **Sasuke’s Rinnegan** reveals both the real fighter and the double. The red outline marks the double. Its hits can stagger Sasuke and it still absorbs his attacks. Sasuke resists the false pause. If Tsukuyomi lands, tap **Q** to break free at no cost. Local Player 2 uses **8**. On a controller, click the right stick (**R3**).
+Against Itachi, **Sasuke’s Rinnegan** reveals both the real fighter and the double. The red outline marks the double. Its hits can stagger Sasuke and it still absorbs his attacks. His own attacks still hurt him during Mirror Genjutsu. If Tsukuyomi lands, tap **Q** to break free at no cost. Local Player 2 uses **8**. On a controller, click the right stick (**R3**).
 
 Sasuke’s **W+U** spends 15 Ki on Universal Pull. Release **W** and tap **J** as the rival slides into reach. **U** leaves a shuriken on the ground for seven seconds. Hold **E** to preview targets, including enemy projectiles. **E+U** swaps you with an object and **E+I** swaps your rival with one. Try **E+I** to send an attacker away mid-combo or bring a distant rival closer. These moves and the direct **S+U** swap cost 5 Ki each and share a 1.5-second recharge. Kirin moves to **E+O** after Great Fire Assault. Online, both players need this update for these moves.
 
@@ -22,7 +61,7 @@ Hold **E** as Itachi to move while your double fights at Normal CPU skill. Its c
 
 Charge with **M** before hiding. Get the real Itachi in range with at least 50 chakra left, then tap **W+I** while holding **E** or as you release it. Even if Sasuke hits your double at that instant, the real Itachi can reveal himself and cast Tsukuyomi.
 
-Use **3.6.2** on both Macs to cast directly from the double. With older opponents, release **E** first. Sasuke keeps sight and the **Q** escape when both players have 3.6 or later. In a room with a pre-3.6 rival he loses those abilities, and Itachi can still use **E** and **W+I**. A 3.6 rival still gets the older double’s slow jabs and real damage.
+Casting directly from Itachi’s double requires 3.6.2 or later on both Macs. With older opponents, release **E** first. Sasuke keeps sight and the **Q** escape when both players have 3.6 or later. In a room with a pre-3.6 rival he loses those abilities, and Itachi can still use **E** and **W+I**. A 3.6 rival still gets the older double’s slow jabs and real damage.
 
 Sasuke’s **S+I** costs 50 Ki. Land it, then choose one follow-up within six seconds. **J** shows the victim a phantom Chidori and locks them for up to 1.2 seconds. **S+I** again fakes available energy, expired kunai and Whis’s counter readiness. **U** suppresses signature abilities for four seconds. The [playtest guide](game/Play%20Guide.txt) covers matchups and controls. Both players need this update for the new choices online.
 
@@ -30,15 +69,14 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Combat guide
 
-- Itachi’s **W+U** costs 15 chakra and stuns a nearby opponent for 0.3 seconds during a combo. Sasuke resists this false pause.
 - Hold **E** to defend on the move. Itachi leaves a double his rival can hit while he slips behind them. Release **E** to reveal his true position and health.
 - As Itachi, tap **S+U** to enter or leave crow flight, **I** for Amaterasu, **W+I** for Tsukuyomi or **S+I** for Susanoo. Tsukuyomi holds the target for up to three seconds. Sasuke can break free with **Q**. Follow up with your own attacks to deal damage.
-- All four fighters have longer, lower-damage combos. Try **J J J** with Itachi or **J J J J** with another fighter. Continue with **J**, **W+J** or **S+J**, then tap **J** three more times.
-- Hold **M** while stationary to recharge. Press **R** in Training to practice with a normal energy meter.
+- All five fighters have longer, lower-damage combos. Try **J J J** with Itachi or **J J J J** with another fighter. Continue with **J**, **W+J** or **S+J**, then tap **J** three more times.
+- Hold **M** while moving or standing to recharge. Press **R** in Training to practice with a normal energy meter.
 
 ## Start playing
 
-1. Download the 3.6.2 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.9 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -57,7 +95,7 @@ Both online players use the same keys. The [play guide](Play-Guide.txt) covers l
 | Approach or back away | W / S |
 | Sidestep left or right | A / D |
 | Defend while moving | Hold E |
-| Charge while standing still | Hold M |
+| Charge while moving or standing | Hold M |
 | Break Tsukuyomi as Sasuke | Tap Q while trapped |
 | Attack, jump, dash | J, K, L |
 | Technique, special, assist | U, I, O |
@@ -78,7 +116,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.6.2 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.9 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

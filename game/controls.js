@@ -67,7 +67,7 @@ class FightControls {
   guarded() {
     return !!((this.held | this.taps) & 1024);
   }
-  down(code, actor, source = code, tick = 0, heading = 1, gravityKit = true) {
+  down(code, actor, source = code, tick = 0, heading = 1, gravityKit = true, mirrorUpdate = true) {
     const index = this.bindings.indexOf(code);
     if (index < 0) return;
     // Held movement, guard and charge resume when the false pause ends.
@@ -117,7 +117,8 @@ class FightControls {
     }
     if (
       typeof actor === 'object' &&
-      ((!fighter && actor.mode === 'hit' && actor.hp > 0 && !actor.tsuku) || canCounter(actor))
+      (((!fighter || fighter === 4) && actor.mode === 'hit' && actor.hp > 0 && !actor.tsuku) ||
+        canCounter(actor))
     ) {
       const modifier = fighter === 3 ? 2 : 3;
       if (index === 7) this.techniqueAt = tick;
@@ -127,7 +128,8 @@ class FightControls {
       ) {
         this.techniqueAt = -Infinity;
         this.queue.length = 0;
-        this.queue.push({ press: fighter === 3 ? 'eyeCounter' : 'groundWarp', dir: lateral() });
+        const press = fighter === 3 ? 'eyeCounter' : fighter === 4 ? 'step' : 'groundWarp';
+        this.queue.push({ press, dir: lateral() });
         return;
       }
     }
@@ -138,10 +140,15 @@ class FightControls {
     if (row) this.taps &= ~12;
     const button = index - 4;
     let press = actions[row][button];
+    if (fighter === 3 && mirrorUpdate && row === 1) {
+      if (button === 3) press = 'eyeCounter';
+      if (button === 5) press = 'fan';
+    }
     if (fighter === 2 && button === 5 && row) press = row === 1 ? 'susanoo' : 'amaterasu';
     if (fighter === 1 && press === 'chase') press = 'dash';
     if (
       this.held & 1024 &&
+      fighter !== 4 &&
       press !== 'step' &&
       !(fighter === 0 && press === 'chase') &&
       !(fighter === 1 && press === 'nova') &&

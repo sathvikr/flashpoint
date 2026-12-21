@@ -54,7 +54,7 @@ const practice = {
   },
   draw() {
     if (!battle.cut && !battle.impactSide) {
-      const meter = battle.p[0].id === 3 ? 'Chakra' : 'Ki';
+      const meter = battle.p[0].id >= 3 ? 'Chakra' : 'Ki';
       const controls = [
         ['KeyT', pads.active[0] ? 'VIEW' : 'T', 'Dummy shot'],
         ['KeyR', 'R', (battle.finiteTraining ? 'Normal ' : 'Unlimited ') + meter],
@@ -98,19 +98,21 @@ const practice = {
     const move = actor.move;
     const frames = move?.[2];
     const head = actor.mode === 'chain' ? actor.route + ' chain' : actor.mode;
-    const phase = battle.cut
-      ? 'Windup'
-      : battle.stop
-        ? 'Hit stop'
-        : !move
-          ? ''
-          : actor.connected
-            ? 'Connected'
-            : actor.t < actor.contactTick
-              ? 'Startup'
-              : actor.t > move[1]
-                ? 'Recovery'
-                : 'Active';
+    const phase = actor.phaseTicks
+      ? 'Kamui  /  no contact'
+      : battle.cut
+        ? 'Windup'
+        : battle.stop
+          ? 'Hit stop'
+          : !move
+            ? ''
+            : actor.connected
+              ? 'Connected'
+              : actor.t < actor.contactTick
+                ? 'Startup'
+                : actor.t > move[1]
+                  ? 'Recovery'
+                  : 'Active';
     c.save();
     c.translate(46, 572);
     brush(-43, -26, 316, 71, '#060b1deb', 61);

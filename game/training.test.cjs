@@ -144,14 +144,38 @@ test('Whis training shows only the fifth-hit counter and off, including after a 
   assert.equal(label(), 'Counter 5');
 });
 
-test('training names Itachi’s meter consistently with the fight HUD', () => {
-  for (const fighter of [2, 3]) {
+test('training labels Ki and Chakra consistently with the fight HUD', () => {
+  for (const fighter of [2, 3, 4]) {
     const { practice, labels, tap } = training(fighter);
-    const meter = fighter === 3 ? 'Chakra' : 'Ki';
+    const meter = fighter >= 3 ? 'Chakra' : 'Ki';
     practice.draw();
     assert.ok(labels.includes('Unlimited ' + meter));
     tap('KeyR');
     practice.draw();
     assert.ok(labels.includes('Normal ' + meter));
   }
+});
+
+test('reset clears both the phase clock and the other arena in training', () => {
+  const { controls, tap, wait, battle } = training(4);
+  tap('KeyV');
+  controls[0].down('KeyE', battle.p[0]);
+  wait(12);
+  assert.ok(battle.p[0].phaseTicks > 0);
+  battle.realm = 287;
+  tap('KeyV');
+  assert.equal(battle.realm, 0);
+  assert.equal(battle.p[0].phaseTicks, 0);
+  wait(4);
+  assert.equal(battle.p[0].phaseTicks, 0);
+});
+
+test('a phase fighter dummy can shoot and reset', () => {
+  const { tap, wait, battle } = training(0, 4);
+  tap('KeyV');
+  tap('KeyT');
+  wait(13);
+  assert.ok(battle.shots.some((s) => s.type === 'lance'));
+  tap('KeyV');
+  assert.equal(battle.shots.length, 0);
 });

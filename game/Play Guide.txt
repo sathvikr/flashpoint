@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.6.2
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.9
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -47,7 +47,19 @@ T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
 
-Use 3.6.2 on both computers to cast Tsukuyomi while holding E.
+Use 3.9 on both Macs for solo Kamui and fast charging inside.
+With a 3.8 opponent, Obito gets the earlier brief S+U escape,
+eight-second W+I and five-second limit on E.
+
+Use 3.8 or later for Mirror Genjutsu and moving charge. Against
+older opponents, stand still to charge. Itachi's W+U uses the old
+shuriken spread or the brief false pause when hit.
+
+Use 3.7.1 or later on both Macs to phase during a combo. With a
+3.7 rival, Obito can still use S+U to escape a combo. Against older
+versions, choose from the original four fighters.
+
+Use 3.6.2 or later on both computers to cast Tsukuyomi while holding E.
 With an older rival, release E before pressing W+I. A 3.6 player
 still gets a double with slow single jabs that deal real damage.
 If both games are 3.6 or newer, Sasuke sees both bodies and can
@@ -108,7 +120,7 @@ taps. Player 2 can use the number row or the number pad.
 Approach / back away     W / S             Up / Down
 Sidestep left / right    A / D             Left / Right
 Defend while moving      Hold E            Hold 0
-Charge while standing    Hold M            Hold 7
+Charge while moving      Hold M            Hold 7
 Attack                   J                 1
 Launcher                 W+J               Up+1
 Heavy strike             S+J               Down+1
@@ -137,12 +149,12 @@ The green bar shows health. Each fighter starts at 100 HP. The
 number rounds up so a fraction of health still shows 1 HP. A round
 lasts 99 seconds. If time runs out, real HP determines the winner.
 
-The blue bar shows energy, called chakra for Itachi and Ki for the
+The blue bar shows energy, called chakra for Itachi and Obito and Ki for the
 other fighters. Start with 50 and build up to 100. Land hits for up
-to 15 energy per combo. To charge safely, create space first. Hold M
-or 7 while standing still on the ground. After a quarter second you
-gain 20 energy per second. Moving, defending, attacking or taking a hit
-stops the charge. Release the key when you have enough.
+to 15 energy per combo. Hold M, 7 or LB while grounded. After a
+quarter second, gain 20 energy per second. Walk or change direction
+at full speed without restarting the charge. Jumping, defending,
+attacking or taking a hit interrupts it.
 
 Most specials cost 50 energy. The diamond on the blue bar marks
 the cost of a swap, rewind or crow escape. The five slashes below
@@ -212,7 +224,7 @@ S still moves you backward. It has no effect on the count.
 A spread counts once even if several blades hit. The count carries
 over between combos and resets after a counter or a new round.
 Dodges, missed attacks, barrier absorbs, marks and lingering burns
-leave it unchanged. Tsukuyomi, false pause and Absolute Suppression
+leave it unchanged. Tsukuyomi and Absolute Suppression
 temporarily prevent counters.
 
 Hold E to move and dodge without taking damage or risking a guard
@@ -270,8 +282,8 @@ or RB to call Kirin.
 Your Rinnegan reveals both bodies when Itachi holds E. Watch the
 red outline on the double. Your attacks still target it. Its hits
 can stagger you, but the HP loss is an illusion. Track Itachi's real
-position so you can strike as soon as the double vanishes. His
-false pause cannot interrupt your combos.
+position so you can strike as soon as the double vanishes. If you see
+a copy of yourself, stop attacking until the Mirror timer runs out.
 
 If Tsukuyomi catches you, tap Q once after capture to break free.
 Use 8 as local Player 2 or click the right stick (R3) on a gamepad.
@@ -375,7 +387,8 @@ point breaks the illusion. Your real energy and warp points stay unchanged.
 Absolute Suppression lasts four seconds. Minato loses teleports but
 keeps his mark, planted blades, dash and close-range Rasengan. Whis
 loses Ultra Instinct and auto-counters. He can guard normally, use
-Angel Barrier or rewind. Itachi loses crows and genjutsu. All fighters
+Angel Barrier or rewind. Itachi loses crows and genjutsu. Obito
+loses Kamui but keeps Wood Style, fire and chains. All fighters
 can move, attack, dash and guard. Temporal Do-Over clears all three
 effects and also cancels an unused follow-up.
 
@@ -384,8 +397,8 @@ ITACHI UCHIHA    /    GENJUTSU
                          Player 1          Player 2
 Genjutsu                 Hold E            Hold 0
 Shuriken                 U                 4
-Ricocheting spread       W+U               Up+4
-Counter when hit (15)    W+U               Up+4
+Ricocheting spread       W+O               Up+6
+Mirror Genjutsu (15)     W+U               Up+4
 Crow flight (20)         S+U               Down+4
 Amaterasu (25)           I                 5
 Tsukuyomi (50)           W+I               Up+5
@@ -401,7 +414,7 @@ holding E still deal real damage. Your rival can hit, launch or
 mark the double while you move into position.
 
 Sasuke can see both bodies, but his attacks still hit the double.
-He resists the false pause. Use S+U to escape his combos. He can
+Mirror Genjutsu works on him. He can still
 break Tsukuyomi, so get close before casting and attack right away.
 
 Hold E+S to back away or E+W to pass through your rival. S alone
@@ -440,15 +453,21 @@ Amaterasu follows its target briefly and leaves black fire where it
 lands. A late sidestep can evade it. Susanoo swings the Totsuka Blade
 low, then thrusts forward. Line up the attack before committing.
 
-When a nearby attacker catches you in a combo, press W+U while
-taking a hit. The counter spends 15 chakra to interrupt the attack
-and stun your rival for 0.3 seconds. It deals no damage. Press J
-to retaliate. You can counter even while Tsukuyomi is recovering.
-Outside hit stun W+U still throws the ricocheting spread.
+Press W+U for Mirror Genjutsu at any distance, even during hit stun
+or the freeze on impact. Spend 15 chakra to redirect your rival's
+attacks to a copy of themselves for 0.8 seconds. A flock of crows
+marks the switch. The copy can intercept a shot in flight or stop a
+dash. Hits that landed before the switch still count.
 
-Online, only the stunned player sees the fake pause menu. It closes
-automatically. The CPU takes the same stun. On a shared screen the
-menu appears on the stunned player's side.
+Both players see the copy and a timer. Your rival keeps control.
+Every hit on the copy immediately costs the attacker the full damage
+in real HP. The last hit's recoil and stun land when the copy bursts.
+You can move and counterattack in the meantime. No cooldown applies,
+but you can only have one mirror at a time. Use Up+X on a gamepad.
+Up+RB throws the ricocheting spread.
+
+If you're the target, stop attacking. You can guard, move or charge.
+With no hits on the copy there is no damage or stagger.
 
 Tsukuyomi works at close to medium range. A quick sidestep, guard or
 dodge can beat the eye glint. A successful cast freezes your rival
@@ -475,6 +494,60 @@ to slip behind your rival. Fireball costs no chakra and leaves no fire
 on the ground. The crow launcher also costs nothing. For Air Fireball,
 start with W+J or Up+1 and jump after the launch.
 
+OBITO UCHIHA    /    ORANGE MASK
+
+                         Player 1          Player 2
+Kamui                    Hold E            Hold 0
+Taijutsu                 J J J J           1 1 1 1
+Aerial chase             W+J J J J J       Up+1 1 1 1 1
+Chain Snare              S+J               Down+1
+Wood Lance               U                 4
+Kamui Warp (15)          W+U               Up+4
+Kamui Escape (20)        S+U               Down+4
+Vortex Fireball (25)     I                 5
+Kamui Absorption (50)    W+I               Up+5
+Forest Eruption (75)     S+I               Down+5
+
+Hold E to phase for 1.5 chakra per second. Chakra is the only
+limit. There is no separate bar, timer or cooldown. You can
+walk through a rival, jump, dash, throw a feint or keep attacking.
+Neither fighter can land a physical blow while you are intangible.
+A spiral appears where a hit passes through you.
+
+Try J J J while holding E. Start a fourth J, release E during the
+windup and keep tapping J. The first three strikes do no damage and
+cannot stun, break guard or build a combo. Every strike after release
+can connect. Projectiles launched under E stay harmless. You can also
+phase again halfway through an attack. There is no cooldown.
+
+Hold E as a hit lands to phase before the next strike. You can press
+during the brief freeze on impact. Damage already taken stays. Move
+away or release E to counterattack. This costs the usual 1.5 chakra
+per second and works until knockdown, including during a juggle.
+
+S+U takes you alone into Kamui for up to five seconds, even during
+an incoming combo. Move with WASD and hold M to charge. You cannot
+attack or be hit across dimensions. Press S+U again to return early
+where you are standing. Your opponent stays in the arena.
+
+Land W+I at close range while solid to bring both fighters into
+Kamui for up to 15 seconds. Both can fight. Obito runs 25% faster
+and pays half price for techniques. Press W+I again to return early
+for free. Weapons, shots and hazards left outside resume on return.
+
+Only Obito charges faster during either trip. Hold M on the ground
+for 1.1 seconds to fill an empty bar. E alone gives no bonus.
+
+After either trip, both S+U and W+I need one second to recover
+per second spent inside. The RIFT countdown shows the wait. A
+missed grab starts no cooldown. E and W+U stay available. Use
+W+U to warp behind a rival and follow with J.
+
+A mark stays on Obito even while phased. Minato can warp behind him.
+Sasuke can swap his position. Genjutsu can trap him and Whis can
+rewind him out of Kamui. The rival sees the phase distortion on
+contact. Both players see the dimension timer.
+
 COMBO ESCAPES
 
                          Player 1          Player 2
@@ -484,11 +557,13 @@ Whis rewind (90 Ki)      S+I               Down+5
 Sasuke swap (5 Ki)       S+U               Down+4
 Sasuke move self (5 Ki)  E+U               0+4
 Sasuke move rival (5 Ki) E+I               0+5
-Itachi genjutsu (15)     W+U               Up+4
+Itachi Mirror (15)       W+U               Up+4
 Itachi crow flight (20)  S+U               Down+4
+Obito Kamui (1.5/sec)    Hold E            Hold 0
+Obito Kamui Escape (20)  S+U               Down+4
 
 You can escape from the first hit of either fighter's combo. Use
-warp, barrier, swap or crow flight before a full knockdown.
+warp, barrier, swap, crow flight or Kamui before a full knockdown.
 After a knockdown, Whis can still use Temporal Do-Over until KO.
 Only Sasuke can break free during Tsukuyomi. Tap Q, 8 or R3.
 
@@ -516,7 +591,7 @@ cooldown applies.
 COMBOS    /    CHOOSE YOUR ENDING
 
 Start in striking range. Tap your next button as the previous strike
-connects. Minato, Whis and Sasuke begin with four taps. Itachi begins
+connects. Minato, Whis, Sasuke and Obito start with four taps. Itachi begins
 with three. Then choose ONE ending. Each standard ending is free.
 Some taps produce multiple hits. Watch your fighter's motion for the
 next input. A continuous combo can take up to 22 HP.
