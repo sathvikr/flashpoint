@@ -307,7 +307,7 @@ test('disconnect releases just that device, without transferring the other playe
   };
   p.down('KeyE', 0);
   pads.poll([pad(3, [14]), pad(7, [15, 1])], true, true, press);
-  check(p, { dir: -1, guard: true });
+  check(p, { dir: -1, guard: true, press: 'guardDash' });
   check(q, { dir: 1, press: 'jab' });
   pads.poll([null, pad(7, [15, 1])], true, true, press);
   check(p, { guard: true });

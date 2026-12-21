@@ -56,10 +56,11 @@ function draw(b) {
   return positions[0] ?? null;
 }
 
-test('the E preview follows the same heading and keyboard as S+U in both seats', () => {
+test('legacy E previews follow the original directional S+U controls in both seats', () => {
   for (const mode of [0, 1, 2, 3])
     for (const seat of [0, 1]) {
       const b = start(mode, seat);
+      b.escapeKit = false;
       const i = mode === 1 ? seat : 0;
       const m = b.p[seat];
       const control = controls[i];
@@ -104,6 +105,34 @@ test('the E preview follows the same heading and keyboard as S+U in both seats',
     }
 });
 
+test('both seats preview the automatic S+U landing even while dashing under guard', () => {
+  for (const mode of [0, 1, 2, 3]) {
+    for (const seat of [0, 1]) {
+      const b = start(mode, seat);
+      const i = mode === 1 ? seat : 0;
+      const f = b.p[seat];
+      const control = controls[i];
+      control.down(keys[i][10], f);
+      const seal = (f.groundSeal = { x: 20, y: 0, z: 20, seal: true, born: b.time });
+      b.raijinPreview = (actor, dir) => {
+        assert.equal(actor, f);
+        assert.equal(dir, 0);
+        return seal;
+      };
+      Stage.strafeSign = () => assert.fail('lateral input steered a new escape');
+      for (const key of keys[i].slice(0, 2)) {
+        control.down(key, f);
+        assert.equal(runtime.kunaiPreview(b), seat && (mode === 0 || mode === 2) ? null : seal);
+        control.up(key);
+      }
+      if (mode === 3) {
+        b.localSeat = 1 - seat;
+        assert.equal(runtime.kunaiPreview(b), null);
+      }
+    }
+  }
+});
+
 test('an airborne preview tracks the kunai and a distant escape points along the edge', () => {
   const b = start(3, 0);
   controls[0].down('KeyE', b.p[0]);
@@ -138,8 +167,11 @@ test('holding E selects the real warp point, including planted-only and illusion
   b.plant({ owner: m, x: -370, z: 0 });
   controls[0].down('KeyE', m);
   const seed = b.netSeed;
-  assert.equal(runtime.kunaiPreview(b), b.anchors[0]);
+  assert.equal(runtime.kunaiPreview(b), b.anchors[1]);
   b.shots.push({ owner: m, mode: 'shot', x: -30, y: 130, z: 0, vx: 25, vy: 0, vz: 0 });
+  // The throw only takes priority once the rival is out of pressure range.
+  assert.equal(runtime.kunaiPreview(b), b.anchors[1]);
+  foe.x = 310;
   assert.equal(runtime.kunaiPreview(b), b.shots[0]);
   m.set('hit');
   m.stun = 8;

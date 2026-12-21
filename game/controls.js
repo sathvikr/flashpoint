@@ -54,6 +54,7 @@ class FightControls {
     this.discardActions();
   }
   discardActions() {
+    this.guardStep = false;
     this.techniqueAt = -Infinity;
     this.swapButton = -1;
     this.taps = this.queue.length = 0;
@@ -68,7 +69,16 @@ class FightControls {
   guarded() {
     return !!((this.held | this.taps) & 1024);
   }
-  down(code, actor, source = code, tick = 0, heading = 1, gravityKit = true, mirrorUpdate = true) {
+  down(
+    code,
+    actor,
+    source = code,
+    tick = 0,
+    heading = 1,
+    gravityKit = true,
+    mirrorUpdate = true,
+    guardKit = true,
+  ) {
     const index = this.bindings.indexOf(code);
     if (index < 0) return;
     // Held movement, guard and charge resume when the false pause ends.
@@ -87,10 +97,23 @@ class FightControls {
     if (actor.tsuku && index >= 4 && index < 10) return;
     // A virtual key may be held by a pad, arrow alias, or keyboard.
     this.fighter = fighter;
+    const edge = !(this.held & (1 << index));
     this.sources.set(source, 1 << index);
     this.held |= 1 << index;
     if (actor.mindPause) return;
     if (index < 4 || index >= 10) this.taps |= 1 << index;
+    // A new direction while blocking is distinct from blocking mid-walk.
+    // The direction can still be the modifier for a same-frame swap or grab.
+    if (guardKit && edge && this.held & 1024) {
+      if (index < 4 && (fighter === 0 || fighter === 2) && actor.mode !== 'hit')
+        this.guardStep = true;
+      // Obito can start with J, then hold E to phase the ongoing string.
+      if (index === 4 && !(fighter === 4 && actor.move)) {
+        this.queue.length = 0;
+        this.queue.push({ press: 'grab' });
+        return;
+      }
+    }
     const lateral = () => this.axis(0, false) * heading;
     if (fighter === 2 && gravityKit) {
       // During hit stun allow U/I just before guard, like other breakers.
@@ -170,17 +193,27 @@ class FightControls {
   }
   read(heading = 1) {
     const command = this.queue.shift();
+    const dir = command?.dir ?? this.axis(0) * heading;
+    const depth = this.axis(2);
+    const step = this.guardStep && (dir || depth);
+    this.guardStep = false;
     const input = {
-      dir: command?.dir ?? this.axis(0) * heading,
-      depth: this.axis(2),
+      dir,
+      depth,
       walk: true,
       charge: !!((this.held | this.taps) & 2048),
       guard: this.guarded(),
-      press: command?.press || '',
+      press: command?.press || (step ? 'guardDash' : ''),
     };
     // A tap can start a pass, but only physically held Up + Special
     // sustains it. A release must reach combat even during hit-stop.
-    if (this.fighter === 0 && this.held & 4 && this.held & 256) input.dance = true;
+    if (
+      this.fighter === 0 &&
+      this.held & 4 &&
+      this.held & 256 &&
+      !['guardDash', 'grab'].includes(input.press)
+    )
+      input.dance = true;
     this.taps = 0;
     return input;
   }

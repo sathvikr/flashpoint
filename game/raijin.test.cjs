@@ -33,23 +33,20 @@ function duel(seat = 0, rival = 2) {
 }
 for (const seat of [0, 1]) {
   const tag = 'P' + (seat + 1) + ' ';
-  test(
-    tag + 'S+U closes the gap behind a distant rival and consumes only the highlighted kunai',
-    () => {
-      const { b, m, r, plant, tick } = duel(seat);
-      const front = plant(290),
-        far = plant(-1210),
-        rear = plant(522, 12);
-      const before = JSON.stringify(b);
-      for (let i = 0; i < 15; i++) assert.equal(b.raijinPreview(m), rear);
-      assert.equal(JSON.stringify(b), before);
-      tick('step');
-      assert.equal(m.x, rear.x);
-      assert.equal(m.z, rear.z);
-      assert.ok(m.hidden && !r.mark);
-      assert.deepEqual([...b.anchors], [front, far]);
-    },
-  );
+  test(tag + 'S+U prioritizes the farthest safe blade even against a distant rival', () => {
+    const { b, m, r, plant, tick } = duel(seat);
+    const front = plant(290),
+      far = plant(-1210),
+      rear = plant(522, 12);
+    const before = JSON.stringify(b);
+    for (let i = 0; i < 15; i++) assert.equal(b.raijinPreview(m), far);
+    assert.equal(JSON.stringify(b), before);
+    tick('step');
+    assert.equal(m.x, far.x);
+    assert.equal(m.z, far.z);
+    assert.ok(m.hidden && !r.mark);
+    assert.deepEqual([...b.anchors], [front, rear]);
+  });
   test(
     tag +
       'escape during impact avoids incoming fire and ignores a mark, airborne kunai and enemy blades',
@@ -94,32 +91,30 @@ for (const seat of [0, 1]) {
       assert.ok(b.shots.some((s) => s.owner === m));
     },
   );
-  test(
-    tag + 'offensive cancel keeps Minato in reach, while a hostile dash makes him retreat',
-    () => {
-      for (const escape of [false, true]) {
-        const { b, m, r, plant, tick, side } = duel(seat);
-        r.x = -260 * side;
-        const back = plant(-145),
-          far = plant(1050);
-        if (escape) {
-          r.set('dash');
-          r.vx = -44 * side;
-        } else {
-          r.set('hit');
-          r.stun = 12;
-          m.link = 29;
-          b.shoot(m, r, 'shot');
-        }
-        const chosen = escape ? far : back;
-        assert.equal(b.raijinPreview(m), chosen);
-        tick('step');
-        assert.equal(m.x, chosen.x);
+  test(tag + 'S+U retreats during an offensive cancel and against a hostile dash', () => {
+    for (const escape of [false, true]) {
+      const { b, m, r, plant, tick, side } = duel(seat);
+      r.x = -260 * side;
+      const back = plant(-145),
+        far = plant(1050);
+      if (escape) {
+        r.set('dash');
+        r.vx = -44 * side;
+      } else {
+        r.set('hit');
+        r.stun = 12;
+        m.link = 29;
+        b.shoot(m, r, 'shot');
       }
-    },
-  );
+      const chosen = far;
+      assert.equal(b.raijinPreview(m), chosen);
+      tick('step');
+      assert.equal(m.x, chosen.x);
+    }
+  });
   test(
-    tag + 'manual aim still works across a rotated arena and a safe single throw keeps priority',
+    tag +
+      'automatic aim ignores held movement on a rotated stage and a safe single throw keeps priority',
     () => {
       const { b, m, r, plant, side } = duel(seat);
       m.x = r.x = 0;
@@ -128,9 +123,9 @@ for (const seat of [0, 1]) {
       b.orient();
       const back = plant(60, 505 * side),
         front = plant(-310, 240 * side);
-      assert.equal(b.raijinPreview(m), back);
+      assert.equal(b.raijinPreview(m), front);
       assert.equal(b.raijinPreview(m, -side), front);
-      assert.equal(b.raijinPreview(m, side), back);
+      assert.equal(b.raijinPreview(m, side), front);
       b.shoot(m, r, 'shot');
       assert.equal(b.raijinPreview(m), b.shots[0]);
       m.suppressed = 80;
@@ -138,7 +133,7 @@ for (const seat of [0, 1]) {
     },
   );
 }
-test('a safe grounded choice wins over a single throw crossing black fire, and A/D can override it', () => {
+test('a safe grounded choice wins over a single throw crossing black fire, even when strafing', () => {
   const { b, m, r, plant } = duel();
   const rear = plant(512);
   b.shoot(m, r, 'shot');
@@ -146,17 +141,17 @@ test('a safe grounded choice wins over a single throw crossing black fire, and A
   shot.x = 40;
   b.blackFire(shot);
   assert.equal(b.raijinPreview(m), rear);
-  assert.equal(b.raijinPreview(m, -1), shot);
+  assert.equal(b.raijinPreview(m, -1), rear);
   b.zones.length = 0;
   assert.equal(b.raijinPreview(m), shot);
 });
 test('an opponent in solo Kamui cannot be located by teleport preview', () => {
   const { b, m, r, plant } = duel(0, 4);
-  plant(-900);
-  const rear = plant(519);
+  const escape = plant(-900);
+  plant(519);
   b.riftStep(r, m, { press: 'step' });
   r.x = -780;
-  assert.equal(b.raijinPreview(m), rear);
+  assert.equal(b.raijinPreview(m), escape);
 });
 test('an automatic escape respects the depth axis and never teleports to a shuriken', () => {
   const { b, m, r, plant } = duel();
@@ -180,16 +175,16 @@ test('the final planted kunai remains a valid escape even if every landing is da
 });
 test('decoys stay believable and Mirror Genjutsu cannot reveal the hidden caster', () => {
   const { b, m, r, plant } = duel();
-  plant(-1210);
+  plant(290);
   m.falseSecurity = 150;
-  const ghost = { x: 526, z: 0, decoy: true };
+  const ghost = { x: -1210, z: 0, decoy: true };
   m.falseBlades = [ghost];
   assert.equal(b.raijinPreview(m), ghost);
   const d = duel(0, 3);
   d.b.castMirror(d.r, d.m);
   const target = d.b.mirror.copy;
-  const visible = d.plant(target.x + 125);
-  d.plant(960);
+  d.plant(target.x + 125);
+  const visible = d.plant(960);
   d.r.x = 840;
   assert.equal(d.b.raijinPreview(d.m), visible);
 });

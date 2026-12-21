@@ -204,7 +204,7 @@ for (const id of [0, 1]) {
       });
     }
 
-    test(name + ' uses a marked slash or barrier at a wall', () => {
+    test(name + ' uses a marked Rasengan or barrier at a wall', () => {
       const { a, b, hits, tick, until } = setup(680, 1140);
       if (id) {
         const x = a.x;
@@ -216,7 +216,7 @@ for (const id of [0, 1]) {
         return;
       }
       b.mark = true;
-      tick('step');
+      tick('super');
       until(() => hits.length > 0, 'teleport attack missed at the wall');
       assert.ok(Math.abs(hits[0].gap) < 260);
     });

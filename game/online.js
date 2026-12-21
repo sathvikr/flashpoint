@@ -333,11 +333,19 @@ const Online = (() => {
       } else if (!session.forestLine && (id === 4 || theirId === 4)) {
         rule = 'Obito’s S+I only hits at short range.';
       } else if (!session.flashDance && (id === 0 || theirId === 0)) {
-        rule = 'Minato’s W+I costs 50 Ki and cannot be held.';
+        rule = 'Minato’s W+I costs 50 Chakra and cannot be held.';
+      } else if (!session.guardKit) {
+        rule = 'Classic guard, no throws or fatigue.';
+      } else if (!session.escapeKit && (id === 0 || theirId === 0)) {
+        rule = 'Older Flash Dance and S+U targeting.';
+      } else if (!session.arcDash && [0, 2].some((f) => id === f || theirId === f)) {
+        rule = 'Short, straight guard dashes.';
+      } else if (!session.flashPriority && (id === 0 || theirId === 0)) {
+        rule = 'Minato’s W+I can lose attack clashes.';
       }
       if (rule) {
         line('Older rules  /  ' + rule, 405, 18, gold);
-        line('Use 3.13 on both Macs for the full moveset.', 431, 16, '#bdd4f3');
+        line('Use 3.17 on both Macs for the full moveset.', 431, 16, '#bdd4f3');
       }
       if (session.localReady) heading('Waiting for rival…', 486, 31);
       else action(result ? 'Rematch' : 'Ready');

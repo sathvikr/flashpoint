@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.13
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.17
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -47,8 +47,20 @@ T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
 
+Use 3.17 or later on both Macs for Minato's W+I attack priority.
+
+Use 3.16 or later on both Macs for curved guard dashes. Rooms with a
+3.14 or 3.15 player keep the shorter straight step.
+
+Use 3.15 or later on both Macs for automatic escape priority, ground
+seals and the longer Flash Dance pursuit. Rooms with a 3.13 or 3.14
+player keep the earlier damage and directional targeting.
+
+Use 3.14 or later on both Macs for grabs, guard dashes, longer
+blocks and post-combo recovery. Earlier rooms keep classic guard.
+
 Use 3.13 or later on both Macs for Flash Dance. In a 3.12 room,
-W+I keeps the previous Rasengan route and costs 50 Ki.
+W+I keeps the previous Rasengan route and costs 50 Chakra.
 
 Use 3.12 or later on both Macs for Obito's full-length Forest
 Eruption. Earlier rooms keep the slower, short-range version.
@@ -84,7 +96,7 @@ W+I while Sasuke loses Rinnegan sight and the Q escape.
 Mixed rooms use the rules both players support. Older builds may
 have a stationary double, seven-second kunai or a faster Whis
 counter. The original 3.5 release keeps reusable kunai until a
-rewind or round end. With an older Sasuke, S+U still costs 20 Ki,
+rewind or round end. With an older Sasuke, S+U still costs 20 Chakra,
 W+U throws a spread or calls Kirin, and object swaps are unavailable.
 Rooms without the Genjutsu update keep the original three-second
 visual distortion.
@@ -135,6 +147,8 @@ taps. Player 2 can use the number row or the number pad.
 Approach / back away     W / S             Up / Down
 Sidestep left / right    A / D             Left / Right
 Defend while moving      Hold E            Hold 0
+Grab                     E+J               0+1
+Guard dash               E then W/A/S/D    0 then arrow
 Charge while moving      Hold M            Hold 7
 Attack                   J                 1
 Launcher                 W+J               Up+1
@@ -150,13 +164,48 @@ Hold W to close in or S to walk backward while facing your rival.
 A and D move left and right on screen, even after a camera turn.
 Hold a sidestep to move in a straight line. Start a diagonal with W
 to angle toward your rival or S to pull away. Release the movement
-keys to stop. A+L and D+L dash sideways. Hold E before
-or after you start walking. Release E to attack. Hold W or S as you
+keys to stop. A+L and D+L dash sideways. Press E while
+walking to guard at walking speed. Release E to strike. Hold W or S as you
 tap an action to choose its alternate move, then release the direction
 for a neutral follow-up. Tap Jump again in the air for a double jump.
 Dash toward your opponent or hold left or right to pick a direction.
 Retreat takes you away from them. Minato vanishes in a golden flash
 and reappears at the end of either move.
+
+GUARD AND THROWS
+
+Minato and Sasuke can dash under guard. Hold E, then tap A or D
+to sweep around the rival's left or right shoulder. Keep E held
+to land in guard. Tap J for a grab or release E and attack. Press
+the direction again for another dash. Holding a direction after
+landing continues into a guarded walk.
+
+Use W to close in or S to retreat. W with a side reaches farther
+around a rival. S with a side pulls away diagonally. From very far
+away, the side dash closes toward a flank. At a wall, the fighter
+takes the open side if the requested path would cross the rival.
+
+Minato vanishes into a yellow flash along the path. He still blocks
+and can be grabbed. Sasuke stays visible. On a pad, hold RT, then
+move the stick or press the D-pad. Whis, Itachi and Obito keep their
+special movement under E.
+
+A fresh guard can withstand a standard full combo. Heavy blows and
+specials drain it faster. Release E between exchanges to recover.
+After seven or more strikes against a fighter or their guard, the
+attacker rests for 0.7 seconds at the end of the string. Watch for
+TIRED. Get close and tap J while holding E to punish the opening.
+
+All fighters can grab with E+J, 0+1 or RT+B. A grab leaves your
+defensive stance. It takes ten frames to connect and deals 7 HP
+through normal blocks. Land it to trigger the close-up. You can
+jump away, interrupt the reach, dodge with Ultra Instinct or phase
+through it. Two simultaneous grabs push both fighters back.
+
+Minato throws a kunai and flashes to it for a slash. This gives him
+extra reach and leaves no permanent seal. Whis launches with his
+staff. Sasuke sweeps into a sword hilt strike. Itachi steps through
+crows for a palm strike. Obito uses Kamui for a slam.
 
 Echo assist calls in a supporting projectile and recharges in six seconds.
 
@@ -164,8 +213,9 @@ The green bar shows health. Each fighter starts at 100 HP. The
 number rounds up so a fraction of health still shows 1 HP. A round
 lasts 99 seconds. If time runs out, real HP determines the winner.
 
-The blue bar shows energy, called chakra for Itachi and Obito and Ki for the
-other fighters. Start with 50 and build up to 100. Land hits for up
+The blue bar tracks Chakra for the ninja and Ki for Whis.
+Charging surrounds you with blue Chakra or violet Ki. Start with 50
+and build up to 100. Land hits for up
 to 15 energy per combo. Hold M, 7 or LB while grounded. After a
 quarter second, gain 20 energy per second. Walk or change direction
 at full speed without restarting the charge. Jumping, defending,
@@ -183,15 +233,14 @@ Palm seal (close)        U                 4
 Warp slash (marked)      U up close        4 up close
 Throw kunai (far)        U                 4
 Throw five kunai         W+U               Up+4
-Warp to a blade          S+U               Down+4
+Escape or set seal       S+U               Down+4
 Dash / Warp              W+L               Up+3
 Rasengan                 I                 5
 Flash Dance              Hold W+I          Hold Up+5
 Yellow Flash (no blades) W+I               Up+5
 Rasengan Drop            S+I               Down+5
 
-Hold Guard to block. The orange bar drains as you defend. A heavy
-strike can break your guard, so let go between attacks to recover.
+Hold Guard to block. Hits drain the orange bar. Release Guard to recover.
 
 Move close until U SEAL or 4 SEAL lights up beside Minato's name.
 Tap the button to mark your rival with a palm seal. A clean touch
@@ -212,28 +261,32 @@ or lunges a short distance if the rival is unmarked.
 FLASH DANCE    /    HOLD W+I
 
 Throw W+U and let your kunai land. Hold W+I (Up+5 for Player 2,
-Up+Y on a controller). Each pass spends 3 Ki and one planted kunai.
-Minato flashes out to a distant blade and returns to slash from
-the blade closest to your rival. The return point updates as they
-move. A rival can leave the blades behind to get out of reach.
+Up+Y on a controller). Each pass spends 3 Chakra and one planted kunai.
+Minato flashes out to a distant blade and returns to the blade
+closest to your rival. He dashes from there to meet a moving target.
+If every blade is too far away to start, you keep your kunai and
+Chakra. A palm mark lets Minato return directly from any distance.
 
-Mark your rival first to return directly to them from any distance.
-The mark stays after the dance. Each slash deals 2 HP and the last
-blade delivers a spinning knockback for 4 HP. Four landed slashes
-cost 12 Ki and deal 10 HP before combo scaling. You are protected
-only during the flashes. Defenders can dodge or use a combo breaker.
+Every clean slash deals 3 HP, including the final spin. Four hits
+deal 12 HP for 12 Chakra. A fresh string can land seven cuts before
+the combo limit, leaving any extra blades in play.
+
+Flash Dance and Yellow Flash win attack clashes from startup through
+the last active strike, including the chase between slashes. Guards,
+dodges, counters and combo breakers still work. Minato is vulnerable
+during recovery. If you are already in hit stun, use S+U to escape.
 
 Tap W+I for one pass. Release either key to finish the current pass
 and save the remaining blades. During the dance you can also use
 
 J     Continue with a punch, even with W held.
-I     Tap I again for a close Rasengan. This costs 50 more Ki.
-S+U   Escape to another planted kunai. Aim left or right to choose.
+I     Tap I again for a close Rasengan. This costs 50 more Chakra.
+S+U   Escape to the farthest safe kunai or your ground seal.
 
 With a mark and no planted blades, W+I still chains four Yellow
-Flash strikes for 50 Ki. With neither a blade nor a mark, W+I costs
+Flash strikes for 50 Chakra. With neither a blade nor a mark, W+I costs
 nothing and does not activate. S+I still requires a mark and hits
-from above. Both Rasengan moves cost 50 Ki.
+from above. Both Rasengan moves cost 50 Chakra.
 
 Outside combos, the counter includes flying and planted blades.
 Plant as many kunai as you like. Each lasts 30 seconds of combat
@@ -242,16 +295,24 @@ the blade you chose, even when several land together. Whis can clear
 them all with Temporal Do-Over. Echo shots and reflected kunai cannot
 serve as warp points.
 
-Press S+U with no sideways input for automatic targeting. Under
-pressure, Minato favors a distant landing. On offense he aims for
-striking distance, preferably behind the rival. He avoids flames
-and incoming shots when a safer blade is available. U then S+U
-still catches the single flying kunai when the way is clear.
+FLYING RAIJIN    /    S+U
 
-Hold Guard to preview the destination in gold. Hold A or D to pick
-the leftmost or rightmost blade yourself, even in danger. Player 2
-uses Left or Right. With no blade available, S+U slashes a marked
-rival outside combos. Blade and marked warps have no cooldown.
+Press S+U to reach the safe landing farthest from your rival. Hold
+E to preview the landing in gold. Move freely with A and D while
+choosing when to warp. Minato avoids fire and incoming shots when
+possible. For an offensive catch, throw U from a safe distance and
+tap S+U while that single kunai is still in flight.
+
+With no landing available, tap S+U to palm-mark a nearby unmarked
+rival, even during hit stun. Otherwise Minato sets one reusable
+ground seal at his feet. Set it before you close in, then tap S+U
+to return. A farther safe kunai can still win the escape.
+
+Your ground seal lasts until the round ends or Whis rewinds. Only
+S+U and combo escapes can use it. Flash Dance and Rasengan leave
+it in place. Kamui has its own separate seal while you are inside.
+A palm mark is for attacking. Use W+L outside a combo to get behind
+a marked rival. Neither kind of warp has a cooldown.
 
 WHIS    /    ULTRA INSTINCT
 
@@ -294,8 +355,8 @@ four-hit column at your rival's position. Aim for the end of a dash.
 Temporal Do-Over moves your rival back to where they stood three seconds
 of combat ago. During the first three seconds they return to their
 starting position. Whis stays in place. Both attacks stop and both
-HP bars stay the same. Rewind clears Genjutsu, Minato's palm seal,
-planted kunai and shuriken, and all opposing shots, including Echo shots.
+HP bars stay the same. Rewind clears Genjutsu, Minato's palm and ground
+seals, planted weapons and all opposing shots, including Echo shots.
 It also clears Sasuke's delayed cut, black flames and Kirin charge.
 Rewind dispels Itachi's double or flock and uses his real path.
 If caught by Tsukuyomi, wait for the ring around your portrait to
@@ -311,15 +372,15 @@ SASUKE UCHIHA    /    RINNEGAN
                          Player 1          Player 2
 Guard                    Hold E            Hold 0
 Lightning Shuriken       U                 4
-Universal Pull (15 Ki)   W+U               Up+4
-Swap with rival (5 Ki)   S+U               Down+4
-Move yourself (5 Ki)     E+U               0+4
-Move your rival (5 Ki)   E+I               0+5
+Universal Pull (15 Chakra)   W+U               Up+4
+Swap with rival (5 Chakra)   S+U               Down+4
+Move yourself (5 Chakra)     E+U               0+4
+Move your rival (5 Chakra)   E+I               0+5
 Chidori                  I                 5
 Rinnegan Barrage         W+I               Up+5
-Genjutsu (50 Ki)         S+I               Down+5
-Amaterasu (25 Ki)        S+O               Down+6
-Susanoo (75 Ki)          W+O               Up+6
+Genjutsu (50 Chakra)         S+I               Down+5
+Amaterasu (25 Chakra)        S+O               Down+6
+Susanoo (75 Chakra)          W+O               Up+6
 Kirin (after fireball)   E+O               0+6
 Break Tsukuyomi          Q                 8
 
@@ -335,8 +396,8 @@ a copy of yourself, stop attacking until the Mirror timer runs out.
 
 If Tsukuyomi catches you, tap Q once after capture to break free.
 Use 8 as local Player 2 or click the right stick (R3) on a gamepad.
-Look for BREAK under your Ki bar. Holding the button in advance has
-no effect. The escape costs no Ki. Damage already taken stays.
+Look for BREAK under your Chakra bar. Holding the button in advance has
+no effect. The escape costs no Chakra. Damage already taken stays.
 
 Sasuke blocks like Minato. Release Guard between attacks to let the
 orange bar recover. W+L or Up+3 gives Sasuke a normal dash.
@@ -347,7 +408,7 @@ Keep tapping to start a combo or use the pull to extend a chain.
 
 AMENOTEJIKARA    /    THREE WAYS TO SWAP
 
-All swaps cost 5 Ki and share a 1.5-second recharge. The violet
+All swaps cost 5 Chakra and share a 1.5-second recharge. The violet
 diamond marks the cost. Watch SWAP beside Sasuke's name. You can
 cancel your own strikes or escape a combo before knockdown. Tap J
 after any swap to chase your rival.
@@ -363,7 +424,7 @@ in flight or on the ground, Itachi's flying shuriken and Whis's orbs.
 
 Hold Guard to preview each destination. Leave left and right free
 for automatic targeting. Hold A or D (Player 2 uses Left or Right)
-to pick a side. Without a target you keep your Ki and can try again
+to pick a side. Without a target you keep your Chakra and can try again
 right away. A swapped kunai still belongs to Minato, who can warp to
 its new position until it expires.
 
@@ -380,7 +441,7 @@ Amaterasu ignites a fixed circle at your rival's position after a
 short warning. The fire lasts five seconds. Recasting moves it.
 Walk onto your own flames and swap to pull a rival back into them.
 The armored Susanoo has a two-hit punch. Its skeletal hand also joins
-your regular strikes at no Ki cost.
+your regular strikes at no Chakra cost.
 
 SASUKE    /    COMBO ROUTES
 
@@ -402,7 +463,7 @@ or down to lift the ground and crush your rival with a meteor.
 Start with a launcher to follow into four air hits and a diving slam.
 
 Landing Great Fire Assault unlocks Kirin for six seconds. Watch the
-blue timer. Press E+O to spend 50 Ki and call a lightning dragon onto
+blue timer. Press E+O to spend 50 Chakra and call a lightning dragon onto
 your rival's position. They can escape the marked circle before the
 strike lands. Universal Pull stays available on W+U.
 
@@ -412,7 +473,7 @@ as you slash four times.
 SASUKE    /    GENJUTSU
 
 Land S+I at medium range to open a six-second choice window. The gaze
-costs 50 Ki and deals no damage. A guard, dodge or barrier can stop it.
+costs 50 Chakra and deals no damage. A guard, dodge or barrier can stop it.
 Choose one follow-up at no extra cost. Release S before J or U.
 On a pad, cast with Down+Y. Release Down before choosing B or X.
 
@@ -571,8 +632,9 @@ walk through a rival, jump, dash, throw a feint or keep attacking.
 Neither fighter can land a physical blow while you are intangible.
 A spiral appears where a hit passes through you.
 
-Try J J J while holding E. Start a fourth J, release E during the
-windup and keep tapping J. The first three strikes do no damage and
+Start with J, hold E and tap J twice more. On your fourth J,
+release E during the windup and keep tapping J. The first three
+strikes do no damage and
 cannot stun, break guard or build a combo. Every strike after release
 can connect. Projectiles launched under E stay harmless. You can also
 phase again halfway through an attack. There is no cooldown.
@@ -612,9 +674,9 @@ Minato warp              S+U               Down+4
 Minato warp with mark    W+L               Up+3
 Whis barrier             S+U               Down+4
 Whis rewind (90 Ki)      S+I               Down+5
-Sasuke swap (5 Ki)       S+U               Down+4
-Sasuke move self (5 Ki)  E+U               0+4
-Sasuke move rival (5 Ki) E+I               0+5
+Sasuke swap (5 Chakra)       S+U               Down+4
+Sasuke move self (5 Chakra)  E+U               0+4
+Sasuke move rival (5 Chakra) E+I               0+5
 Itachi Mirror (15)       W+U               Up+4
 Itachi crow flight (20)  S+U               Down+4
 Obito Kamui (1.5/sec)    Hold E            Hold 0
@@ -625,22 +687,18 @@ warp, barrier, swap, crow flight or Kamui before a full knockdown.
 After a knockdown, Whis can still use Temporal Do-Over until KO.
 Only Sasuke can break free during Tsukuyomi. Tap Q, 8 or R3.
 
-Throw W+U before closing in, then wait for the kunai to land.
-During hit stun, press S+U once to break the combo and warp to a
-planted kunai. On the second local controller, press Down+4.
+Before closing in, plant a ground seal with S+U at a distance or
+throw W+U and let your kunai land. During hit stun, tap S+U once
+to escape to the farthest safe landing. Player 2 uses Down+4.
 You can tap during the hit pause. The warp fires as combat resumes,
 even if U registered just before S. It breaks tracking so Sasuke's
-next barrage strike cannot swap you back. You can also cancel
-your own combo by warping to a planted kunai. Each warp uses one.
-During a combo the counter shows only planted blades. Hold A or D
-to pick the leftmost or rightmost blade, or leave both released for
-automatic targeting. Player 2 uses Left or Right. When other destinations
-are available, the warp skips the blade under your feet.
+next barrage strike cannot swap you back. You can also cancel your
+own combo. Each warp spends one blade or reuses your ground seal.
 
-With no planted kunai, neither escape works during a combo. A blade
-in flight or a mark on a rival cannot get Minato out. Close U or 4
-also loses its warp slash until the combo ends. His four-hit chain
-and specials still teleport as usual.
+The counter shows only planted blades during combos. Your ground
+seal has a separate indicator. With no destination, S+U lets you
+mark the attacker or place a seal, but the current hit stun still
+applies. An airborne kunai or a palm mark alone cannot get you out.
 
 Whis can break hit stun with Angel Barrier or raise it during his
 own combo without interrupting his attack. The usual six-second
@@ -693,4 +751,4 @@ Five hits    Tap U to mark your rival. Tap U again as the seal lands.
 
 Seven hits   With no blades on the ground, tap U to mark your rival.
              Tap J three times, then W+I on the third hit. Yellow Flash
-             costs 50 Ki and finishes with four more strikes.
+             costs 50 Chakra and finishes with four more strikes.

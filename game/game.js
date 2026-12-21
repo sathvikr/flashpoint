@@ -173,7 +173,16 @@ function input(k, source = k) {
     if (kind === 2 && practice.input(k)) return;
     for (let i = 0; i < (kind === 1 ? 2 : 1); i++) {
       const f = battle.p[kind === 3 ? battle.localSeat : i];
-      controls[i].down(k, f, source, t, heading(i), battle.gravityKit, battle.mirrorUpdate);
+      controls[i].down(
+        k,
+        f,
+        source,
+        t,
+        heading(i),
+        battle.gravityKit,
+        battle.mirrorUpdate,
+        battle.guardKit,
+      );
     }
     return;
   }
@@ -472,7 +481,7 @@ function selectScreen() {
   c.restore();
   region(24, 501, 493, 92, go, confirm);
   txt(
-    kind === 2 ? (choice >= 3 ? 'Unlimited Chakra' : 'Unlimited Ki') : 'First to two rounds',
+    kind === 2 ? 'Unlimited ' + meterName(choice) : 'First to two rounds',
     244,
     608,
     17,
@@ -529,53 +538,70 @@ const guides = [
       ['Approach / back away', 'W / S', '↑ / ↓'],
       ['Sidestep left / right', 'A / D', '← / →'],
       ['Defend  ·  hold while moving', 'E', '0'],
+      ['Guard dash  ·  Minato or Sasuke only', 'E then WASD', '0 then Arrows'],
+      ['Grab  ·  beats normal guards up close', 'E+J', '0+1'],
       ['Charge  ·  hold while moving or standing', 'M', '7'],
       ['Attack  ·  tap as each strike lands', 'J', '1'],
       ['Launcher / heavy strike', 'W+J / S+J', '↑+1 / ↓+1'],
       ['Jump  ·  tap again in the air', 'K', '2'],
-      ['Dash  ·  hold left or right to aim', 'L', '3'],
-      ['Retreat', 'S+L', '↓+3'],
+      ['Dash / Retreat  ·  aim with left or right', 'L / S+L', '3 / ↓+3'],
       ['Technique  ·  varies by fighter', 'U', '4'],
       ['Special  ·  hold W or S for other moves', 'I', '5'],
       ['Echo assist  ·  recharges in 6 seconds', 'O', '6'],
     ],
-    tip: 'Both online players use Player 1 keys. In Training, press T for a dummy shot or R to switch between normal and unlimited energy.',
+    tip: 'Online uses Player 1 keys. Hold E and tap A or D to circle behind a rival. In Training, T fires and R toggles unlimited Ki or Chakra.',
   },
   {
     heading: 'Minato Namikaze',
     rows: [
       ['Palm seal  ·  close', 'U', '4', 'Mark a rival without damage. Temporal Do-Over clears it.'],
       ['Warp slash  ·  close', 'U', '4', 'Tap twice to seal and slash. Once marked, tap once.'],
-      ['Throw kunai  ·  far', 'U', '4', 'A hit deals damage. A miss leaves a warp point.'],
+      [
+        'Throw kunai  ·  far',
+        'U',
+        '4',
+        'Tap S+U to catch a safe throw in flight. Misses plant a blade.',
+      ],
       ['Kunai spread', 'W+U', '↑+4', 'Throw five blades. Each stays planted for 30 seconds.'],
       [
-        'Warp to a blade',
+        'Flying Raijin  ·  escape',
         'S+U',
         '↓+4',
-        'Escape pressure or warp in close. Aim left or right to override.',
+        'Warp to the farthest safe blade or ground seal. Hold E to preview.',
+      ],
+      [
+        'Flying Raijin  ·  no destination',
+        'S+U',
+        '↓+4',
+        'Mark a nearby rival or set a reusable seal at your feet.',
       ],
       ['Dash / Warp', 'W+L', '↑+3', 'Dash normally or warp behind a marked rival.'],
-      ['Rasengan', 'I', '5', 'Flash to the planted kunai closest to your rival and strike.'],
       [
-        'Flash Dance  ·  3 Ki per slash',
-        'W+I',
-        '↑+5',
-        'Hold to loop through kunai. Return to a mark or the nearest blade.',
+        'Rasengan  ·  50 Chakra',
+        'I',
+        '5',
+        'Flash to the planted kunai closest to your rival and strike.',
       ],
       [
-        'Yellow Flash  ·  50 Ki',
+        'Flash Dance  ·  3 Chakra per slash',
+        'W+I',
+        '↑+5',
+        'Hold to dash in from a kunai. Each slash deals 3 damage.',
+      ],
+      [
+        'Yellow Flash  ·  50 Chakra',
         'W+I',
         '↑+5',
         'With a mark and no planted blades, chain four strikes.',
       ],
-      ['Rasengan Drop', 'S+I', '↓+5', 'Warp above the mark and strike downward.'],
+      ['Rasengan Drop  ·  50 Chakra', 'S+I', '↓+5', 'Warp above the mark and strike downward.'],
     ],
-    tip: 'During Flash Dance, tap J for melee, tap I again for Rasengan (50 Ki), or press S+U to escape. Release to stop.',
+    tip: 'W+I wins attack clashes. Release to stop. Tap J for melee or I for Rasengan. A ground seal lasts until rewind or round end.',
   },
   {
     heading: 'Whis',
     rows: [
-      ['Ultra Instinct', 'E', '0', 'Hold to dodge for 1.2 Ki per second. Release to attack.'],
+      ['Ultra Instinct', 'E', '0', 'Dodge for 1.2 Ki per second. E+J drops Instinct to grab.'],
       [
         'Fifth-hit counter',
         'Auto',
@@ -585,8 +611,13 @@ const guides = [
       ['Light orb', 'U', '4', 'Send a single orb at your rival.'],
       ['Orb spread', 'W+U', '↑+4', 'Fire three orbs to cover a sidestep.'],
       ['Angel Barrier', 'S+U', '↓+4', 'Block one hit or reflect a shot for 2s. Recharges in 6s.'],
-      ['Divine Light', 'I', '5', 'Fire a long-range beam.'],
-      ['Pillar of Light', 'W+I', '↑+5', 'Place a stationary four-hit column at your rival’s feet.'],
+      ['Divine Light  ·  50 Ki', 'I', '5', 'Fire a long-range beam.'],
+      [
+        'Pillar of Light  ·  50 Ki',
+        'W+I',
+        '↑+5',
+        'Place a stationary four-hit column at your rival’s feet.',
+      ],
       [
         `Temporal Do-Over  ·  ${REWIND_COST} Ki`,
         'S+I',
@@ -601,40 +632,55 @@ const guides = [
     rows: [
       ['Lightning Shuriken', 'U', '4', 'Hit or miss, the blade stays down for 7 seconds.'],
       [
-        `Universal Pull  ·  ${KI_COST.pull} Ki`,
+        `Universal Pull  ·  ${KI_COST.pull} Chakra`,
         'W+U',
         '↑+4',
         'Draw in a rival at midrange. Tap attack as they slide in.',
       ],
       [
-        `Amenotejikara  ·  ${SWAP_COST} Ki`,
+        `Amenotejikara  ·  ${SWAP_COST} Chakra`,
         'S+U',
         '↓+4',
         'Swap positions and leave a delayed slash. Tap attack to pursue.',
       ],
       [
-        `Object swap  ·  self / rival  ·  ${SWAP_COST} Ki`,
+        `Object swap  ·  self / rival  ·  ${SWAP_COST} Chakra`,
         'E+U / E+I',
         '0+4 / 0+5',
         'Trade places with a blade or orb, even during a combo.',
       ],
       [
-        'Amaterasu  ·  25 Ki',
+        'Amaterasu  ·  25 Chakra',
         'S+O',
         '↓+6',
         'Set the ground under your rival ablaze for five seconds.',
       ],
-      ['Chidori  ·  50 Ki', 'I', '5', 'Drive through the gap with lightning in your left hand.'],
-      ['Rinnegan Barrage  ·  50 Ki', 'W+I', '↑+5', 'Trade places between four successive strikes.'],
       [
-        'Genjutsu  ·  50 Ki',
+        'Chidori  ·  50 Chakra',
+        'I',
+        '5',
+        'Drive through the gap with lightning in your left hand.',
+      ],
+      [
+        'Rinnegan Barrage  ·  50 Chakra',
+        'W+I',
+        '↑+5',
+        'Trade places between four successive strikes.',
+      ],
+      [
+        'Genjutsu  ·  50 Chakra',
         'S+I',
         '↓+5',
         'Land the gaze, then pick one illusion within six seconds.',
       ],
-      ['Susanoo  ·  75 Ki', 'W+O', '↑+6', 'Summon the armored guardian for two crushing blows.'],
       [
-        'Kirin  ·  50 Ki',
+        'Susanoo  ·  75 Chakra',
+        'W+O',
+        '↑+6',
+        'Summon the armored guardian for two crushing blows.',
+      ],
+      [
+        'Kirin  ·  50 Chakra',
         'E+O',
         '0+6',
         'Land Great Fire Assault first. Call lightning within six seconds.',
@@ -652,7 +698,7 @@ const guides = [
     heading: 'Itachi Uchiha',
     rows: [
       [
-        'Genjutsu  ·  hold  ·  1.5 chakra per second',
+        'Genjutsu  ·  hold  ·  1.5 Chakra per second',
         'E',
         '0',
         'Steer Itachi. Your double fights and fakes damage until release.',
@@ -660,25 +706,25 @@ const guides = [
       ['Shuriken', 'U', '4', 'Throw a single blade.'],
       ['Shuriken spread', 'W+O', '↑+6', 'Cover a sidestep with ricocheting blades.'],
       [
-        'Mirror Genjutsu  ·  15 chakra',
+        'Mirror Genjutsu  ·  15 Chakra',
         'W+U',
         '↑+4',
         'Vanish for 0.8s. Hits on the copy cost your rival real HP.',
       ],
       [
-        'Crow flight  ·  20 chakra',
+        'Crow flight  ·  20 Chakra',
         'S+U',
         '↓+4',
         'Escape a combo. Fly with movement keys. Repeat to land.',
       ],
-      ['Amaterasu  ·  25 chakra', 'I', '5', 'Track briefly, then ignite the last aimed spot.'],
+      ['Amaterasu  ·  25 Chakra', 'I', '5', 'Track briefly, then ignite the last aimed spot.'],
       [
-        'Tsukuyomi  ·  50 chakra',
+        'Tsukuyomi  ·  50 Chakra',
         'W+I',
         '↑+5',
         'Freeze a nearby rival for up to 3s. You can cast while holding E.',
       ],
-      ['Susanoo  ·  75 chakra', 'S+I', '↓+5', 'Line up the Totsuka Blade’s sweep and thrust.'],
+      ['Susanoo  ·  75 Chakra', 'S+I', '↓+5', 'Line up the Totsuka Blade’s sweep and thrust.'],
       [
         'Air Fireball  ·  airborne',
         'J J J U',
@@ -692,36 +738,36 @@ const guides = [
     heading: 'Obito Uchiha',
     rows: [
       [
-        'Kamui  ·  hold  ·  1.5 chakra per second',
+        'Kamui  ·  hold  ·  1.5 Chakra per second',
         'E',
         '0',
         'Hold even while taking hits. Release to land your next strike.',
       ],
       [
         'Feint into a combo',
-        'E+J J J',
-        '0+1 1 1',
-        'Release Kamui mid-combo to land the remaining strikes.',
+        'J then E',
+        '1 then 0',
+        'Phase mid-combo. Release to hit. E+J exits Kamui to grab.',
       ],
       ['Launcher', 'W+J', '↑+1', 'Lift your rival and follow with aerial strikes.'],
       ['Chain Snare', 'S+J', '↓+1', 'Catch your rival and slam them down.'],
       ['Wood Lance', 'U', '4', 'Fire a piercing branch.'],
-      ['Kamui Warp  ·  15 chakra', 'W+U', '↑+4', 'Slip behind your rival.'],
+      ['Kamui Warp  ·  15 Chakra', 'W+U', '↑+4', 'Slip behind your rival.'],
       [
-        'Kamui Escape  ·  20 chakra',
+        'Kamui Escape  ·  20 Chakra',
         'S+U',
         '↓+4',
         'Escape alone for 5s. Move or charge. Repeat to return.',
       ],
-      ['Vortex Fireball  ·  25 chakra', 'I', '5', 'Launch a spiraling blast.'],
+      ['Vortex Fireball  ·  25 Chakra', 'I', '5', 'Launch a spiraling blast.'],
       [
-        'Kamui Absorption  ·  50 chakra',
+        'Kamui Absorption  ·  50 Chakra',
         'W+I',
         '↑+5',
         'Grab a rival for 15s in Kamui. Repeat to return.',
       ],
       [
-        'Forest Eruption  ·  75 chakra',
+        'Forest Eruption  ·  75 Chakra',
         'S+I',
         '↓+5',
         'Track your rival, then raise spikes across the arena for 15 HP.',
@@ -774,19 +820,19 @@ const guides = [
         'Minato  ·  Yellow Flash',
         'U J J J W+I',
         '4 1 1 1 ↑+5',
-        'Seal up close with no blades planted. Spend 50 Ki on hit three.',
+        'Seal with no blades on the ground. Hit three costs 50 Chakra.',
       ],
     ],
-    tip: 'Tap in time with the hits. The three standard endings cost no energy. For a short paid finish, try I after the second hit.',
+    tip: `Long combos leave attackers tired for ${TIRED_TICKS / 60}s. Block the combo, then grab with E+J or 0+1 before they recover.`,
   },
   {
     heading: 'Combo escapes',
     rows: [
       [
-        'Minato  ·  blade warp',
+        'Minato  ·  Flying Raijin',
         'S+U',
         '↓+4',
-        'Escape to a planted blade. W+L also works with a mark.',
+        'Mark a close rival mid-combo. Only a warp breaks the combo.',
       ],
       [
         'Whis  ·  Angel Barrier',
@@ -801,19 +847,19 @@ const guides = [
         'Stop both attacks. Works even after knockdown.',
       ],
       [
-        `Sasuke  ·  swap  ·  ${SWAP_COST} Ki`,
+        `Sasuke  ·  swap  ·  ${SWAP_COST} Chakra`,
         'S+U',
         '↓+4',
         'Trade places. Tap attack to pursue the delayed slash.',
       ],
       [
-        `Sasuke  ·  move yourself  ·  ${SWAP_COST} Ki`,
+        `Sasuke  ·  move yourself  ·  ${SWAP_COST} Chakra`,
         'E+U',
         '0+4',
         'Escape to a blade or orb. Look for the pale inner ring.',
       ],
       [
-        `Sasuke  ·  move rival  ·  ${SWAP_COST} Ki`,
+        `Sasuke  ·  move rival  ·  ${SWAP_COST} Chakra`,
         'E+I',
         '0+5',
         'Send an attacker away or bring a distant rival closer.',
@@ -825,19 +871,19 @@ const guides = [
         'Tap after capture to escape for free. Holding early has no effect.',
       ],
       [
-        'Itachi  ·  Mirror Genjutsu  ·  15 chakra',
+        'Itachi  ·  Mirror Genjutsu  ·  15 Chakra',
         'W+U',
         '↑+4',
         'Redirect a combo for 0.8s. The last hit knocks your rival back.',
       ],
       [
-        'Itachi  ·  crow flight  ·  20 chakra',
+        'Itachi  ·  crow flight  ·  20 Chakra',
         'S+U',
         '↓+4',
         'Break free or cancel your own strikes. Repeat to land.',
       ],
       [
-        names[4] + '  ·  Kamui Escape  ·  20 chakra',
+        names[4] + '  ·  Kamui Escape  ·  20 Chakra',
         'S+U',
         '↓+4',
         'Escape alone for up to 5s. Repeat to reappear early.',
@@ -851,9 +897,9 @@ const guides = [
     rows: [
       ['Move or circle', 'WASD', 'Stick / D-pad'],
       ['Guard / Charge', 'E / M', 'RT / LB'],
+      ['Grab  ·  Instinct and Kamui can evade it', 'E+J', 'RT+B'],
       ['Basic combo', 'J J J J', 'B B B B'],
-      ['Launcher', 'W+J', '↑+B'],
-      ['Heavy strike', 'S+J', '↓+B'],
+      ['Launcher / Heavy strike', 'W+J / S+J', '↑+B / ↓+B'],
       ['Jump or double jump', 'K', 'A'],
       ['Dash / Retreat', 'L / S+L', 'LT / ↓+LT'],
       ['Seal or projectile', 'U', 'X'],
@@ -863,42 +909,43 @@ const guides = [
       ['Break Tsukuyomi as Sasuke', 'Q', 'R3'],
       ['Pause', 'P', 'Menu'],
     ],
-    tip: 'Xbox layout. A confirms, B goes back. Sasuke uses ↑+X for Pull, RT+X for self, RT+Y for rival and RT+RB for Kirin.',
+    tip: 'Minato and Sasuke can dash with RT and a stick flick. Sasuke uses RT+X for self, RT+Y for rival and RT+RB for Kirin.',
   },
 ];
-function keySequence(seq, x, y, color) {
+function keySequence(seq, x, y, color, gap) {
+  const height = gap < 34 ? 13 : 15;
   const tokens = seq.split(' ');
   const widths = tokens.map((key) =>
-    key === '/' ? 14 : key.length > 1 ? Math.max(61, key.length * 13) : 36,
+    key === '/' ? 14 : key === 'then' ? 38 : key.length > 1 ? Math.max(61, key.length * 13) : 36,
   );
   let left = x - (widths.reduce((a, b) => a + b, 0) + 9 * (tokens.length - 1)) / 2;
   tokens.forEach((key, i) => {
     const width = widths[i];
-    if (key !== '/') {
+    if (key !== '/' && key !== 'then') {
       poly(
         color,
         left + 3,
-        y - 15,
+        y - height,
         left + width + 3,
-        y - 15,
+        y - height,
         left + width - 3,
-        y + 15,
+        y + height,
         left - 3,
-        y + 15,
+        y + height,
       );
       poly(
         '#112038',
         left + 4,
-        y - 14,
+        y - height + 1,
         left + width + 2,
-        y - 14,
+        y - height + 1,
         left + width - 4,
-        y + 12,
+        y + height - 3,
         left - 2,
-        y + 12,
+        y + height - 3,
       );
     }
-    txt(key, left + width / 2, y - 1, 18, color, 'center', plain);
+    txt(key, left + width / 2, y - 1, key === 'then' ? 15 : 18, color, 'center', plain);
     left += width + 9;
   });
 }
@@ -930,8 +977,8 @@ function help() {
     const offset = dense ? 9 : 10;
     txt(name, 76, y - (note ? offset : 0), dense ? 18 : 20, paper, 'left', plain);
     if (note) txt(note, 76, y + (dense ? 9 : 11), dense ? 15 : 16, '#b9d9fc', 'left', plain);
-    keySequence(p1, 715, y, gold);
-    keySequence(p2, 1050, y, colors[1]);
+    keySequence(p1, 715, y, gold, gap);
+    keySequence(p2, 1050, y, colors[1], gap);
   });
   txt(guide.tip, 640, 608, 17, '#b9d9fc', 'center', plain);
   hints([
@@ -982,7 +1029,18 @@ function play() {
           ? 'W+U  Pull    S+U  Swap    E+U/I  Objects'
           : 'S+U  Swap    S+I  Genjutsu';
       else if (fighter === 1) technique = 'U  Orb    S+U  Barrier';
-      else if (battle.p[0].dance && !battle.p[0].broken)
+      else if (battle.escapeKit) {
+        // S+U has its own live prompt beneath the meter, including in Training.
+        const minato = battle.p[0];
+        if (minato.dance && !minato.broken)
+          technique = 'J  Melee    I  Rasengan    Release to stop';
+        else if (battle.anchors.some((blade) => blade.owner === minato))
+          technique = 'U  Technique    Hold W+I  Flash Dance';
+        else
+          technique = battle.targetFor(minato, battle.p[1]).mark
+            ? 'W+L  Chase    W+U  Spread'
+            : 'U  Seal / Kunai    W+U  Spread';
+      } else if (battle.p[0].dance && !battle.p[0].broken)
         technique = 'J  Melee    I  Rasengan    S+U  Escape';
       else if (inCombo(battle.p[0], battle.p[1]))
         technique =
@@ -999,11 +1057,11 @@ function play() {
       rect(0, 607, 1280, 113, shade(0, 607, 0, 720, ['#070a1500', '#070a15a6']));
       txt(
         pads.active[0] || (kind === 1 && pads.active[1])
-          ? 'Stick  Move    RT  Defend    LB  Charge    B  Attack    A  Jump    LT  Dash    X  Technique    Y  Special    RB  Assist    Menu  Pause'
+          ? 'Stick  Move    RT  Defend    LB  Charge    B  Attack    RT+B  Grab    A  Jump    LT  Dash    X  Technique    Y  Special    RB  Assist    Menu  Pause'
           : kind === 1
-            ? 'P1   WASD     E  Defend     M  Charge     J K L   U I O          P2   Arrows     0  Defend     7  Charge     1 2 3   4 5 6          P  Pause'
-            : `W/S  In/out    A/D  Strafe    E  ${defense}    M  Charge    J  Attack    K  Jump    L  Dash    ${technique}    I  Special    O  Assist`,
-        640,
+            ? 'P1   WASD   E  Defend   E+J  Grab   M  Charge   J K L   U I O       P2   Arrows   0  Defend   0+1  Grab   7  Charge   1 2 3   4 5 6       P  Pause'
+            : `WASD Move   E ${defense}   E+J Grab   M Charge   J Attack   K Jump   L Dash   ${technique}   I Special   O Assist`,
+        620,
         681,
         17,
         paper,
@@ -1145,11 +1203,10 @@ function kunaiPreview(b) {
   const i = b.kind === 1 ? seat : 0;
   const control = controls[i];
   if (!control.guarded()) return null;
-  // The S+U chord captures the lateral axis on the same camera heading.
-  const dir = control.axis(0, false);
-  // A split Kamui shot substitutes a placeholder for the absent rival.
-  // Evaluate the same real battle as the teleport, including the entry point.
+  // A split Kamui view substitutes a placeholder for the absent rival.
+  // Resolve from live positions. Only older rooms use A/D to steer a warp.
   const live = b.solo ? battle : b;
+  const dir = live.escapeKit ? 0 : control.axis(0, false);
   return live.raijinPreview(live.p[seat], dir && dir * heading(i));
 }
 function swapPreview(b) {

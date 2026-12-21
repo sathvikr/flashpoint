@@ -341,6 +341,11 @@ for (const seat of [0, 1]) {
     d.until(() => d.s.storm);
     const meter = d.s.energy;
     d.until(() => d.target.mode === 'idle');
+    assert.equal(d.s.mode, 'tired');
+    d.tick('kirin');
+    assert.equal(d.s.energy, meter);
+    d.until(() => d.s.mode === 'idle');
+    assert.ok(d.s.storm);
     d.tick('kirin');
     assert.equal(d.s.mode, 'kirin');
     assert.equal(d.s.storm, 0);

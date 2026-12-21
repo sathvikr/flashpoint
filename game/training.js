@@ -54,7 +54,7 @@ const practice = {
   },
   draw() {
     if (!battle.cut && !battle.impactSide) {
-      const meter = battle.p[0].id >= 3 ? 'Chakra' : 'Ki';
+      const meter = meterName(battle.p[0].id);
       const controls = [
         ['KeyT', pads.active[0] ? 'VIEW' : 'T', 'Dummy shot'],
         ['KeyR', 'R', (battle.finiteTraining ? 'Normal ' : 'Unlimited ') + meter],
@@ -95,24 +95,34 @@ const practice = {
   },
   timeline() {
     const actor = battle.p[0];
-    const move = actor.move;
-    const frames = move?.[2];
-    const head = actor.mode === 'chain' ? actor.route + ' chain' : actor.mode;
-    const phase = actor.phaseTicks
-      ? 'Kamui  /  no contact'
-      : battle.cut
-        ? 'Windup'
-        : battle.stop
-          ? 'Hit stop'
-          : !move
-            ? ''
-            : actor.connected
-              ? 'Connected'
-              : actor.t < actor.contactTick
-                ? 'Startup'
-                : actor.t > move[1]
-                  ? 'Recovery'
-                  : 'Active';
+    const mode = actor.mode;
+    const move = mode === 'grab' ? [GRAB_CONTACT, GRAB_CONTACT, GRAB_END] : actor.move;
+    const caught = mode === 'caught' || mode === 'throw';
+    const frames =
+      move?.[2] ??
+      (caught
+        ? THROW_TICKS
+        : mode === 'tired'
+          ? TIRED_TICKS
+          : mode === 'guardDash'
+            ? battle.arcDash
+              ? ARC_TICKS
+              : GUARD_DASH_TICKS
+            : 0);
+    const head =
+      mode === 'chain' ? actor.route + ' chain' : mode === 'guardDash' ? 'guard dash' : mode;
+    let phase = 'Free movement';
+    if (actor.phaseTicks) phase = 'Kamui  /  no contact';
+    else if (battle.cut) phase = 'Windup';
+    else if (battle.stop) phase = 'Hit stop';
+    else if (mode === 'tired') phase = 'Recovery';
+    else if (mode === 'guardDash') phase = 'Guarded';
+    else if (caught) phase = 'Grab connected';
+    else if (move) {
+      if (actor.connected) phase = 'Connected';
+      else if (actor.t < (mode === 'grab' ? GRAB_CONTACT : actor.contactTick)) phase = 'Startup';
+      else phase = actor.t > move[1] ? 'Recovery' : 'Active';
+    }
     c.save();
     c.translate(46, 572);
     brush(-43, -26, 316, 71, '#060b1deb', 61);
@@ -123,11 +133,11 @@ const practice = {
     if (frames) {
       rect(-13, 14, 147, 6, '#4e587a');
       const w = 147 / frames;
-      rect(-13 + move[0] * w, 14, (move[1] - move[0] + 1) * w, 6, '#ffad35');
+      if (move) rect(-13 + move[0] * w, 14, (move[1] - move[0] + 1) * w, 6, '#ffad35');
       rect(-13 + Math.min(actor.t, frames) * w, 11, 2.5, 13, paper);
       txt(actor.t + ' / ' + frames, 147, 17, 14, paper, 'left', plain, 2);
     }
-    txt(phase || 'Free movement', -13, frames ? 33 : 21, 13, '#98efff', 'left', plain, 2);
+    txt(phase, -13, frames ? 33 : 21, 13, '#98efff', 'left', plain, 2);
     c.restore();
   },
 };

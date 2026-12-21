@@ -508,10 +508,104 @@ window.makeEffects3D = function (scene, camera, rigs) {
     sprites.push({ kind: 'flashPath', p, to, age, flash, fade, seed: e.seed });
   }
 
+  // The first point is the launch. Each subsequent point is a collision-
+  // resolved tick, including turns around the rival and slides along a wall.
+  // Sample simulation time rather than drawing a chord between render frames.
+  function stepPoint(e, t, out) {
+    const i = Math.floor(t);
+    const a = e.path[i - 1] || e;
+    const b = e.path[i] || a;
+    return out.set(lerp(a.x, b.x, t - i), e.y, lerp(a.z, b.z, t - i)).divideScalar(meter);
+  }
+  function stepWake(e, p, age) {
+    if (!e.path?.length) return;
+    const head = min(age, e.path.length);
+    const since = age - head;
+    const fade = 1 - ease(0, 8, since);
+    const launch = ease(0, 2, age) * (1 - ease(2, 5, age));
+    const land = ease(13, 16, head) * (1 - ease(0, 4, since));
+    const tip = stepPoint(e, head, new V());
+    span.subVectors(stepPoint(e, 1, end), p).normalize();
+    pulseRing(p, span, age - 1, e.seed, 0.85);
+    if (since > 0) {
+      span.subVectors(tip, stepPoint(e, head - 1, start)).normalize();
+      pulseRing(tip, span, since, e.seed + 2.1, 0.94);
+    }
+    if (!fade) return;
+    const tail = max(0, age - 11);
+    const length = head - tail;
+    const run = ease(0, 3, length) * fade;
+    // Depth-tested gold, white core and thin streamers share the existing
+    // stroke batch. Form each cross section in the local path frame.
+    for (let j = 0; j < 7 && run > 0; j++) {
+      const phase = e.seed + j * 2.4;
+      const bias = j < 3 ? 0 : noise(phase) * 0.46;
+      for (let i = 0; i <= 24; i++) {
+        const u = i / 24;
+        const t = tail + (bias + u * (1 - bias)) * length;
+        stepPoint(e, t, offset);
+        const envelope = sin(pi * u) * (0.33 + u);
+        const power = min(1, 1.33 * envelope) * run;
+        if (j < 2) {
+          const h = (j ? 1 : -1) * 0.17 * power;
+          pair(!i, offset, up, 0, h, goldEdge, 0.76 * power, goldEdge, 0);
+        } else if (j === 2) {
+          pair(!i, offset, up, -0.037 * power, 0.029 * power, lemon, power, hot, power);
+        } else {
+          stepPoint(e, max(0, t - 0.45), start);
+          stepPoint(e, min(head, t + 0.45), end);
+          tangent.subVectors(end, start).normalize();
+          lateral.crossVectors(tangent, up);
+          const angle = phase + (0.2 + bias * 0.33) * t - age * 0.08;
+          const r = (j % 2 ? 0.19 : 0.34) * envelope;
+          offset.addScaledVector(lateral, cos(angle) * r).addScaledVector(up, sin(angle) * r);
+          const w = power * (0.01 + 0.005 * sin(phase + t * 2.1));
+          pair(!i, offset, up, -w, 0.54 * w, goldEdge, power, lemon, power);
+        }
+      }
+    }
+    for (let j = 0; j < 12; j++) {
+      const u = (noise(j + e.seed) + 0.079 * age) % 1;
+      const a = 2.4 * j + e.seed;
+      const r = 0.11 + 0.44 * u;
+      const t = head - u * length;
+      const flash = run * sin(pi * u);
+      stepPoint(e, t, offset);
+      offset.x += cos(a) * r;
+      offset.z += sin(a) * r;
+      offset.y += sin(a * 3) * r + 0.15 * u;
+      if (!(j % 3)) glint(offset, 0.013, 0.09 + 0.08 * noise(j), lemon, flash);
+      else {
+        stepPoint(e, max(0, t - 1.4), start);
+        stepPoint(e, t, end);
+        tangent.subVectors(end, start);
+        pair(true, offset, up, 0, 0, hot, 0);
+        offset.addScaledVector(tangent, -0.27);
+        pair(false, offset, up, -0.013, 0.009, goldEdge, flash, hot, flash);
+        offset.addScaledVector(tangent, -0.76);
+        pair(false, offset, up, 0, 0, lemon, 0);
+      }
+    }
+    if (launch) {
+      glint(p, 0.051, 0.93, lemon, launch);
+      sprites.push({ kind: 'light', p, size: 0.86, color: '#ffbb05', alpha: 0.85 * launch });
+    }
+    const burn = ease(0, 2.5, age) * (1 - ease(0, 3.2, since));
+    if (!burn) return;
+    const beat = max(launch, land);
+    if (light.intensity < 0.65) {
+      light.position.copy(tip);
+      light.color.setHex(0xffcd32);
+      light.intensity = burn * (0.82 + 0.38 * beat);
+    }
+    sprites.push({ kind: 'stepFlare', p: tip, age, beat, burn, run });
+  }
+
   // Follow the hidden body through each tick of the dash, including wall
   // stops and collisions. Once Minato appears, leave the flare in his wake.
   const dashEnds = new WeakMap();
   function dashWake(e, p, b, age) {
+    if (e.guarded) return stepWake(e, p, age);
     const runner = b.p.find((f) => f.id === 0);
     if (!runner) return;
     const moving = runner.mode === 'dash' && !runner.tagged;
@@ -521,7 +615,12 @@ window.makeEffects3D = function (scene, camera, rigs) {
       dashEnds.set(e, tail);
     }
     const to = tail.tip;
-    const travelling = moving && (runner.flashStep || runner.t < 1);
+    // A Flash Dance lunge traverses its lane in five ticks. Follow the
+    // actual rig, including its curved approach, until the blade connects.
+    const travelling = e.pursuit
+      ? runner.dance?.chasing && runner.t >= 4 && runner.t <= runner.contactTick
+      : moving && (runner.flashStep || runner.t < 1);
+    if (e.pursuit) age *= 1.6;
     if (!tail.settled) {
       if (travelling) to.copy(rigs[0].root.position);
       else {
@@ -839,6 +938,192 @@ window.makeEffects3D = function (scene, camera, rigs) {
         }
       }
     }
+  }
+
+  // Bend the bright core behind the shoulders. The opaque body masks it
+  // from either camera seat. The streaks below circle in front in 3D.
+  function chargePlume() {
+    const sheet = new T.PlaneGeometry(2, 1, 12, 1);
+    sheet.translate(0, 0.5, 0);
+    const pos = sheet.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, -0.42 + 0.72 * pos.getX(i) ** 2);
+    const mesh = new T.Mesh(
+      sheet,
+      new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: {
+          phase: { value: 0 },
+          heat: { value: 0 },
+          divine: { value: false },
+        },
+        vertexShader: `
+          varying vec2 v;
+          void main(){
+            v=position.xy;
+            gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+          }`,
+        fragmentShader: `
+          varying vec2 v;
+          uniform float phase,heat;
+          uniform bool divine;
+          float hash(vec2 p){
+            vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
+            q+=dot(q,q.yzx+33.33);
+            return fract((q.x+q.y)*q.z);
+          }
+          float billow(vec2 p){
+            vec2 i=floor(p), f=fract(p);
+            f=f*f*(3.-2.*f);
+            return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),
+                       mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y)-.5;
+          }
+          void main(){
+            // The broad currents lean away from the waist, then sharpen
+            // into split tips. Advect the details faster than the envelope.
+            float y=v.y;
+            float x=v.x/(.8+.4*y);
+            float bend=billow(vec2(x*4.,y*4.8-phase));
+            float curl=x+.23*bend+.049*sin(y*13.-phase*2.8+x*7.);
+            float flame=billow(vec2(curl*10.,y*4.3-phase*1.55));
+            float fleck=billow(vec2(curl*27.+flame,y*10.-phase*2.6));
+            float wave=billow(vec2(x*12.+bend,y*22.-phase*2.55));
+            float grain=billow(vec2(curl*58.+wave,y*31.-phase*3.17));
+            float r=length(vec2(curl,(y-.41)*1.69));
+            float d=.59-r+.41*flame+.24*fleck+.11*bend+.15*wave+.088*grain;
+            float edge=smoothstep(-.055,.016,d);
+            float body=smoothstep(-.019,.42,d);
+            float spark=smoothstep(.07,.115,d)*(1.-smoothstep(.115,.16,d));
+            float halo=(1.-smoothstep(.38,.96,r))*(.84+.54*flame+.23*wave);
+            vec3 blue=divine?vec3(.28,.037,1.):vec3(.001,.136,1.);
+            vec3 cyan=divine?vec3(.39,.77,1.):vec3(.004,.97,1.);
+            vec3 col=mix(blue,cyan,clamp(edge*.54+body*.85,0.,1.));
+            col=mix(col,vec3(.94,1.,1.),clamp(body*body+.4*spark+.15*grain,0.,1.));
+            float fade=smoothstep(.0,.26,y)*(1.-smoothstep(.72,1.,y));
+            fade*=1.-smoothstep(.78,1.,abs(v.x));
+            gl_FragColor=vec4(col,heat*fade*min(1.,.64*halo+edge*.49+.25*body));
+            #include <colorspace_fragment>
+          }`,
+      }),
+    );
+    mesh.name = 'Charge plume';
+    mesh.renderOrder = 4;
+    return mesh;
+  }
+  function chargeGround() {
+    const mesh = new T.Mesh(
+      sigilPlane,
+      new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { phase: { value: 0 }, heat: { value: 0 }, tint: { value: new T.Color() } },
+        vertexShader: `
+          varying vec2 v;
+          void main(){
+            v=position.xy;
+            gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+          }`,
+        fragmentShader: `
+          varying vec2 v;
+          uniform float phase,heat;
+          uniform vec3 tint;
+          void main(){
+            float r=length(v);
+            float a=atan(v.y,v.x);
+            float wave=fract(phase);
+            float arc=.5+.5*sin(a*5.+phase*12.5664+sin(3.*a));
+            float d=r-.21-.76*wave-.026*arc;
+            float ring=(1.-smoothstep(.0,.026,abs(d)))*arc*sin(wave*3.14159);
+            float core=1.-smoothstep(.04,.8,r);
+            gl_FragColor=vec4(mix(tint,vec3(1.),ring+.12*core),heat*min(.9,.58*core+ring));
+            #include <colorspace_fragment>
+          }`,
+      }),
+    );
+    mesh.name = 'Charge footprint';
+    mesh.renderOrder = 2;
+    return mesh;
+  }
+  function charging(f, root, t, time) {
+    // Wind up with the stance and flare when energy starts to refill.
+    const divine = f.id === 1;
+    const surge = 1 - ease(0, 9, abs(t - 13));
+    const heat = ease(-2, 10, t);
+    const pulse = sin(0.37 * t);
+    const scale = 0.72 + 0.28 * heat + 0.085 * surge + 0.028 * pulse;
+    const flame = take('charge plume', chargePlume);
+    const u = flame.material.uniforms;
+    flame.position.copy(root.position);
+    flame.rotation.y = Math.atan2(
+      camera.position.x - root.position.x,
+      camera.position.z - root.position.z,
+    );
+    flame.scale.set(1.13 * scale, (divine ? 2.95 : 2.44) * scale, scale);
+    u.phase.value = (divine ? 0.074 : 0.101) * time + 7.2 * f.id;
+    u.heat.value = heat;
+    u.divine.value = divine;
+    const floor = take('charge ground', chargeGround);
+    floor.rotation.x = -pi / 2;
+    floor.position.copy(root.position).y += 0.026;
+    floor.scale.setScalar(1.24 * scale);
+    floor.material.uniforms.phase.value = t / 23;
+    floor.material.uniforms.heat.value = heat;
+    floor.material.uniforms.tint.value.setHex(divine ? 0xa177ff : 0x00ccff);
+    if (t < 22) dust(root.position, t / 22, 0.94, 83 + f.id);
+
+    const tint = divine ? lilac : aqua;
+    const height = divine ? 2.59 : 2.12;
+    const wind = time * (divine ? 0.026 : 0.043);
+    // Luminous brush streaks rise at different speeds, split off above
+    // the shoulders, then taper to fine points. All share the strip draw.
+    for (let i = 0; i < 37; i++) {
+      const u = (noise(i + 19) + t * (0.017 + 0.036 * noise(i + 5))) % 1;
+      const a = i * 2.4 + wind;
+      const radius = (0.29 + noise(i + 15) * 0.29 + u * u * 0.61) * scale;
+      const long = i < 15;
+      const width = long ? 0.044 + 0.033 * noise(i) : 0.009;
+      const size = long ? 0.46 + 0.45 * noise(i + 42) : 0.11 + 0.32 * noise(i);
+      const fade = heat * sin(pi * u);
+      const steps = long ? 10 : 2;
+      for (let j = 0; j <= steps; j++) {
+        const v = j / steps;
+        const angle = a + (long ? v * 0.71 + 0.18 * sin(7 * v - time * 0.19 + i) : 0);
+        const r = radius + v * v * (long ? 0.15 : 0.22);
+        const h = u * (height - size * 0.53) + size * v;
+        offset.set(r * cos(angle), h, r * sin(angle)).add(root.position);
+        tangent.set(-sin(angle), 0, cos(angle));
+        const w = width * sin(pi * v) * (1.31 - v);
+        pair(!j, offset, tangent, -w, w, tint, long ? 0 : fade, hot, 0.97 * fade);
+      }
+      if (i % 3 === 0) glint(offset, 0.011, 0.061, tint, fade);
+    }
+    // Short radial needles break through the slower vertical currents.
+    // Aim around the body instead of across the face.
+    camera.getWorldDirection(aim);
+    for (let i = 0; i < 24; i++) {
+      const u = (noise(i + 62) + t * (0.026 + 0.044 * noise(i))) % 1;
+      const angle = i * 2.4 + 0.7 * wind;
+      const lift = 0.85 * sin(6.9 * i);
+      axial.set(cos(angle), lift, sin(angle)).normalize();
+      tangent.crossVectors(axial, aim).normalize();
+      const length = (0.21 + 0.53 * noise(34 + i)) * (1 - u);
+      const alpha = heat * sin(pi * u);
+      offset.copy(root.position).addScaledVector(up, height * (0.39 + noise(i + 42) * 0.21));
+      offset.addScaledVector(axial, (0.19 + 1.16 * u) * scale);
+      pair(true, offset, tangent, 0, 0, tint, 0);
+      offset.addScaledVector(axial, length * 0.77);
+      pair(false, offset, tangent, -0.016, 0.011, tint, alpha, hot, alpha);
+      offset.addScaledVector(axial, length * 0.23);
+      pair(false, offset, tangent, 0, 0, hot, 0);
+    }
+    centre.copy(root.position).y += height * 0.51;
+    sprites.push({
+      kind: 'light',
+      p: centre.clone(),
+      color: divine ? '#a398ff' : '#14caff',
+      size: 1.42 * scale,
+      alpha: heat * (0.47 + 0.14 * surge + 0.045 * pulse),
+    });
   }
 
   // Ground seals and the time dial are analytic drawings. The outer ring
@@ -3036,26 +3321,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
       eyeMark(rig.bones.head.getWorldPosition(centre).addScaledVector(up, 0.64), age, fade);
     }
     const cast = f.id === 1 && (f.mode === 'barrage' || f.mode === 'nova');
-    if (f.mode === 'charge') {
-      const heat = ease(0, 15, t);
-      const col = [0xffb007, 0x50e7ff, 0xb073ff, 0xff3a15, 0xff9343][f.id];
-      aura(root, heat * 1.27, time, col);
-      centre.copy(root.position).y += 1;
-      orbitMotes(centre, 1.04, time, 24, heat, [lemon, aqua, lilac, cinder, brass][f.id], true);
-      if (t < 22) dust(root.position, t / 22, 0.83, 83 + f.id);
-      else dust(root.position, ((t - 22) % 38) / 38, 0.57, 72 + f.id);
-      const base = simple(ring, 'charging', col, heat * 0.52);
-      base.rotation.x = pi / 2;
-      base.position.copy(root.position).y += 0.031;
-      base.scale.setScalar(0.56 + 0.12 * sin(time * 0.23));
-      sprites.push({
-        kind: 'light',
-        p: centre.clone(),
-        size: 1.18,
-        color: colors[f.id],
-        alpha: 0.135 * heat,
-      });
-    }
+    if (f.mode === 'charge') charging(f, root, t, time);
+    if (!f.id && (f.mode === 'grab' || f.mode === 'throw')) grabBlade(f, rig, b, t);
     if (f.id === 1) {
       if (f.barrier > 0 && !b.cut) divineShell(root.position, f.barrier, time);
       if (!f.suppressed && (f.dodge > 0 || f.mode === 'guard')) instinct(root, f, time);
@@ -3143,7 +3410,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
           u,
         });
       }
-    } else if ((f.id !== 1 || f.suppressed) && f.mode === 'guard') {
+    } else if ((f.id !== 1 || f.suppressed) && guarding(f)) {
       const bubble = shield(root.position, 0.81, 0.98, 0x28d8ff);
       bubble.position.y += 1;
       bubble.scale.y = 1.04;
@@ -3169,6 +3436,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
         'snare',
         'pull',
         'riposte',
+        'grab',
+        'throw',
       ].includes(f.mode) &&
       f.mode !== 'super' &&
       f.mode !== 'nova' &&
@@ -3267,6 +3536,87 @@ window.makeEffects3D = function (scene, camera, rigs) {
     marker.material.uniforms.rival.value = rival;
     marker.material.uniforms.phase.value = 0.084 * time * (rival ? -1 : 1);
   }
+  // The reusable stamp echoes the four points of the palm seal. Dark ink
+  // keeps it legible on sunlit ground while the gold moves over the relief.
+  function sealMesh() {
+    const mesh = new T.Mesh(
+      sigilPlane,
+      new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { phase: { value: 0 }, stamp: { value: 0 } },
+        vertexShader: `
+          varying vec2 v;
+          void main(){
+            v=position.xy;
+            gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+          }`,
+        fragmentShader: `
+          varying vec2 v;
+          uniform float phase,stamp;
+          void main(){
+            float r=length(v);
+            float px=clamp(.65*fwidth(r),.001,.036);
+            float a=atan(v.y,v.x+.00001);
+            float x=min(abs(v.x),abs(v.y)), y=max(abs(v.x),abs(v.y));
+            // Four tapered brush arcs. The smaller streaks break off like
+            // dry ink at the end of each stroke.
+            float turn=fract(a*.63662+.5);
+            float edge=r-.744-.032*turn-.004*sin(59.*a);
+            float rim=max(abs(edge)-.056*(1.-turn),.078-x);
+            float trim=max(abs(r-.843+.019*turn)-.008,.198-x);
+            float spear=max(abs(y+.84*x-.54)-.096+.22*x,x-.247);
+            float stone=abs(y-.735)+x-.103;
+            float core=abs(x+y-.199)-.041;
+            float d=min(min(rim,trim),min(core,min(stone,spear)));
+            float ink=1.-smoothstep(.016-px,.028+px,d);
+            float gold=1.-smoothstep(-px,px,d);
+            float glint=pow(max(0.,cos(a*2.-phase)),12.);
+            float sparks=1.-smoothstep(.02,.076,abs(x+y-.048));
+            float wave=exp(-55.*abs(r-.95+.73*stamp))*stamp;
+            float halo=(.24+.34*glint+.35*stamp)*exp(-16.*abs(edge));
+            vec3 hue=mix(vec3(1.,.25,.002),vec3(1.,.91,.092),.5+.5*cos(a*4.+phase));
+            vec3 col=mix(vec3(.065,.009,.004),hue,gold);
+            float flash=gold*(.54*glint+.42*stamp);
+            float accent=clamp(max(flash,sparks)+wave,0.,1.);
+            col=mix(mix(vec3(1.,.48,.003),col,ink),vec3(1.,1.,.69),accent);
+            float coverage=max(max(.95*ink,sparks),halo+.57*wave);
+            gl_FragColor=vec4(col,min(1.,coverage)*(1.-smoothstep(.94,1.,r)));
+            #include <colorspace_fragment>
+          }`,
+      }),
+    );
+    mesh.name = 'Flying Raijin ground seal';
+    mesh.renderOrder = 4;
+    return mesh;
+  }
+  function groundSeal(seal, time) {
+    const age = max(0, time - seal.born);
+    const stamp = 1 - ease(0, 21, age);
+    const pulse = 0.5 + 0.5 * sin(age * 0.084);
+    const mesh = take('groundSeal', sealMesh);
+    mesh.position.set(seal.x / meter, 0.025, seal.z / meter);
+    mesh.rotation.x = -pi * 0.5;
+    mesh.scale.setScalar(0.94 + 0.19 * stamp);
+    mesh.material.uniforms.phase.value = age * 0.051;
+    mesh.material.uniforms.stamp.value = stamp;
+    // The floating gold motes stay visible when looking low across the floor.
+    for (let i = 0; i < 12; i++) {
+      const angle = i * 2.4 + age * 0.022;
+      const u = (noise(i + 5) + age * 0.017) % 1;
+      const r = 0.62 - 0.18 * u + 0.16 * stamp;
+      offset.set(r * cos(angle), u * (0.52 + 0.85 * stamp), r * sin(angle)).add(mesh.position);
+      glint(offset, 0.011 + stamp * 0.01, 0.045 + stamp * 0.12, goldEdge, sin(pi * u));
+    }
+    glint(mesh.position, 0.037, 0.18 + 0.06 * pulse + 0.61 * stamp, lemon, 0.96);
+    sprites.push({
+      kind: 'light',
+      p: mesh.position.clone(),
+      color: '#ffb310',
+      size: 0.56 + 0.84 * stamp,
+      alpha: 0.25 + 0.09 * pulse + 0.5 * stamp,
+    });
+  }
   function plantedBlades(anchors, time) {
     if (!anchors?.length) return;
     bladeFrustum.setFromProjectionMatrix(
@@ -3334,11 +3684,57 @@ window.makeEffects3D = function (scene, camera, rigs) {
       glint(offset, 0.008, 0.034 + entry * 0.057, goldEdge, fade * sin(pi * d));
     }
   }
-  function bladeWake(s, time) {
+  // This is the visual handoff from the right wrist to the opponent's
+  // chest. It never spawns a second hit, mark or usable ground blade.
+  function grabBlade(f, rig, b, t) {
+    const caught = f.mode === 'throw';
+    if ((!caught && t < 6) || t >= 18 || b.cut || b.rewind || !rig.kunai) return;
+    const rival = b.p.find((r) => r.id !== f.id);
+    const target = b.mirror?.target.id === f.id ? rigs.mirror : rigs[rival.id];
+    const axis = f.axis ?? b.axis;
+    aim.set(axis.x * f.face, 0, axis.z * f.face);
+    const reach = grabReach(f.id) / meter;
+    if (
+      target?.root.visible &&
+      target.bones?.chest &&
+      (caught || target.root.position.distanceTo(rig.root.position) <= reach + 0.03)
+    ) {
+      target.bones.chest.getWorldPosition(centre);
+      centre.y += 0.041;
+    } else {
+      centre.copy(rig.root.position).addScaledVector(aim, reach).y += 1.22;
+    }
+    // Keep the tip just inside the robe even while the victim recoils.
+    centre.addScaledVector(aim, -0.46);
+    if (!caught) {
+      rig.kunai.getWorldPosition(point);
+      point.lerp(centre, min(1, (t - 6) / (GRAB_CONTACT - 6)));
+      point.addScaledVector(aim, max(0, t - GRAB_CONTACT) * 0.39);
+      bladeWake({ mode: 'shot', age: t - 6 }, t, 1 - ease(14, 18, t));
+      return;
+    }
+    const blade = bladeObject();
+    blade.position.copy(centre);
+    blade.quaternion.setFromUnitVectors(up, aim);
+    blade.rotateY(1.7);
+    blade.scale.setScalar(1.29);
+    const flare = 1 - ease(0, 8, min(t, 18 - t));
+    tip.copy(centre).addScaledVector(aim, -0.17);
+    glint(tip, 0.012 + 0.012 * flare, 0.079 + 0.096 * flare, lemon, 1);
+    sprites.push({
+      kind: 'light',
+      p: tip.clone(),
+      color: '#ffc010',
+      size: 0.27 + 0.17 * flare,
+      alpha: 0.41 + 0.51 * flare,
+    });
+  }
+
+  function bladeWake(s, time, fade = 1) {
     const blade = bladeObject();
     const single = s.mode === 'shot';
     blade.position.copy(point);
-    blade.scale.setScalar(1.29);
+    blade.scale.setScalar(1.29 * fade);
     blade.quaternion.setFromUnitVectors(up, aim);
     blade.rotateY(time * 0.17);
     normal.crossVectors(aim, up);
@@ -3346,7 +3742,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     normal.normalize();
     lateral.crossVectors(normal, aim).normalize();
     const length = min(single ? 1.74 : 1.21, ((s.age ?? 0) + 0.25) * 0.27);
-    const strength = single ? 1 : 0.76;
+    const strength = (single ? 1 : 0.76) * fade;
     for (let j = 0; j < 4; j++) {
       for (let i = 0; i <= 14; i++) {
         const v = i / 14;
@@ -3366,7 +3762,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
           -w,
           w * 0.63,
           goldEdge,
-          0.18 * arc,
+          0.18 * arc * fade,
           j ? lemon : hot,
           strength * (1 - v),
         );
@@ -3378,7 +3774,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
         .copy(point)
         .addScaledVector(aim, -length * v)
         .addScaledVector(lateral, 0.29 * (noise(i + 7) - 0.5));
-      glint(offset, 0.006, 0.034, lemon, sin(pi * v));
+      glint(offset, 0.006, 0.034, lemon, sin(pi * v) * fade);
     }
   }
 
@@ -4023,6 +4419,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
         for (const a of fooled.falseBlades ?? []) blades.push({ ...a, owner: fooled, life: 21 });
       }
       plantedBlades(blades, time);
+      const mark = b.p.find((f) => !f.id && f !== hiddenCaster)?.groundSeal;
+      if (mark && !b.ending && b.phantomAge == null) groundSeal(mark, time);
       const sub = b.stop ? 0 : time - b.time;
       for (const s of b.shots) projectile(s, time, sub);
       const preview = b.gravityKit && typeof swapPreview === 'function' && swapPreview(b);
@@ -4463,29 +4861,29 @@ window.makeEffects3D = function (scene, camera, rigs) {
     }
     // Collapsing the flash on re-entry uncovers the new pose quickly.
     const burn = 1 - ease(8.18, 10.9, age);
-    if (burn > 0.001) {
-      const beat = max(lift, land);
-      const breath = 0.96 + 0.04 * sin(age * 2.54);
-      const half = 0.77 + 0.23 * run;
-      c.globalAlpha = burn;
-      c.scale(r * breath, r * breath);
-      glow(0, 0, 221 * half, '#ff8500', 0.89, 135);
-      glow(0, 0, 172 * half, '#ffda08', 0.97, 98);
-      glow(0, 0, 125, '#fff026', 1, 46);
-      glow(0, 0, 34, '#fff67c', 0.94, 131);
-      const v = 119 + 48 * beat;
-      ribbon(0, -v, pi / 2, 2 * v, 6.9, '#ffe124');
-      ribbon(0, -v * 0.86, pi / 2, v * 1.72, 2.68, '#fffff6');
-      c.save();
-      c.rotate(0.59 + 0.07 * sin(age));
-      ribbon(-71, 0, 0, 142, 3.7, '#ffe641');
-      ribbon(-67, 0, 0, 128, 1.62, '#fffff1');
-      c.restore();
-      c.scale((1.15 + beat * 0.35) * half, 1.54 + 0.43 * beat);
-      flashBlade();
-      glow(0, 0, 46, '#fffffc', 0.98, 17);
-    }
+    if (burn > 0.001) dashFlare(r, age, max(lift, land), burn, run);
     c.restore();
+  }
+  function dashFlare(r, age, beat, burn, run) {
+    const breath = 0.96 + 0.04 * sin(age * 2.54);
+    const half = 0.77 + 0.23 * run;
+    c.globalAlpha = burn;
+    c.scale(r * breath, r * breath);
+    glow(0, 0, 221 * half, '#ff8500', 0.89, 135);
+    glow(0, 0, 172 * half, '#ffda08', 0.97, 98);
+    glow(0, 0, 125, '#fff026', 1, 46);
+    glow(0, 0, 34, '#fff67c', 0.94, 131);
+    const v = 119 + 48 * beat;
+    ribbon(0, -v, pi / 2, 2 * v, 6.9, '#ffe124');
+    ribbon(0, -v * 0.86, pi / 2, v * 1.72, 2.68, '#fffff6');
+    c.save();
+    c.rotate(0.59 + 0.07 * sin(age));
+    ribbon(-71, 0, 0, 142, 3.7, '#ffe641');
+    ribbon(-67, 0, 0, 128, 1.62, '#fffff1');
+    c.restore();
+    c.scale((1.15 + beat * 0.35) * half, 1.54 + 0.43 * beat);
+    flashBlade();
+    glow(0, 0, 46, '#fffffc', 0.98, 17);
   }
   function sealStamp(piece, pos) {
     const { u, seed } = piece;
@@ -4872,8 +5270,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
     disk(0.14, '#080411');
     c.restore();
   }
-  // Three gold points frame the selected blade. A distant escape may be
-  // behind the camera, in which case the same point guides the player back.
+  // Three points frame a blade, four match the permanent seal. Keep the
+  // offscreen arrow attached to the warp location even behind the camera.
   function warpMarker(blade, b, time) {
     const pos = bladeScreen(blade, b.stop ? 0 : time - b.time);
     const side = (b.split ? 320 : 640) - 36;
@@ -4894,13 +5292,14 @@ window.makeEffects3D = function (scene, camera, rigs) {
       c.translate(pos.x, pos.y);
       c.scale(scale, scale);
       c.rotate(-pi / 2 + 0.11 * sin(time * 0.091));
-      for (let i = 0; i < 3; i++) {
-        crescent(21, 0.18, 1.73, 2.8, '#391509');
-        crescent(21, 0.23, 1.62, 1.4, '#ffda47');
+      const points = blade.seal ? 4 : 3;
+      for (let i = 0; i < points; i++) {
+        crescent(21, 0.18, tau / points - 0.36, 2.8, '#391509');
+        crescent(21, 0.23, tau / points - 0.47, 1.4, '#ffda47');
         poly('#391509', 12, 0, 26, -7, 23, 0, 26, 7);
         poly('#ffbb13', 15, 0, 23, -4, 21, 0, 23, 4);
         poly('#fff9c4', 15, 0, 23, -4, 21, 0);
-        c.rotate(tau / 3);
+        c.rotate(tau / points);
       }
     }
     c.restore();
@@ -4980,6 +5379,13 @@ window.makeEffects3D = function (scene, camera, rigs) {
         goldFlash(piece, pos);
       } else if (kind === 'burst') {
         contactBloom(piece, pos);
+      } else if (kind === 'stepFlare') {
+        c.save();
+        c.translate(x, y);
+        // A slender moving glint opens to the full cross flare at either end.
+        c.scale(0.76 + 0.22 * piece.beat, 0.48 + 0.38 * piece.beat);
+        dashFlare(scale, piece.age, piece.beat, piece.burn, piece.run);
+        c.restore();
       } else if (kind === 'dashWake') {
         dashLight(piece, pos);
       } else if (kind === 'seal') {

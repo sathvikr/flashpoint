@@ -6,6 +6,15 @@ const sign = (x) => (x < 0 ? -1 : 1),
   random = (n) => Math.random() * n;
 const names = ['Minato', 'Whis', 'Sasuke', 'Itachi', 'Obito'],
   colors = ['#ffbf38', '#70efff', '#ae92ff', '#f05356', '#ff9343'];
+const meterName = (id) => (id === 1 ? 'Ki' : 'Chakra');
+const GRAB_CONTACT = 10,
+  GRAB_END = 27;
+const GUARD_DASH_TICKS = 14,
+  ARC_TICKS = 22,
+  TIRED_TICKS = 42,
+  THROW_TICKS = 46;
+const grabReach = (id) => (id === 0 ? 295 : 204);
+const guarding = (f) => f.mode === 'guard' || f.mode === 'guardDash';
 // Camera cuts, poses and the name brush share the same simulation clock.
 const ENTRANCE_TICKS = 29;
 function openingSeat(b) {
@@ -46,7 +55,11 @@ const inCombo = (a, b) =>
       !!b.move &&
       (b.connected || ['kick', 'cross', 'finish', 'barrage'].includes(b.mode))));
 const BLINK_TICKS = 3;
-const DANCE_COST = 3;
+const DANCE_COST = 3,
+  DANCE_DAMAGE = 3,
+  DANCE_REACH = 800,
+  DANCE_RELINK = 13;
+const SPECIAL_STARTUP_INV = 14;
 const danceTiming = [9, 10, 19, 217, 2, 0];
 const REWIND_COST = 90,
   REWIND_TICKS = 3 * 60,
@@ -354,6 +367,11 @@ class Actor {
   set(m, keepTravel = false) {
     if (this.raijinRoute) delete this.raijinRoute;
     if (this.dance) delete this.dance;
+    if (this.mode === 'throw' || this.mode === 'caught') {
+      delete this.thrower;
+      delete this.throwCrossed;
+    }
+    if (this.mode === 'guardDash') delete this.stepLane;
     this.mode = m;
     if (this.id === 4) this.feint = false;
     if (this.nearUntil) delete this.nearUntil;
@@ -377,6 +395,8 @@ class Actor {
   // Only the visual rig disappears during the travelling flash. Collision,
   // camera tracking and arrival remain tied to the actual dash path.
   get flashStep() {
+    if (this.mode === 'guardDash' && this.stepLane?.arc)
+      return !this.id && this.t >= 3 && this.t < 16;
     return this.id === 0 && this.mode === 'dash' && !this.tagged && this.t >= 1 && this.t < 8;
   }
   get move() {
@@ -514,6 +534,10 @@ class Battle {
     this.raijinRoutes = true;
     this.forestLine = true;
     this.flashDance = true;
+    this.guardKit = true;
+    this.escapeKit = true;
+    this.arcDash = true;
+    this.flashPriority = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -819,6 +843,19 @@ class Battle {
     let press = '';
     const neutral = { dir: 0, depth: 0, press: '' };
     if (a.dance && !a.broken) return { ...neutral, dance: true };
+    if (
+      this.guardKit &&
+      !double &&
+      !a.stun &&
+      !a.move &&
+      !a.airborne &&
+      (b.mode === 'tired' || (b.mode === 'guard' && b.guard > 23)) &&
+      a.mode !== 'grab' &&
+      d <= grabReach(a.id) &&
+      b.t >= [18, 10, 5][lv] &&
+      pick() < 0.13
+    )
+      return { ...neutral, guard: true, press: 'grab' };
     if (a.riftAxis || b.riftAxis) {
       if (a.energy < 85) return { ...neutral, charge: true };
       if (a.riftAxis && a.riftEscape < KAMUI_SOLO - 75) return { ...neutral, press: 'step' };
@@ -985,7 +1022,10 @@ class Battle {
         !a.id &&
         r < 0.32 &&
         a.energy >= DANCE_COST &&
-        this.anchors.some((p) => p.owner === a && (b.mark || separation(p, b) < 350))
+        this.anchors.some(
+          (p) =>
+            p.owner === a && (b.mark || separation(p, b) < (this.escapeKit ? DANCE_REACH : 350)),
+        )
       )
         return { ...neutral, press: 'barrage', dance: true };
       else if (canTag(a, b) && !b.mark && r < 0.34 + 0.07 * lv) press = 'shot';
@@ -1074,6 +1114,24 @@ class Battle {
   buffer(a, input, combo) {
     if (a.mindPause || a.phantom || (this.rinneganBreak && a.tsuku)) return;
     if (a.riftAxis && input.press !== 'step') return;
+    if (this.guardKit && (a.mode === 'tired' || a.mode === 'grab')) return;
+    if (input.press === 'grab' || input.press === 'guardDash') {
+      if (
+        !this.guardKit ||
+        a.flight ||
+        a.airborne ||
+        a.mode === 'down' ||
+        (a.stun && !a.veil && !guarding(a)) ||
+        (a.move && !a.veil)
+      )
+        return;
+      a.followUps.length = 0;
+      a.ttl = 14;
+      a.queue = input.press;
+      a.queuedDir = input.dir || 0;
+      a.queuedDepth = input.depth || 0;
+      return;
+    }
     if (a.dance && !a.broken) {
       // A release during hit-stop still ends the loop. Preserve the
       // current paid swing and accept follow-ups even with W held.
@@ -1083,6 +1141,7 @@ class Battle {
       if (input.press === 'barrage') input = { ...input, press: 'super' };
       if (input.press === 'step') {
         a.cancelDir = input.dir || 0;
+        if (this.escapeKit) a.sealFallback = true;
         a.ttl = a.followUps.length = 0;
         return;
       }
@@ -1118,6 +1177,7 @@ class Battle {
       // reinterpret it as an ordinary warp or trigger a second jump.
       if (!a.id && a.hp > 0 && a.mode !== 'down' && !(a.mode === 'dash' && a.tagged)) {
         a.cancelDir = input.dir || 0;
+        if (this.escapeKit) a.sealFallback = true;
         a.ttl = a.followUps.length = 0;
       }
       return;
@@ -1150,6 +1210,7 @@ class Battle {
           a.ttl = a.followUps.length = 0;
         }
         a.cancelDir = input.dir || 0;
+        if (this.escapeKit && !a.id) a.sealFallback = input.press === 'step';
         return;
       }
     }
@@ -1403,6 +1464,12 @@ class Battle {
       return true;
     });
   }
+  needMeter(a, cost, legacyChakra = false) {
+    // Older clients include the exact notice in their network checksum.
+    // The HUD can still localize that legacy unit without mutating it.
+    const unit = this.guardKit ? meterName(a.id).toUpperCase() : legacyChakra ? 'CHAKRA' : 'KI';
+    return 'NEED ' + cost + ' ' + unit;
+  }
   refuse(a, text) {
     a.notice = text;
     a.noticeTime = 58;
@@ -1416,6 +1483,7 @@ class Battle {
       a.id ||
       !a.hp ||
       a.mode === 'down' ||
+      (this.guardKit && ['tired', 'grab', 'throw', 'caught'].includes(a.mode)) ||
       a.suppressed ||
       a.tsuku ||
       a.mindPause ||
@@ -1476,6 +1544,66 @@ class Battle {
       );
     });
   }
+  canEscapeTag(a, b) {
+    // A clean palm during a close exchange may reach through the small
+    // knockback of the incoming blow. Don't target a hidden body.
+    return (
+      !a.id &&
+      !b.mark &&
+      b.hp > 0 &&
+      !vanished(b) &&
+      !b.phaseTicks &&
+      !b.inv &&
+      !b.barrier &&
+      !guarding(b) &&
+      b.mode !== 'down' &&
+      (canTag(a, b) || (a.mode === 'hit' && separation(a, b) <= 285 && Math.abs(a.y - b.y) < 160))
+    );
+  }
+  placeEscapeSeal(a, b) {
+    a.ttl = 0;
+    if (this.canEscapeTag(a, b)) {
+      b.mark = true;
+      this.effect('seal', b.x, b.y + 195, this.direction(a, b), colors[0], 1, 24, b.z);
+      Sound.play('kunai', this.pan(b.x));
+      return;
+    }
+    if (a.groundSeal) return this.refuse(a, 'ON YOUR SEAL');
+    // The field belongs to this arena. Keep it independent of consumable
+    // weapons and immutable so predictions can restore an earlier frame.
+    a.groundSeal = { x: a.x, z: a.z, y: 0, seal: true, born: this.time };
+    a.notice = 'GROUND SEAL SET';
+    a.noticeTime = 43;
+    Sound.play('kunai', this.pan(a.x));
+  }
+  escapeTarget(a, planted, direct, groundOnly) {
+    const rival = this.targetFor(a, this.p[a === this.p[0] ? 1 : 0]);
+    const foe = rival.riftOrigin || rival;
+    // Only a deliberate, safe single throw is an offensive exception.
+    // Walking sideways must never override a panic escape or its preview.
+    const pressure =
+      groundOnly ||
+      separation(a, foe) <= 355 ||
+      (!rival.riftAxis && (rival.move || rival.mode === 'grab' || this.swapPressure(a, rival))) ||
+      this.exposedLanding(a, a, rival);
+    if (direct && !pressure && !this.exposedLanding(a, direct, rival)) return direct;
+    if (a.groundSeal && separation(a, a.groundSeal) >= 85) planted.push(a.groundSeal);
+    let best = null;
+    let bestDistance = -1;
+    let unsafe = true;
+    for (const p of planted) {
+      if (separation(a, p) <= 1) continue;
+      const danger = this.exposedLanding(a, p, rival);
+      if (!unsafe && danger) continue;
+      const distance = Math.round(separation(p, foe) * 1000);
+      if ((unsafe && !danger) || distance > bestDistance) {
+        best = p;
+        bestDistance = distance;
+        unsafe = danger;
+      }
+    }
+    return best || null;
+  }
   raijinTarget(a, blades, direct, groundOnly) {
     const rival = this.targetFor(a, this.p[a === this.p[0] ? 1 : 0]);
     // Never use an unseen body as a position sensor through Kamui.
@@ -1519,6 +1647,8 @@ class Battle {
     // Only Minato aiming his own warp can select a remembered landing.
     // Sasuke's object swaps and other physical interactions see real blades.
     if (a.falseSecurity && a.falseBlades) planted.push(...a.falseBlades);
+    if (this.escapeKit && this.smartRaijin && !a.id && !this.film)
+      return this.escapeTarget(a, planted, direct, groundOnly);
     const blades = flying.concat(planted.filter((p) => separation(p, a) > 1));
     if (!blades.length) return planted[0] ?? null;
     // A/D explicitly select the leftmost or rightmost usable point
@@ -1742,19 +1872,57 @@ class Battle {
     }
     return { near, far, count };
   }
+  // W+I owns attack clashes from the paid startup through the last
+  // active frame. Derive it from the move so a breaker, counter or
+  // follow-up removes priority immediately, even during rollback.
+  hasFlashPriority(f) {
+    if (!this.flashPriority || this.film || f.id !== 0 || !f.tagged || f.broken || f.suppressed)
+      return false;
+    if (f.mode === 'barrage') return f.t <= f.move[1];
+    if (!f.dance || f.mode !== 'dance') return false;
+    if (f.t <= danceTiming[1]) return true;
+    // The next cut starts on tick 13. Bridge the two transition ticks
+    // only while there is actually another cut to chain.
+    return (
+      f.t < DANCE_RELINK &&
+      f.slice !== 3 &&
+      !f.dance.released &&
+      !f.ttl &&
+      f.energy >= DANCE_COST &&
+      this.anchors.some((p) => p.owner === f && !p.shuriken && !p.decoy)
+    );
+  }
+  // A special's opening protection can lose a clash. Defensive invulnerability
+  // from an evade, escape or riposte still works against the strike.
+  flashClash(a, b) {
+    return (
+      b.inv > 0 &&
+      specials.includes(b.mode) &&
+      b.t < SPECIAL_STARTUP_INV &&
+      this.hasFlashPriority(a)
+    );
+  }
   danceBlink(a, b, p) {
     this.blink(a, p.x, p.y || 0, p.z);
-    // Unlike a dash, a slash leaves him exposed the instant he appears.
+    // The blink timer and attack priority have separate lifetimes.
     a.inv = a.hidden;
     this.orient();
     a.aim = this.attackAxis(a);
     a.face = this.direction(a, b);
   }
   startDancePass(a, b, held) {
-    const { far, count } = this.danceBlades(a, b);
+    const { near, far, count } = this.danceBlades(a, b);
     if (!far || a.suppressed || vanished(b)) return false;
+    // Once the first cut connects, allow enough slack for the stagger
+    // from that cut. A clean escape or a new route uses the normal limit.
+    const linked = a.dance && a.connected && b.mode === 'hit' && b.stun > 0;
+    const reach = DANCE_REACH + (linked ? 100 : 0);
+    if (this.escapeKit && !b.mark && separation(near, b) > reach + 0.001) {
+      this.refuse(a, 'NO KUNAI IN REACH');
+      return false;
+    }
     if (a.energy < DANCE_COST) {
-      this.refuse(a, 'NEED ' + DANCE_COST + ' KI');
+      this.refuse(a, this.needMeter(a, DANCE_COST));
       return false;
     }
     const turn = a.dance ? a.dance.turn + 1 : 0;
@@ -1767,7 +1935,9 @@ class Battle {
       returning: count > 1 || !!b.mark,
       released: !held,
     };
-    a.slice = count === 1 ? 3 : turn % 3;
+    // Finish on the last full slash before the shared 22 HP exchange cap.
+    const finish = count === 1 || (this.escapeKit && b.exposure + 2 * DANCE_DAMAGE > 22);
+    a.slice = finish ? 3 : turn % 3;
     a.tagged = true;
     a.energy -= DANCE_COST;
     a.ttl = a.noticeTime = a.followUps.length = 0;
@@ -1799,6 +1969,26 @@ class Battle {
         this.danceBlink(a, b, near);
       }
     }
+    if (this.escapeKit && a.t === 4 && !marked) {
+      const gap = separation(a, b);
+      // Recheck after the outbound blink. Leave room for ordinary movement
+      // between ticks, while still allowing a deliberate long-range escape.
+      if (gap > DANCE_REACH + 120) return this.breakCombo(a);
+      if (gap > 207) {
+        a.dance = { ...a.dance, chasing: true };
+        this.effect(
+          'flashDash',
+          a.x,
+          a.y + 125,
+          this.direction(a, b),
+          colors[0],
+          0.7,
+          10,
+          a.z,
+        ).pursuit = true;
+        this.effect('dust', a.x, a.y + 5, a.face, colors[0], 0.64, 12, a.z).actorId = 0;
+      }
+    }
     if (a.t === a.contactTick - 2) Sound.play('swing', this.pan(a.x));
     if (a.t <= 4 || a.t > a.contactTick) {
       a.vx = a.vz = 0;
@@ -1808,6 +1998,16 @@ class Battle {
     // across the field. A rival who leaves the blade behind can escape.
     const gap = separation(a, b);
     a.face = this.direction(a, b);
+    if (this.escapeKit) {
+      // Cover most of the gap before the active frame, leaving one tick
+      // for a small correction. The chase uses actual ground movement.
+      const chase = a.dance.chasing;
+      const weight = chase ? [0.26, 0.43, 0.73, 0.95, 1][a.t - 5] : 1 / (a.contactTick + 1 - a.t);
+      a.vx =
+        a.face * clamp((gap - 112) * weight, 0, chase ? (a.t === a.contactTick ? 32 : 260) : 48);
+      a.vz = marked ? 0 : a.side * (turn % 2 ? -1 : 1) * [8, 13, 8, 3, 0][a.t - 5];
+      return;
+    }
     a.vx = a.face * clamp((gap - 108) / (a.contactTick + 1 - a.t), 0, 46);
     const curve = turn % 2 ? -0.6 : 0.17;
     a.vz = marked || gap > 340 || a.t === a.contactTick ? 0 : a.side * curve * Math.min(90, gap);
@@ -1989,7 +2189,7 @@ class Battle {
       }
       a.vx = t >= 5 && t <= 20 ? a.face * clamp(separation(a, b) - 108, 0, 49) : 0;
     }
-    if (a.id === 2 && m === 'barrage' && !vanished(b)) {
+    if (a.id === 2 && m === 'barrage' && !vanished(b) && !this.hasFlashPriority(b)) {
       const pass = flashPasses.findIndex((p) => p.blink === t);
       if (pass >= 0) {
         a.slice = pass;
@@ -2062,7 +2262,12 @@ class Battle {
     this.action = a;
     this.cut = 38;
     Sound.play('charge');
-    const sealed = a.mark;
+    const sealed = a.mark || !!opponent.groundSeal;
+    if (opponent.groundSeal) {
+      const p = opponent.groundSeal;
+      this.effect('unseal', p.x, 12, a.face, colors[1], 1.15, 24, p.z);
+      delete opponent.groundSeal;
+    }
     // Erase the current threats at cast time. Returned bolts already belong
     // to Whis. New kunai thrown after the rewind behave normally.
     // Clear every warp point, but sample at most 48 ground flashes so a
@@ -2092,7 +2297,7 @@ class Battle {
     );
     for (const p of erased)
       this.effect('unseal', p.x, p.y ?? 12, a.face, colors[1], p.y == null ? 1 : 0.8, 24, p.z);
-    if (sealed) this.effect('unseal', a.x, a.y + 165, a.face, colors[1], 1.35, 24, a.z);
+    if (a.mark) this.effect('unseal', a.x, a.y + 165, a.face, colors[1], 1.35, 24, a.z);
     a.mark = false;
     const cleared =
       opponent.id === 2 && erased.length
@@ -2189,7 +2394,7 @@ class Battle {
       const gap = separation(zone, b) - (rift ? 92 : fieldRadius);
       const height = Math.abs(zone.y - b.y) - (rift ? 163 : 94);
       const damage = rift ? 7 : zone.age < 5 ? 10 : 5;
-      if (b.inv || gap > 0 || height > 0) {
+      if (b.inv || this.hasFlashPriority(b) || gap > 0 || height > 0) {
         // A fresh flame or the last frame of an unspent rift is one attack.
         // Walking along the edge of a lingering fire cannot build the counter.
         if (
@@ -2404,6 +2609,8 @@ class Battle {
       kind = a.cancelSwap;
     delete a.cancelSwap;
     a.cancelDir = null;
+    const sealFallback = a.sealFallback;
+    delete a.sealFallback;
     if (a.mode === 'down' || !a.hp || (!a.id && a.suppressed)) return false;
     const hit = a.mode === 'hit';
     if (a.id === 2 && vanished(b) && kind !== 'selfSwap') {
@@ -2413,7 +2620,7 @@ class Battle {
     if (a.id === 2) {
       const cost = this.swapCost();
       if (a.swapCD || a.energy < cost) {
-        a.notice = a.swapCD ? 'SWAP RECHARGING' : 'NEED ' + cost + ' KI';
+        a.notice = a.swapCD ? 'SWAP RECHARGING' : this.needMeter(a, cost);
         a.noticeTime = 50;
         return false;
       }
@@ -2463,6 +2670,11 @@ class Battle {
     const blade = a.id === 1 ? null : this.bladeTarget(a, true, direction);
     if (blade?.decoy) {
       this.releaseSecurity(a);
+      return false;
+    }
+    if (!a.id && !blade && sealFallback) {
+      // Place a mark without buying a free hit-stun reset or stealing a turn.
+      this.placeEscapeSeal(a, b);
       return false;
     }
     if (a.id ? a.barrierCD : !blade) {
@@ -2781,7 +2993,7 @@ class Battle {
       a.mode === 'reform' ||
       (a.veil || a).energy < FLIGHT_COST
     ) {
-      if (!a.veil) this.refuse(a, 'NEED 20 KI');
+      if (!a.veil) this.refuse(a, this.needMeter(a, FLIGHT_COST));
       if (a.falseSecurity && a.energy < FLIGHT_COST) this.releaseSecurity(a);
       return false;
     }
@@ -2892,6 +3104,8 @@ class Battle {
     if (!guard) f.guardLatch = false;
     if (
       !guard ||
+      (this.guardKit &&
+        (f.mode === 'grab' || input.press === 'grab' || (f.ttl && f.queue === 'grab'))) ||
       f.guardLatch ||
       f.suppressed ||
       f.tsuku ||
@@ -3028,6 +3242,10 @@ class Battle {
         zones: this.zones,
         scars: this.scars,
       };
+      if (b.groundSeal) {
+        this.outside.groundSeal = b.groundSeal;
+        delete b.groundSeal;
+      }
       this.realm = this.kamuiUpdate ? KAMUI_SHARED : 480;
       this.anchors = [];
       this.shots = [];
@@ -3039,6 +3257,8 @@ class Battle {
       this.shots = this.outside.shots.map(copy);
       this.zones = this.outside.zones.map(copy);
       this.scars = this.outside.scars;
+      if (this.outside.groundSeal) b.groundSeal = this.outside.groundSeal;
+      else delete b.groundSeal;
       this.outside = null;
       if (this.kamuiUpdate) a.kamuiCD = Math.max(1, KAMUI_SHARED - this.realm);
       this.realm = 0;
@@ -3058,6 +3278,249 @@ class Battle {
     this.shake = 5;
     Sound.play('warp', this.pan(a.x));
   }
+  // Choose the lane once, before the combat axis starts to turn. In a
+  // mixed-version room use the original fixed-vector guard step.
+  guardStep(a, b, input) {
+    const reference = a.steering || this.moveAxis;
+    a.set('guardDash');
+    a.cd = 22;
+    a.ttl = a.followUps.length = 0;
+    if (this.arcDash) {
+      const side = input.dir || 0;
+      const center = b.riftOrigin || b;
+      const d = separation(a, center);
+      const x = d > 1 ? (a.x - center.x) / d : -a.face * this.axis.x;
+      const z = d > 1 ? (a.z - center.z) / d : -a.face * this.axis.z;
+      // side is already camera-relative. Convert to a signed tangent
+      // once, including when the fighters have traded places.
+      let turn = side * sign(x * reference.x + z * reference.z);
+      const retreat = input.depth > 0;
+      a.backpedal = retreat;
+      if (side) {
+        a.steering = reference;
+        // If a wall leaves less than one body width on the requested
+        // side, use the open shoulder instead of crossing through a body.
+        const clear = (s) => {
+          const px = center.x - z * s * 135,
+            pz = center.z + x * s * 135;
+          return px === onStage(px) && pz === depthLimit(pz);
+        };
+        if (!retreat && !clear(turn) && clear(-turn)) turn = -turn;
+      }
+      a.stepLane = {
+        arc: true,
+        side,
+        turn,
+        retreat,
+        x,
+        z,
+        d,
+        cx: center.x,
+        cz: center.z,
+        forward: input.depth < 0,
+      };
+      if (!a.id) {
+        const flash = this.effect(
+          'flashDash',
+          a.x,
+          a.y + 125,
+          retreat ? -a.face : a.face,
+          colors[0],
+          1,
+          28,
+          a.z,
+        );
+        flash.guarded = true;
+        flash.path = [];
+      }
+    } else a.stepLane = this.walkVector(a, b, input, 1);
+    this.effect('dust', a.x, 5, a.face, colors[a.id], 0.86, 17, a.z).actorId = a.id;
+    Sound.play('dash', this.pan(a.x));
+    this.glide(a, b);
+  }
+  glide(a, b) {
+    const lane = a.stepLane;
+    if (lane.arc) return this.sweepGuard(a, b, lane);
+    const speed = 5 + 34 * (1 - easeUnit(a.t / GUARD_DASH_TICKS));
+    this.drive(a, { x: lane.x * speed, z: lane.z * speed });
+    a.face = this.direction(a, b);
+    if (!a.steering && !a.backpedal) {
+      a.vx = a.face * clamp(separation(a, b) - 114, 0, speed);
+      a.vz = 0;
+    }
+  }
+  sweepGuard(a, b, lane) {
+    const { x, z, d, turn, retreat, forward } = lane;
+    const progress = (a.t + 1) / ARC_TICKS;
+    // Take a small first step, pick up speed during the flash, then
+    // ease the last foot down. Never change the active collision body.
+    const u = lerp(progress, easeUnit(progress), 0.82);
+    const range = a.id === 0 ? 744 : 686;
+    let radial,
+      lateral = 0;
+    if (retreat) {
+      radial = d + u * range * (turn ? 0.76 : 1);
+      lateral = turn * range * 0.65 * u;
+    } else if (!turn) {
+      const span = clamp(d - 112, 0, range);
+      // Front-load a short closing step, then brake into grab range.
+      const brake = range / Math.max(138, span);
+      radial = d - span * (1 - Math.pow(1 - u, 1 + (brake - 1) * 1.64));
+    } else {
+      // Curve around one shoulder and come to rest at striking distance.
+      // Beyond dash range sweep toward a flank, without warping across
+      // the entire arena. W+side commits more of the dash to pursuit.
+      const reach = range + (forward ? 220 : 100);
+      const wide = easeUnit((d - reach) / 340);
+      const end = lerp(forward ? -126 : -154, d - range * 0.76, wide);
+      const along = lerp(easeUnit(u), u, wide);
+      radial = lerp(d, end, along);
+      const bow = 4 * u * (1 - u) * clamp(214 + d * 0.064, 218, 277);
+      lateral = turn * lerp(bow, range * 0.68 * u, wide);
+    }
+    // Carry the arc with an ordinary stride, but never chase an unseen
+    // position, a teleport or another dash. Replace rather than mutate
+    // the lane so rollback snapshots keep their original coordinates.
+    let { cx, cz } = lane;
+    if (!retreat && !lane.detached && d < range + 360) {
+      const dx = b.x - cx,
+        dz = b.z - cz;
+      if (b.riftAxis || vanished(b) || Math.hypot(dx, dz) > 14) {
+        a.stepLane = { ...lane, detached: true };
+      } else if (dx || dz) {
+        cx += dx;
+        cz += dz;
+        a.stepLane = { ...lane, cx, cz };
+      }
+    }
+    const vx = cx + x * radial - z * lateral - a.x;
+    const vz = cz + z * radial + x * lateral - a.z;
+    const k = Math.min(1, 92 / Math.max(1, Math.hypot(vx, vz)));
+    this.drive(a, { x: vx * k, z: vz * k });
+    a.face = this.direction(a, b);
+  }
+  rest(a) {
+    a.set('tired');
+    a.stun = TIRED_TICKS;
+    a.vx = a.vz = a.inv = a.dodge = a.barrier = 0;
+    a.cancelDir = null;
+    a.ttl = a.followUps.length = a.combo = a.link = 0;
+    delete a.pressure;
+    delete a.pressureGap;
+    if (a.id === 4) a.phaseTicks = 0;
+    this.effect('dust', a.x, a.y, a.face, '#ead8bc', 0.57, 14, a.z).actorId = a.id;
+  }
+  // Resolve after both players move and normal strikes have had their turn.
+  // A clean interruption or simultaneous throw never starts a camera cut.
+  tryThrow(a, b) {
+    if (
+      a.mode !== 'grab' ||
+      a.t !== GRAB_CONTACT ||
+      a.stun ||
+      !a.hp ||
+      !b.hp ||
+      this.mirror ||
+      a.riftAxis ||
+      vanished(b) ||
+      b.inv ||
+      this.hasFlashPriority(b) ||
+      b.phaseTicks ||
+      b.airborne ||
+      b.tsuku ||
+      b.phantom ||
+      b.mode === 'down' ||
+      b.mode === 'hit' ||
+      separation(a, b) > grabReach(a.id)
+    )
+      return;
+    if (b.mode === 'grab' && b.t === GRAB_CONTACT) {
+      for (const f of [a, b]) {
+        f.t = 15;
+        f.vx = -f.face * 12;
+      }
+      this.effect('shield', (a.x + b.x) / 2, 140, a.face, '#ffe4b5', 0.6, 12, (a.z + b.z) / 2);
+      Sound.play('block', this.pan(a.x));
+      return;
+    }
+    if (b.id === 1 && this.defendWhis(a, b, null, a.face)) return;
+    if (b.veil) {
+      this.effect('flock', b.x, 125, b.face, colors[3], 1, 17, b.z).actorId = 3;
+      return;
+    }
+    const side = this.direction(a, b);
+    for (const f of [a, b]) {
+      this.breakCombo(f);
+      f.vx = f.vy = f.vz = f.stun = f.hidden = f.dodge = f.inv = f.flash = 0;
+      f.cancelDir = null;
+      f.rewindRequest = f.eyeRequest = false;
+      f.reaction = null;
+      delete f.pressure;
+      delete f.pressureGap;
+    }
+    a.set('throw');
+    b.set('caught');
+    a.face = side;
+    b.face = -side;
+    b.thrower = a.id;
+    const spark = this.effect('hit', b.x, 149, side, colors[a.id], 0.7, 12, b.z);
+    spark.attackerId = a.id;
+    spark.attack = 'grab';
+    Sound.play('hit', this.pan(b.x));
+    this.shake = 2;
+  }
+  // Both actors share one 46-tick timeline. Projectiles, the round clock,
+  // hazards and status timers wait so an unrelated hit cannot strand either rig.
+  advanceThrow(a, b) {
+    const t = ++a.t;
+    b.t = t;
+    if (t <= 8) {
+      // Ease to arm's length without snapping on the first close-up frame.
+      const gap = separation(a, b);
+      const step = (gap - 144) / (9 - t);
+      a.x = onStage(a.x + this.axis.x * a.face * step);
+      a.z = depthLimit(a.z + this.axis.z * a.face * step);
+      this.orient();
+    }
+    if (a.hidden) a.hidden--;
+    if (a.inv) a.inv--;
+    if (a.id === 0 && t === 18 && !a.suppressed) {
+      const face = a.face;
+      a.tagged = true;
+      this.beside(a, b, true, 144, 0);
+      if (face !== a.face) a.throwCrossed = b.throwCrossed = true;
+      b.face = -a.face;
+      this.orient();
+      this.updateMoveAxis();
+    }
+    if (a.id === 1 && t === 26) {
+      this.effect('shield', b.x, 40, a.face, colors[1], 0.76, 22, b.z);
+      Sound.play('charge', this.pan(a.x));
+    }
+    if (a.id === 2 && t === 16) {
+      this.effect('dust', b.x, 5, a.face, '#c2aaee', 0.93, 17, b.z).actorId = 2;
+      Sound.play('swing', this.pan(a.x));
+    }
+    if (a.id === 3 && t === 13) {
+      this.effect('flock', a.x, 121, a.face, colors[3], 1, 27, a.z).actorId = 3;
+      Sound.play('reveal', this.pan(a.x));
+    }
+    if (a.id === 4 && t === 24) {
+      this.effect('phase', b.x, 153, a.face, colors[4], 1.4, 22, b.z);
+      Sound.play('warp', this.pan(b.x));
+    }
+    if (t === 39)
+      Sound.play(['kunai', 'swing', 'swordrush', 'swing', 'heavy'][a.id], this.pan(a.x));
+    if (t < THROW_TICKS) return;
+    a.set('idle');
+    this.strike(a, b, [0, 0, 0, 0, 7, 0], 'throw');
+    if (a.id === 1) b.vy = 13;
+    if (a.id === 4) {
+      this.markFloor(b, 1.44);
+      b.vy = 4;
+      this.effect('shockwave', b.x, 0, a.face, '#ffad69', 0.88, 21, b.z);
+    }
+    this.finishRound();
+  }
   control(a, b, input, combo) {
     if (this.instinctCounter && a.id === 1) {
       a.instinctHits ??= 0;
@@ -3069,6 +3532,24 @@ class Battle {
           : !(this.kind === 0 && a === this.p[1]) && input.depth === 1);
     }
     if (a.tsuku || a.phantom) return;
+    if (this.guardKit && a.mode === 'tired') {
+      a.t++;
+      if (a.lastHit) a.lastHit--;
+      if (a.cd) a.cd--;
+      if (a.noticeTime) a.noticeTime--;
+      if (--a.stun <= 0) a.set(a.airborne ? 'jump' : 'idle');
+      return;
+    }
+    if (this.guardKit && a.pressure) {
+      if (!a.move && ++a.pressureGap > 12) {
+        delete a.pressure;
+        delete a.pressureGap;
+      }
+    }
+    if (this.guardKit && (input.press === 'grab' || (a.ttl && a.queue === 'grab'))) {
+      if (a.veil) this.reveal(a, b);
+      input = { ...input, guard: false, press: 'grab' };
+    }
     if (this.blockedPower(a, input.press)) {
       this.refuse(a, 'SUPPRESSED');
       input = { ...input, press: '' };
@@ -3120,6 +3601,7 @@ class Battle {
       input.walk &&
       input.press !== 'step' &&
       input.press !== 'groundWarp' &&
+      input.press !== 'guardDash' &&
       !(
         a.id === 2 &&
         this.gravityKit &&
@@ -3184,6 +3666,7 @@ class Battle {
     // Recheck commands buffered before contact, too. No failed ground
     // warp can turn into a marked chase on the first frame out of stun.
     if (combo && a.ttl && (a.queue === 'step' || (!a.id && a.queue === 'chase'))) {
+      if (!a.id && this.escapeKit && a.cancelDir === null) a.sealFallback = a.queue === 'step';
       a.cancelDir ??= a.queuedDir;
       a.ttl = 0;
     }
@@ -3202,9 +3685,26 @@ class Battle {
         if (m === 'down') a.inv = 19;
         if (this.kind === 3 && a.id === 3 && m === 'hit' && !a.veil)
           a.counterUntil = this.time + ONLINE_INPUT_DELAY;
-        a.set(a.airborne ? 'jump' : 'idle');
+        if (!(this.guardKit && input.guard && guarding(a))) a.set(a.airborne ? 'jump' : 'idle');
       }
       return;
+    }
+    if (m === 'grab') {
+      if (a.t === 6) Sound.play(a.id === 0 ? 'kunai' : 'swing', this.pan(a.x));
+      if (a.t < GRAB_END) return;
+      a.set('idle');
+    }
+    if (m === 'guardDash') {
+      // S can start a guard dash one tick before U while previewing a warp.
+      const cancel =
+        a.ttl && (a.queue === 'grab' || (this.escapeKit && !a.id && a.queue === 'step'));
+      const ticks = a.stepLane?.arc ? ARC_TICKS : GUARD_DASH_TICKS;
+      if (a.t < ticks && !cancel) {
+        this.glide(a, b);
+        return;
+      }
+      a.vx = a.vz = 0;
+      a.set('idle');
     }
     let key = a.ttl ? a.queue : '';
     if (a.id === 4 && key === 'barrage') key = 'absorb';
@@ -3262,8 +3762,8 @@ class Battle {
     }
     const cost = dance ? DANCE_COST : a.id === 4 ? riftCost(a, key, this.realm) : costOf(a.id, key);
     if (cost && a.energy < cost) {
-      const unit = a.id === 4 || (a.id === 3 && this.revealCast) ? ' CHAKRA' : ' KI';
-      this.refuse(a, 'NEED ' + cost + unit);
+      const legacyChakra = a.id === 4 || (a.id === 3 && this.revealCast);
+      this.refuse(a, this.needMeter(a, cost, legacyChakra));
       if (a.falseSecurity && cost <= a.energy + 20) this.releaseSecurity(a);
       key = '';
     }
@@ -3276,6 +3776,21 @@ class Battle {
       a.vx = 0;
       a.set(a.airborne ? 'jump' : 'idle');
     }
+    if (this.guardKit && !move && !a.airborne && !a.veil && !a.flight && !a.riftAxis) {
+      if (key === 'grab') {
+        a.set('grab');
+        a.ttl = a.followUps.length = a.vx = a.vz = a.dodge = a.inv = a.barrier = 0;
+        a.face = this.direction(a, b);
+        if (a.id === 4) a.phaseTicks = 0;
+        return;
+      }
+      if (key === 'guardDash') {
+        a.ttl = 0;
+        if (!dashCooling && (a.id === 0 || a.id === 2) && (a.queuedDir || a.queuedDepth))
+          return this.guardStep(a, b, { dir: a.queuedDir, depth: a.queuedDepth });
+        key = '';
+      }
+    }
     let follow = key;
     let comboWarp = false;
     if (move && a.t < move[2]) {
@@ -3283,7 +3798,7 @@ class Battle {
       if (
         m === 'dance' &&
         !a.broken &&
-        a.t === 13 &&
+        a.t === DANCE_RELINK &&
         a.slice !== 3 &&
         !a.dance.released &&
         !key &&
@@ -3398,6 +3913,16 @@ class Battle {
         comboWarp = !a.id && (follow === 'cross' || follow === 'finish');
       }
     }
+    if (
+      this.guardKit &&
+      move &&
+      !a.veil &&
+      !a.broken &&
+      !this.film &&
+      a.pressure >= 7 &&
+      (a.t >= move[2] || a.pressure >= 12)
+    )
+      return this.rest(a);
     if (move) a.set(a.airborne ? 'jump' : 'idle');
     a.face = this.direction(a, b);
     // Resolve destinations here, after startup and buffered confirms.
@@ -3416,7 +3941,10 @@ class Battle {
         return this.releaseSecurity(a);
       }
       if (blade) return this.flyToBlade(a, b, blade);
-      if (!b.mark || vanished(b)) {
+      if (this.escapeKit && !quickSlash) {
+        if (this.canEscapeTag(a, b)) follow = 'tag';
+        else return this.placeEscapeSeal(a, b);
+      } else if (!b.mark || vanished(b)) {
         this.refuse(a, 'NO KUNAI OR MARK');
         key = follow = '';
       }
@@ -3464,7 +3992,7 @@ class Battle {
         this.spend(a, 1.2);
         a.guard = 0;
         if (a.dodge >= 8) a.vz = a.dodgeSide * 10;
-      } else a.guard = Math.min(60, a.guard + 0.19);
+      } else if (!this.guardKit) a.guard = Math.min(60, a.guard + 0.19);
       return;
     }
     a.guard = Math.max(0, a.guard - 0.6);
@@ -3549,7 +4077,7 @@ class Battle {
         }
       } else if (specials.includes(follow)) {
         a.energy -= costOf(a.id, follow);
-        a.inv = a.id === 3 ? 0 : 14;
+        a.inv = a.id === 3 ? 0 : SPECIAL_STARTUP_INV;
         // A confirmed cancel keeps both combatants in view. The standalone
         // version retains the full charge close-up.
         this.cut =
@@ -3692,7 +4220,8 @@ class Battle {
       a.used ||
       a.t < m[0] ||
       a.t > m[1] ||
-      (b.inv && !(margin && b.mode === 'dash')) ||
+      this.hasFlashPriority(b) ||
+      (b.inv && !(margin && b.mode === 'dash') && !this.flashClash(a, b)) ||
       b.mode === 'down'
     )
       return false;
@@ -3899,6 +4428,7 @@ class Battle {
       illusion = a.id === 2 && mode === 'nova',
       zone = mode === 'rift' || mode === 'blaze',
       smash =
+        mode === 'throw' ||
         (mode === 'chain' && a.finisher) ||
         (mode === 'dance' && a.slice === 3) ||
         ['heavy', 'dive', 'fireball', 'planet', 'burial'].includes(mode),
@@ -3910,6 +4440,9 @@ class Battle {
         (mode === 'susanoo' && !a.slice),
       superHit = specials.includes(mode) && !flurry,
       dir = shot ? sign(shot.vx * axis.x + shot.vz * axis.z) : this.direction(a, b);
+    // Projectiles resolve after melee, including on the slash frame.
+    // Mark a passing projectile evaded so it cannot double back on release.
+    if (this.hasFlashPriority(b)) return 'dodge';
     if (!shot && !zone) a.used = true;
     if (vanished(b) || a.tsuku || shot?.feint) return 'dodge';
     if (a.phaseTicks || a.riftEscape) return 'dodge';
@@ -3928,10 +4461,11 @@ class Battle {
       );
       return 'dodge';
     }
+    if (!source && this.flashClash(a, b)) b.inv = 0;
     if (b.phantom) this.clearGenjutsu(b);
     // A likeness has no passive defenses and cannot open a second dimension.
     if (reflected && mode === 'absorb') return 'blocked';
-    if (!reflected && b.id === 1) {
+    if (!reflected && b.id === 1 && mode !== 'throw') {
       if (
         !lingering &&
         !(illusion && this.genjutsuKit) &&
@@ -3943,7 +4477,7 @@ class Battle {
       if (zone) a.vx = velocity;
       if (outcome) return outcome;
     }
-    let guard = b.mode === 'guard' && b.face === -dir;
+    let guard = guarding(b) && b.face === -dir;
     if (mode === 'absorb') {
       if (guard) {
         Sound.play('block', this.pan(b.x));
@@ -4017,14 +4551,55 @@ class Battle {
     // Older rooms allow blocking the slow single jab even on an exhausted guard.
     const weakJab = !this.illusoryDouble && this.rinneganBreak && a.veil && mode === 'jab';
     if (guard && !weakJab) {
-      b.guard += illusion ? 12 : superHit ? 45 : mode === 'heavy' ? 60 : smash ? 36 : shot ? 8 : 14;
+      b.guard += this.guardKit
+        ? superHit
+          ? 15
+          : mode === 'heavy'
+            ? 12
+            : smash
+              ? 8
+              : shot
+                ? 3
+                : 4.5
+        : illusion
+          ? 12
+          : superHit
+            ? 45
+            : mode === 'heavy'
+              ? 60
+              : smash
+                ? 36
+                : shot
+                  ? 8
+                  : 14;
       if (b.guard >= 60) {
         b.guard = 0;
         guard = false;
         this.effect('break', b.x, 275, dir, '#ffe364', 1, 44, b.z);
       }
     }
-    if (!shot && !guard && !zone) a.connected = true;
+    // Count physical contacts independently of HP damage. A guarded
+    // string can still branch and tire its attacker without faking a hit.
+    const pressure =
+      this.guardKit &&
+      !this.film &&
+      !shot &&
+      !zone &&
+      !a.veil &&
+      !reflected &&
+      !illusion &&
+      mode !== 'throw' &&
+      mode !== 'tag' &&
+      move[4] > 0;
+    if (pressure) {
+      a.pressure = (a.pressure || 0) + 1;
+      a.pressureGap = 0;
+    }
+    if (!shot && (!guard || pressure) && !zone) a.connected = true;
+    if (this.guardKit && !guard && b.pressure) {
+      delete b.pressure;
+      delete b.pressureGap;
+    }
     if (mode === 'tag') {
       // A palm seal makes no projectile and awards no damage, meter,
       // hit count or knockback. Instinct and Barrier can deny contact.
@@ -4083,14 +4658,19 @@ class Battle {
     // Flash Dance and Forest Eruption list damage in HP. Keep guard
     // chip and the shared damage limits for long strings.
     const base =
-      mode === 'dance' && !guard
-        ? smash
-          ? 4
-          : move[4]
-        : move === forestMove && !guard
-          ? power
-          : power * scale;
-    const scaled = base * (a.combo >= 10 ? 0.75 : a.combo >= 6 ? 0.92 : 1);
+      mode === 'throw'
+        ? 7
+        : mode === 'dance' && !guard
+          ? smash
+            ? 4
+            : move[4]
+          : move === forestMove && !guard
+            ? power
+            : power * scale;
+    const scaled =
+      this.escapeKit && mode === 'dance' && !guard
+        ? DANCE_DAMAGE
+        : base * (a.combo >= 10 ? 0.75 : a.combo >= 6 ? 0.92 : 1);
     const extra = projected ? b.illusionExposure || 0 : 0;
     const limit = Math.min(22 - b.exposure - extra, b.tsuku ? 18 - b.captiveDamage - extra : 22);
     const damage = Math.max(0, Math.min(+scaled.toFixed(2), +limit.toFixed(2)));
@@ -4142,6 +4722,7 @@ class Battle {
     b.vz = 0;
     b.vx = dir * (launch ? (superHit ? 26 : 17) : illusion ? 0 : guard ? 8 : 6);
     b.vy = launch ? 9 : 0;
+    if (this.guardKit && guard) b.vx = dir * (superHit ? 9 : smash ? 4 : 2);
     if (!launch && !guard) {
       if (mode === 'riposte') {
         b.stun = 19;
@@ -4175,6 +4756,7 @@ class Battle {
       if (mode === 'step' || mode === 'cross' || flurry) {
         b.stun = mode === 'cross' ? 21 : 19;
         b.vx = flurry && a.id ? 0 : dir * 4;
+        if (this.escapeKit && mode === 'dance') b.vx = dir * 2;
       }
       if (a.id === 2) {
         if (mode === 'finish' || enders[mode]) {
@@ -4405,6 +4987,12 @@ class Battle {
       return;
     }
     this.fx = this.fx.filter((e) => ++e.t < e.life);
+    const thrower = this.p.find((f) => f.mode === 'throw');
+    if (thrower) {
+      this.advanceThrow(thrower, this.p[thrower === this.p[0] ? 1 : 0]);
+      this.frameFighters();
+      return;
+    }
     if ((this.timedKunai || this.gravityKit) && this.anchors.length)
       this.anchors = this.anchors.filter((p) => {
         if ((!this.timedKunai && !p.shuriken) || --p.life > 0) return true;
@@ -4465,6 +5053,7 @@ class Battle {
     if (
       whis &&
       !whis.tsuku &&
+      whis.mode !== 'tired' &&
       !whis.mindPause &&
       (whis.rewindRequest || inputs[whisIndex].press === 'nova')
     ) {
@@ -4523,7 +5112,7 @@ class Battle {
       (b.id === 4 && (b.riftEscape || b.cancelDir !== null || inputs[1].press === 'step')) ||
       (b.mode === 'hit' &&
         ((!b.id &&
-          this.anchors.some((obj) => obj.owner === b) &&
+          (b.groundSeal || this.anchors.some((obj) => obj.owner === b)) &&
           (b.cancelDir !== null || ['step', 'chase', 'groundWarp'].includes(inputs[1].press))) ||
           (b.id === 2 &&
             this.gravityKit &&
@@ -4620,6 +5209,13 @@ class Battle {
       if (f.veil) this.faceHidden(f.veil, foe);
       if (!f.move && !f.stun && f.mode !== 'dash') f.face = this.direction(f, foe);
     }
+    const flashing = !a.id ? a : !b.id ? b : null;
+    if (flashing?.stepLane?.arc && flashing.t < 16) {
+      // Sample the resolved path even on skipped display frames. The
+      // shallow snapshots of each effect must not share a mutable trail.
+      const wake = this.fx.findLast((e) => e.guarded && e.t === flashing.t);
+      if (wake) wake.path = [...wake.path, { x: flashing.x, z: flashing.z }];
+    }
     this.trackTravel(a);
     this.trackTravel(b);
     this.updateMoveAxis();
@@ -4670,6 +5266,16 @@ class Battle {
     this.projectiles();
     this.hazards();
     if (state) this.advanceGenjutsu(rival, state);
+    if (this.guardKit && !this.stop && this.clock && !this.ending) {
+      this.tryThrow(a, b);
+      this.tryThrow(b, a);
+    }
+    this.finishRound();
+    this.frameFighters();
+  }
+  finishRound() {
+    const [a, b] = this.p;
+    const obito = a.id === 4 ? a : b.id === 4 ? b : null;
     if (this.kind !== 2 && (!this.clock || !a.hp || !b.hp)) {
       if (this.mirror) this.endMirror();
       if (obito?.riftAxis) this.endSolo(obito);
@@ -4684,11 +5290,11 @@ class Battle {
       if (this.win !== -1) this.score[this.win]++;
       this.ending = 1;
       this.shots = [];
+      for (const f of this.p) delete f.groundSeal;
       if (this.timedKunai) this.anchors = [];
       else if (this.gravityKit) this.anchors = this.anchors.filter((p) => !p.shuriken);
       this.zones = [];
       Sound.play('finish');
     }
-    this.frameFighters();
   }
 }

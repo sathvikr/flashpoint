@@ -154,6 +154,10 @@ class DuelSession {
       raijinRoutes: true,
       forestLine: true,
       flashDance: true,
+      guardKit: true,
+      escapeKit: true,
+      arcDash: true,
+      flashPriority: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -228,6 +232,10 @@ class DuelSession {
         this.forestLine = this.raijinRoutes && m.forestLine === true;
         // Both clients must understand the held W+I packet and slash costs.
         this.flashDance = this.forestLine && m.flashDance === true;
+        this.guardKit = this.flashDance && m.guardKit === true;
+        this.escapeKit = this.guardKit && m.escapeKit === true;
+        this.arcDash = this.escapeKit && m.arcDash === true;
+        this.flashPriority = this.arcDash && m.flashPriority === true;
         this.lockOnSteering = m.lockOnSteering === true;
         this.gravityKit = m.gravityKit === true;
         this.instinctCounter = m.instinctCounter === true;
@@ -293,6 +301,10 @@ class DuelSession {
     game.raijinRoutes = this.raijinRoutes;
     game.forestLine = this.forestLine;
     game.flashDance = this.flashDance;
+    game.guardKit = this.guardKit;
+    game.escapeKit = this.escapeKit;
+    game.arcDash = this.arcDash;
+    game.flashPriority = this.flashPriority;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

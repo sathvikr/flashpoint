@@ -38,6 +38,10 @@ class NetMatch {
   // range of ordinary packets, without renumbering anything in older rooms.
   static danceStart = NetMatch.breakStart + 72;
 
+  // Reserve two additional one-shot inputs after the entire 3.13 range.
+  static guardStart = NetMatch.danceStart + 72 * NetMatch.buttons.length;
+  static guardButtons = ['grab', 'guardDash'];
+
   // The low digit is a one-shot command. Predict only the held directions
   // and stances, never another press or an arbitrary move name from a peer.
   static pack({
@@ -54,16 +58,22 @@ class NetMatch {
     const button = NetMatch.buttons.indexOf(press);
     if (button >= 0)
       return (dance ? NetMatch.danceStart : 0) + held * NetMatch.buttons.length + button;
+    const defense = NetMatch.guardButtons.indexOf(press);
+    if (defense >= 0) return NetMatch.guardStart + held * 2 + defense;
     if (dance) return -1;
     if (press === 'breakTsuku') return NetMatch.breakStart + held;
     const extra = NetMatch.gravityButtons.indexOf(press);
     return extra < 0 ? -1 : NetMatch.gravityStart + held * NetMatch.gravityButtons.length + extra;
   }
   static unpack(value) {
-    const dance = value >= NetMatch.danceStart;
+    const defense = value >= NetMatch.guardStart;
+    const dance = !defense && value >= NetMatch.danceStart;
     if (dance) value -= NetMatch.danceStart;
     let held, press;
-    if (value >= NetMatch.breakStart) {
+    if (defense) {
+      held = Math.floor((value - NetMatch.guardStart) / 2);
+      press = NetMatch.guardButtons[(value - NetMatch.guardStart) % 2];
+    } else if (value >= NetMatch.breakStart) {
       held = value - NetMatch.breakStart;
       press = 'breakTsuku';
     } else {
@@ -95,6 +105,12 @@ class NetMatch {
   validInput(v, seat) {
     if (!Number.isInteger(v) || v < 0) return false;
     if (v < NetMatch.buttons.length * 72) return true;
+    if (v >= NetMatch.guardStart)
+      return (
+        this.battle.guardKit === true &&
+        v < NetMatch.guardStart + 144 &&
+        ((v - NetMatch.guardStart) % 2 === 0 || [0, 2].includes(this.battle.p[seat].id))
+      );
     if (v >= NetMatch.danceStart)
       return (
         this.battle.flashDance === true &&
@@ -365,6 +381,8 @@ class NetMatch {
     let input = readLocal();
     // Preserve movement and the original W+I edge in mixed rooms.
     if (input.dance && !this.battle.flashDance) input = { ...input, dance: false };
+    if (!this.battle.guardKit && NetMatch.guardButtons.includes(input.press))
+      input = { ...input, press: '' };
     if (input.press === 'breakTsuku' && !this.supportsBreak(this.seat))
       input = { ...input, press: '' };
     const v = NetMatch.pack(input);

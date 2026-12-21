@@ -224,12 +224,11 @@ test('Minato retains the mark on a teleport after the target has moved in depth'
   until(() => b.stun === 0 && a.mode === 'idle');
   for (let j = 0; j < 17; j++) tick({}, { depth: 1 });
   assert.ok(b.z > 80);
-  tick({ press: 'step' });
-  until(() => a.hidden);
+  tick({ press: 'chase' });
+  assert.ok(a.hidden);
   assert.ok(a.z > b.z && a.x > b.x, 'warp failed to track the marked target');
   assert.equal(b.mark, true);
-  until(() => b.hp < 100);
-  assert.equal(b.hp, 96.92);
+  assert.equal(b.hp, 100);
 });
 
 test('Whis beam keeps its cast direction when a target strafes during startup', () => {

@@ -150,7 +150,8 @@ for (const seat of [0, 1]) {
       tick(command);
       assert.equal(m.hidden, 0);
       assert.notEqual(m.mode, 'step');
-      assert.equal(m.notice, 'NO PLANTED KUNAI');
+      assert.equal(m.notice, 'GROUND SEAL SET');
+      assert.ok(m.groundSeal && !m.tagged && foe.mark);
     },
   );
 }

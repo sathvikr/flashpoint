@@ -38,12 +38,13 @@ for (const seat of [0, 1]) {
     const { b, o, target, tick } = duel(0, seat);
     const pad = new FightControls(keys[seat]);
     const [guard, jab] = seat ? ['Digit0', 'Digit1'] : ['KeyE', 'KeyJ'];
-    pad.down(guard, o);
+    // Start an attack before phasing. E first now requests a throw.
     const strikes = [];
     for (let i = 0; i < 145; i++) {
       if (i < 88 && i % 11 === 0) {
         pad.down(jab, o);
         pad.up(jab);
+        if (!i) pad.down(guard, o);
       }
       // Release during the fourth punch's startup, after it has been selected.
       if (i === 38) {

@@ -85,7 +85,7 @@ for (const caster of [0, 1]) {
   });
 
   test(
-    side + 'can break Tsukuyomi on a pad, even at zero Ki, without a competing choice prompt',
+    side + 'can break Tsukuyomi on a pad, even at zero Chakra, without a competing choice prompt',
     () => {
       const { b, sasuke, victim, view } = match(caster, 3);
       sasuke.tsuku = 90;
@@ -111,9 +111,13 @@ for (const caster of [0, 1]) {
   test(side + 'only drains the victim’s apparent HP after the phantom connects', () => {
     const { b, victim, view, opponent } = match(caster, 0);
     victim.hp = victim.red = 80;
+    const normal = view(opponent);
+    assert.match(normal.text, /S\+U SET SEAL/);
     victim.phantom = 72;
     const full = view(opponent);
     assert.match(full.text, /80 HP/);
+    assert.doesNotMatch(full.text, /S\+U/);
+    assert.equal(full.hp, normal.hp);
     victim.phantom -= 23;
     const hit = view(opponent);
     assert.ok(hit.hp < full.hp && hit.hp > 0 && hit.red === full.red);
@@ -127,7 +131,7 @@ for (const caster of [0, 1]) {
     assert.equal(view(caster, opponent, 1).hp, down.hp);
     assert.equal(view(caster, opponent, 2).hp, down.hp);
     b.clearGenjutsu(victim);
-    assert.deepEqual(view(opponent), full);
+    assert.deepEqual(view(opponent), normal);
   });
 
   test(
@@ -156,11 +160,68 @@ for (const caster of [0, 1]) {
   );
 }
 
+test('the HUD keeps the correct resource name on both seats while charging', () => {
+  for (const id of [0, 1, 2, 3, 4]) {
+    for (const side of [0, 1]) {
+      const { b, view } = match(id === 2 ? side : 1 - side, id === 2 ? 0 : id);
+      const f = b.p[side];
+      f.energy = 63;
+      for (const mode of ['idle', 'charge']) {
+        f.set(mode);
+        for (const viewer of [0, 1]) {
+          const { text } = view(viewer, side);
+          assert.match(text, id === 1 ? /\bKI 63/ : /CHAKRA 63/);
+          assert.doesNotMatch(text, id === 1 ? /CHAKRA/ : /\bKI\b/);
+        }
+      }
+    }
+  }
+});
+
+test('fatigue is visible to both players and the close grab cue uses local bindings', () => {
+  for (const side of [0, 1]) {
+    const { b, view, sasuke, victim, opponent } = match(side, 0);
+    b.guardKit = true;
+    victim.set('tired');
+    sasuke.set('guard');
+    for (const viewer of [0, 1]) assert.match(view(viewer, opponent).text, /TIRED/);
+    assert.doesNotMatch(view(side, side).text, /GRAB/);
+    victim.x = sasuke.x + 145;
+    assert.match(view(side, side).text, /E\+J GRAB/);
+    assert.doesNotMatch(view(opponent, side).text, /GRAB/);
+    assert.match(view(side, side, 1).text, side ? /0\+1 GRAB/ : /E\+J GRAB/);
+    assert.match(view(side, side, 3, true).text, /RT\+B GRAB/);
+    victim.set('idle');
+    assert.doesNotMatch(view(side, side).text, /GRAB/);
+    assert.doesNotMatch(view(side, opponent).text, /TIRED/);
+  }
+});
+
+test('the guard dash cue follows each grab’s reach and closes on a missed window', () => {
+  const { b, view, sasuke, victim: minato } = match(1, 0);
+  b.guardKit = true;
+  for (const [guard, tired, seat, reach] of [
+    [minato, sasuke, 0, 295],
+    [sasuke, minato, 1, 204],
+  ]) {
+    guard.set('guardDash');
+    tired.set('tired');
+    guard.x = 0;
+    tired.x = reach;
+    assert.match(view(seat, seat).text, /E\+J GRAB/);
+    tired.x++;
+    assert.doesNotMatch(view(seat, seat).text, /GRAB/);
+    tired.x = reach;
+    guard.set('grab');
+    assert.doesNotMatch(view(seat, seat).text, /GRAB/);
+  }
+});
+
 test('False Security counts genuine and apparent landing sites only for Minato', () => {
   const { b, victim, view } = match(1, 0);
   victim.falseSecurity = 310;
   victim.falseBlades = [{ x: 30, z: 40 }];
-  b.anchors = [{ owner: victim }];
+  b.anchors = [{ owner: victim, x: 510, z: 100 }];
   b.shots = [{ owner: victim, id: 0 }];
   assert.match(view(0).text, /×3/);
   assert.match(view(1).text, /×2/);
@@ -186,7 +247,7 @@ test('Itachi sees phantom chakra and the associated crow escape prompt', () => {
 test('Suppression identifies the sealed power for both seats and preserves normal guards', () => {
   for (const id of [0, 1, 3]) {
     const { b, victim, view } = match(0, id);
-    b.anchors = [{ owner: victim }];
+    b.anchors = [{ owner: victim, x: 510, z: 100 }];
     victim.suppressed = 240;
     victim.energy = 96;
     victim.guard = 15;
@@ -205,6 +266,43 @@ test('Suppression identifies the sealed power for both seats and preserves norma
     b.clearGenjutsu(victim);
     assert.doesNotMatch(view(1).text, /SEALED/);
     assert.match(view(1).text, /ESCAPE/);
+  }
+});
+
+test('the ground seal and usable S+U route stay separate from the planted weapon count', () => {
+  for (const seat of [0, 1]) {
+    const { b, view, sasuke, victim: m } = match(1 - seat, 0);
+    const own = () => view(seat).text;
+    const other = () => view(1 - seat).text;
+    assert.match(own(), /S\+U SET SEAL/);
+    assert.doesNotMatch(other(), /S\+U/);
+    b.shots.push({ id: 0, owner: m, mode: 'shot', x: 20, z: 0, y: 125, vx: 20, vz: 0 });
+    assert.match(own(), /S\+U CATCH/);
+    m.x = sasuke.x - 128;
+    assert.match(own(), /S\+U MARK/);
+    b.shots.length = 0;
+    m.set('hit');
+    m.stun = 7;
+    assert.match(own(), /S\+U MARK/);
+    assert.doesNotMatch(own(), /ESCAPE/);
+    sasuke.mark = true;
+    assert.match(own(), /S\+U SET SEAL/);
+    m.groundSeal = { x: m.x, z: m.z, seal: true, born: 0 };
+    assert.match(own(), /×0 MARKED GROUND SEAL/);
+    assert.doesNotMatch(own(), /S\+U/);
+    m.groundSeal = { ...m.groundSeal, x: -1020 };
+    assert.match(own(), /×0 MARKED GROUND SEAL S\+U ESCAPE/);
+    assert.match(view(seat, seat, 1).text, seat ? /↓\+4 ESCAPE/ : /S\+U ESCAPE/);
+    assert.match(view(seat, seat, 3, true).text, /↓\+X ESCAPE/);
+    assert.doesNotMatch(other(), /ESCAPE/);
+    m.set('idle');
+    m.stun = 0;
+    assert.match(own(), /S\+U RETURN/);
+    m.suppressed = 100;
+    assert.doesNotMatch(own(), /GROUND SEAL|S\+U/);
+    m.suppressed = 0;
+    b.escapeKit = false;
+    assert.doesNotMatch(own(), /GROUND SEAL|S\+U/);
   }
 });
 

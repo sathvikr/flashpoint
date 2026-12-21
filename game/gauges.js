@@ -504,6 +504,11 @@ function duelMeters(b, f, pulse, veil, privateView) {
   duelRibbon(94, 59, 360, 9, 9, '#4d739d');
   duelRibbon(94, 60, 357, 7, 7, '#0f274f');
   duelRibbon(94, 60, 357 * power, 7, 7, shade(0, 60, 0, 67, ['#f6ffff', '#54eaff', '#0089e8']));
+  if (f.mode === 'charge') {
+    const tip = 94 + 357 * power;
+    glow(tip, 63, 18 + 7 * pulse, '#42dfff', 0.65, 11);
+    poly('#f2ffff', tip - 3, 55, tip, 64, tip - 6, 72, tip - 6, 64);
+  }
   poly(black, 273, 58, 277, 58, 272, 69, 268, 69);
   if (power >= 0.5) {
     glow(272, 63, 15, '#4acfff', 0.45 + pulse * 0.37);
@@ -666,7 +671,7 @@ function duelFlourish() {
 }
 
 // The violet eye tracks Amenotejikara. The red half of the pair lights up
-// at 50 Ki. Key hints only appear on the human player's own side.
+// at 50 Chakra. Key hints only appear on the human player's own side.
 function duelRinnegan(b, f, side, pulse, controls, combo, swapReady, cast, choice) {
   const cost = b.swapCost();
   const human = controls !== null;
@@ -688,7 +693,7 @@ function duelRinnegan(b, f, side, pulse, controls, combo, swapReady, cast, choic
   let swap = 'SWAP';
   if (f.swapCD) swap += '  ' + (Math.ceil(f.swapCD / 6) / 10).toFixed(1) + 's';
   else if (f.energy < cost) swap += '  ' + Math.floor(f.energy) + '/' + cost;
-  else if (!prompt) swap += '  ' + cost + ' KI';
+  else if (!prompt) swap += ' ' + cost + ' CHAKRA';
   c.save();
   c.translate(387, 22);
   if (cast) glow(0, 0, 23, '#e32145', 0.3 + pulse * 0.24, 16);
@@ -716,7 +721,17 @@ function duelRinnegan(b, f, side, pulse, controls, combo, swapReady, cast, choic
       plain,
     );
   }
-  txt(swap, (prompt ? 350 : 336) * side, 22, 15, violet, 'center', display, 2, 0.09);
+  txt(
+    swap,
+    (prompt ? 350 : 336) * side,
+    22,
+    swap.length > 10 ? 12 : 15,
+    violet,
+    'center',
+    display,
+    2,
+    0.09,
+  );
   const storm = f.storm > 0;
   const guardian = f.energy >= KI_COST.susanoo;
   const fire = f.energy < 50 && f.energy >= KI_COST.amaterasu;
@@ -955,6 +970,49 @@ function duelIllusion(f, side) {
   c.restore();
 }
 
+// A reusable seal never increases the weapon count. Its brush stamp sits
+// beneath the guard meter and yields to temporary status timers.
+function duelGroundSeal(side, pulse) {
+  duelInk(129, 84, 145, 23, '#27180cf5', 48);
+  duelRibbon(137, 105, 115, 2, 2, '#ffab35');
+  c.save();
+  c.translate(146, 95);
+  glow(0, 0, 19, gold, 0.27 + 0.2 * pulse);
+  duelArc(8, -2.8, 3.1, '#ffc43c', 1.7);
+  duelArc(5, -0.35, 4.7, '#ffe8a0', 1.35);
+  poly(paper, 0, -4, 2.5, 0, 0, 4, -2.5, 0);
+  c.restore();
+  c.save();
+  c.scale(side, 1);
+  txt('GROUND SEAL', 204 * side, 95, 15, '#ffda80', 'center', display, 2, 0.09);
+  c.restore();
+}
+
+// Use the exact destination selector used by the teleport. A stored seal
+// can be underfoot, and a flying kunai cannot get a player out of hit stun.
+function raijinCommand(b, f, rival) {
+  if (
+    b.intro ||
+    b.ending ||
+    b.rewind ||
+    f.suppressed ||
+    !f.hp ||
+    ['down', 'grab', 'caught', 'throw', 'tired'].includes(f.mode) ||
+    f.phantom ||
+    f.tsuku ||
+    f.mindPause
+  )
+    return '';
+  const point = b.raijinPreview(f);
+  if (point) {
+    if (f.mode === 'hit') return 'ESCAPE';
+    if (point.seal) return 'RETURN';
+    return point.vx == null ? 'WARP' : 'CATCH';
+  }
+  if (b.canEscapeTag(f, b.targetFor(f, rival))) return 'MARK';
+  return f.groundSeal ? '' : 'SET SEAL';
+}
+
 // Draw lettering outside the mirrored transform for player two.
 function duelTechnique(b, f, index, side, pulse, combo, controls) {
   const mutedInk = '#a4a6b4';
@@ -975,7 +1033,8 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
         if (blade.owner === owner && blade.id === 0 && !blade.assist) count++;
     }
     icon = count ? gold : mutedInk;
-    const target = b.p[1 - index];
+    const rival = b.p[1 - index];
+    const target = b.escapeKit ? b.targetFor(owner, rival) : rival;
     const key = controls === 2 ? 'X' : controls === 1 ? '4' : 'U';
     const close = canTag(f, target);
     stamp = target.mark || (human && close && !combo && !dancing);
@@ -985,8 +1044,8 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
     } else if (target.mark) {
       label = 'MARKED';
       if (human && !(f.suppressed && close))
-        markedAction = combo ? 'PLANTED' : key + (close ? ' SLASH' : ' KUNAI');
-    } else if (combo) label = 'PLANTED';
+        markedAction = combo ? (b.escapeKit ? '' : 'PLANTED') : key + (close ? ' SLASH' : ' KUNAI');
+    } else if (combo) label = b.escapeKit ? 'KUNAI' : 'PLANTED';
     else label = human ? key + (close ? ' SEAL' : ' KUNAI') : 'UNMARKED';
     accent = stamp ? black : dancing ? gold : combo ? icon : mutedInk;
     // Three prongs and a ring, turned diagonally like the weapon in hand.
@@ -1078,13 +1137,30 @@ function duelEscapePrompt(f, controls, side, canChase) {
     : f.stun
       ? 'ESCAPE'
       : ['WARP', 'SHIELD', 'SWAP', 'CROWS', 'ESCAPE'][f.id];
-  const left = f.id || !canChase ? 413 : 377;
+  duelCommand(f, side, key, action, f.id || !canChase ? 413 : 377);
+}
+
+function duelCommand(f, side, key, action, left = 413) {
   c.save();
   duelInk(left - 5, 74, 560 - left, 23, '#080d1af5', 81);
   poly(colors[f.id], left + 2, 76, 466, 76, 461, 94, left - 2, 94);
   c.scale(side, 1);
   txt(key, (left + 464) * 0.5 * side, 85, 14, black, 'center', plain);
   txt(action, 503 * side, 85, 16, paper, 'center', display, 2, 0.1);
+  c.restore();
+}
+
+// Keep recovery on the fighter’s own side. The other player only gets a
+// counter prompt while close enough to reach, with their own device keys.
+function duelTired(f, side) {
+  const left = clamp(1 - f.t / TIRED_TICKS, 0, 1);
+  duelInk(412, 74, 136, 24, '#360d18f5', 68);
+  duelRibbon(413, 95, 116 * left, 3, 3, '#ff8754');
+  poly('#ff8754', 419, 77, 424, 77, 422, 87, 419, 87);
+  rect(419, 89, 3, 3, '#ffe793');
+  c.save();
+  c.scale(side, 1);
+  txt('TIRED', 476 * side, 85, 17, '#ffe59c', 'center', display, 2, 0.1);
   c.restore();
 }
 
@@ -1123,7 +1199,7 @@ function duelSwapTargets(preview, controls, side) {
 }
 
 // The caster chooses on the next button edge. Keep the row in reading
-// order for both seats, mirroring only its location under the Ki meter.
+// order for both seats, mirroring only its location under the Chakra meter.
 function duelGenjutsuChoices(controls, side) {
   const keys = [
     ['J', 'S+I', 'U'],
@@ -1161,11 +1237,12 @@ function duelNotice(f, index, below) {
   c.translate(index ? 897 : 383, below ? 155 : 132);
   c.rotate(-0.039);
   c.font = '18px ' + brushTitle;
-  const width = Math.min(256, Math.ceil(c.measureText(f.notice).width) + 40);
+  const text = f.id === 1 ? f.notice : f.notice.replace(/ KI$/, ' CHAKRA');
+  const width = Math.min(256, Math.ceil(c.measureText(text).width) + 40);
   brush(-width / 2, -17, width, 35, '#080d1ae8', 71);
   poly(colors[f.id], -width / 2, 14, 8, 15, width / 2, 13, 0, 18);
-  c.scale(Math.min(1, (width - 25) / Math.max(1, c.measureText(f.notice).width)), 1);
-  txt(f.notice, 0, 0, 18, paper, 'center', brushTitle, 2, 0.05);
+  c.scale(Math.min(1, (width - 25) / Math.max(1, c.measureText(text).width)), 1);
+  txt(text, 0, 0, 18, paper, 'center', brushTitle, 2, 0.05);
   c.restore();
 }
 
@@ -1176,7 +1253,8 @@ function duelSide(b, f, index, pulse) {
   const local = online ? index === b.localSeat : index === 0 || b.kind === 1;
   const seat = online ? 0 : index;
   const device = typeof pads !== 'undefined' && pads.active[seat] ? 2 : seat;
-  const controls = local && !f.tsuku && !f.mindPause ? device : null;
+  const busy = f.mode === 'tired' || f.mode === 'throw' || f.mode === 'caught';
+  const controls = local && !busy && !f.tsuku && !f.mindPause ? device : null;
   // The Rinnegan reveals both health totals, even on a shared screen.
   const veil = f.veil && b.showTruth(f) ? f.veil : null;
   const perceived = duelPerception(b, f);
@@ -1227,6 +1305,17 @@ function duelSide(b, f, index, pulse) {
         ? !f.barrierCD
         : !f.suppressed && (perceived.extraBlades || b.anchors.some((blade) => blade.owner === f));
   }
+  const groundSeal =
+    b.escapeKit &&
+    !f.id &&
+    f.groundSeal &&
+    !b.ending &&
+    !f.suppressed &&
+    !f.tsuku &&
+    !f.mindPause &&
+    !f.illusion &&
+    b.mirror?.target !== f;
+  if (groundSeal) duelGroundSeal(side, pulse);
   const instinct =
     f.id === 1 && !f.suppressed && b.instinctCounter && !b.ending && !f.tsuku && !f.mindPause;
   if (instinct) duelInstinct(b, perceived, side, pulse);
@@ -1283,6 +1372,23 @@ function duelSide(b, f, index, pulse) {
       0.08,
     );
     c.restore();
+  } else if (!b.ending && f.mode === 'tired') {
+    duelTired(f, side);
+  } else if (
+    b.guardKit &&
+    !b.ending &&
+    rival.mode === 'tired' &&
+    controls !== null &&
+    !choice &&
+    !f.stun &&
+    !f.airborne &&
+    !f.riftEscape &&
+    !rival.airborne &&
+    !b.mirror &&
+    (guarding(f) || ['idle', 'run', 'charge'].includes(f.mode)) &&
+    separation(f, rival) <= grabReach(f.id)
+  ) {
+    duelCommand(f, side, ['E+J', '0+1', 'RT+B'][controls], 'GRAB');
   } else if (preview?.self || preview?.rival) {
     duelSwapTargets(preview, controls, side);
   } else if (choice && controls !== null && !f.stun && f.mode !== 'guard') {
@@ -1309,7 +1415,10 @@ function duelSide(b, f, index, pulse) {
     );
     c.restore();
   } else if (local && !b.ending && b.canBreakTsuku(f)) duelEscapePrompt(f, device, side);
-  else if (combo && local && escape)
+  else if (b.escapeKit && !f.id && controls !== null) {
+    const action = raijinCommand(b, f, rival);
+    if (action) duelCommand(f, side, ['S+U', '↓+4', '↓+X'][controls], action);
+  } else if (combo && controls !== null && escape)
     duelEscapePrompt(f, controls, side, !b.raijinRoutes || (rival.mark && !f.dance));
   else if (!b.ending && rival.id === 3 && b.piercesGenjutsu(f)) {
     // The passive stays active even when Swap is on cooldown. Action prompts take priority.
@@ -1353,7 +1462,7 @@ function duelSide(b, f, index, pulse) {
     0.13,
   );
   txt(
-    (f.mode === 'charge' ? 'CHARGE ' : f.id >= 3 ? 'CHAKRA ' : 'KI ') + Math.floor(shown.energy),
+    meterName(f.id).toUpperCase() + ' ' + Math.floor(shown.energy),
     side * 460,
     64,
     15,
@@ -1367,7 +1476,7 @@ function duelSide(b, f, index, pulse) {
   );
   txt(Math.ceil(shown.hp) + ' HP', side * 111, 48, 14, paper, align, plain, 3.5);
   c.restore();
-  const extraRow = choice || f.suppressed || privateTimer;
+  const extraRow = choice || f.suppressed || privateTimer || groundSeal;
   if (f.combo > 1 && f.link > 0) duelCombo(f, index, extraRow);
   if (
     !(f.veil && !veil) &&

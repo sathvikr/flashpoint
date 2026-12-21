@@ -1,14 +1,44 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.13 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.17 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi and orange-mask Obito. Play against the CPU, practice in Training or challenge a friend locally or online.
 
+## Minato’s W+I in 3.17
+
+**Flash Dance** and **Yellow Flash** win attack clashes from startup through the final strike. Guards, dodges, counters and combo breakers still work. You can punish Minato during recovery. Both players need **3.17 or later** online for this change.
+
+## Guard dashes in 3.16
+
+Hold **E** as Minato or Sasuke, then tap **A** or **D** to circle behind a nearby rival. Keep **E** held and press **J** for a grab on landing, or release guard and attack. At longer distances, **W** plus a side reaches farther around the rival. **W** alone closes the distance and **S** retreats. On a controller, hold RT and push the stick.
+
+Minato flashes along the curve and reappears with his kunai raised. Guard damage and grabs still apply. Sasuke stays visible. Both players need **3.16 or later** online for the new dash.
+
+## Minato’s escapes and Flash Dance in 3.15
+
+- **S+U** takes you to the safe landing farthest from your rival, even mid-combo. Hold **E** to preview it. Strafing leaves the selection alone. A deliberate **U** into **S+U** can still catch a single throw in flight when you’re safe.
+- With no landing available, **S+U** palm-marks a nearby unmarked rival, even during hit stun. Otherwise it places a reusable ground seal at your feet. Set it before you attack. Placing a seal by itself leaves the current stun intact.
+- A ground seal lasts for the round unless Whis rewinds. It competes with planted kunai for escapes and stays separate from your blade count. Use **W+L** for an offensive warp to a marked rival.
+- Throw **W+U**, wait for the blades to land, then hold **W+I**. Minato dashes from the closest blade to meet his rival. Each pass costs one blade and 3 Chakra. Every clean slash deals 3 HP, including the spin. Four hits deal 12 HP. If every blade is too distant to start, you keep your Chakra and kunai.
+
+Use **3.15 or later on both Macs** for these changes. Earlier rooms use the older targeting and slash damage.
+
+## Guard and throws in 3.14
+
+Hold **E** to defend. Minato and Sasuke can block a full standard combo on a fresh guard. Once the attacker lands seven or more strikes on you or your guard, finishing the string leaves them **tired for 0.7 seconds**. Watch for the **GRAB** prompt.
+
+- **E+J** throws through a normal guard for 7 HP. Minato flickers to his thrown kunai. Whis flicks his staff, Sasuke sweeps into a pommel strike, Itachi strikes through crows and Obito slams with Kamui. Only a successful catch starts the close-up.
+- **E then W, A, S or D** gives Minato and Sasuke a guarded dash. Press the direction first to walk under guard. Whis, Itachi and Obito keep their special stances.
+- For Obito’s phased combo, start with **J** and then hold **E**. Press **J** during an existing combo to keep it going.
+- Hold **M** for an aura of blue Chakra or Whis’s violet Ki. You can keep moving while charging.
+
+Both players need **3.14 or later** for the new combat rules online. Older rooms retain the previous guard and combo timing.
+
 ## Minato’s Flash Dance in 3.13
 
-Throw **W+U**, wait for the kunai to land, then **hold W+I**. Each pass spends one blade and 3 Ki. Minato flashes to a distant blade and returns to the one closest to his rival. A palm seal lets him return directly to the rival, even if they run away from the blades.
+Throw **W+U**, wait for the kunai to land, then **hold W+I**. Each pass spends one blade and 3 Chakra. Minato flashes to a distant blade and returns to the one closest to his rival. A palm seal lets him return directly to the rival, even if they run away from the blades.
 
-Tap for one slash or release to stop after the current pass. Press **J** to continue into melee, tap **I** again for a close Rasengan (50 Ki), or press **S+U** to escape to another planted blade. Four clean hits deal 10 HP for 12 Ki, including the spinning finish.
+Tap for one slash or release to stop after the current pass. Press **J** to continue into melee, tap **I** again for a close Rasengan (50 Chakra), or press **S+U** to escape to another planted blade. In 3.13 and 3.14 rooms, four clean hits deal 10 HP for 12 Chakra, including the spinning finish.
 
 Use **3.13 or later on both Macs** for Flash Dance. A marked rival with no blades on the floor still gets the classic four-hit Yellow Flash.
 
@@ -24,13 +54,11 @@ Both Macs need **3.12** for the new move online. An older opponent keeps the roo
 - **I** flashes to your planted kunai closest to the rival and strikes. With no planted blades, Minato warps to a mark or lunges forward.
 - **W+L** dashes normally until you mark the rival. Use **S+U** to escape a combo to a planted blade.
 
-Rasengan costs 50 Ki. Both Macs need **3.11 or later** for the planted Rasengan and unmarked dash.
+Rasengan costs 50 Chakra. Both Macs need **3.11 or later** for the planted Rasengan and unmarked dash.
 
 ## Flying Raijin in 3.10
 
-Press **S+U** to warp to a kunai. Minato looks for distance under pressure and a close landing behind the rival on offense. He avoids incoming shots and active hazards when a safer blade is available. During a combo, he can only use planted kunai.
-
-Hold **E** for a gold preview. Hold **A** or **D** to pick a side manually. **U** into **S+U** still catches a lone kunai in flight when safe. **W+L** still takes you behind a marked rival outside combos.
+In 3.10 through 3.14 rooms, press **S+U** for an automatic landing based on pressure or hold **A** or **D** to pick a side. Hold **E** for the gold preview.
 
 Use **3.10 or later on both Macs** for automatic selection and the preview. Older rooms keep the previous targeting rules.
 
@@ -62,7 +90,7 @@ Hold **E** during an incoming combo to slip out of hit stun. You can press it du
 
 Use **3.7.1 or later on both Macs** for this move online. With a 3.7 opponent, Obito can still use **S+U** during a combo. Earlier builds support the original four fighters.
 
-Hold **E** for Kamui. Walk through a rival or start a combo while intangible. Release **E** just before a hit to land it and keep the combo going. Try three harmless **J** strikes, release **E** as the fourth winds up, then keep tapping **J**. Phasing costs 1.5 chakra per second with no separate bar, time limit or cooldown.
+Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** first, then hold **E** before the first hit. Tap **J** three more times and release **E** as the fourth winds up to land the remaining strikes. Phasing costs 1.5 chakra per second with no separate bar, time limit or cooldown.
 
 | Input | Technique | Chakra |
 |---|---|---:|
@@ -77,17 +105,17 @@ Hold **E** for Kamui. Walk through a rival or start a combo while intangible. Re
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.13
+## Cypress Falls playtest 3.17
 
 Choose Cypress Falls or Fire Court in the Arena row. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
-Minato can plant any number of kunai with **W+U**. Each lasts 30 seconds from landing. **S+U** uses up the selected blade, including during a combo escape. Whis can still clear the field with Temporal Do-Over.
+Minato can plant any number of kunai with **W+U**. Each lasts 30 seconds from landing. **S+U** uses up the selected blade or returns to a reusable ground seal. Whis can still clear the field with Temporal Do-Over.
 
 A/D and lateral dashes follow the camera through crossovers. W/S still close the gap or retreat. New diagonals use the opponent’s current position.
 
 Against Itachi, **Sasuke’s Rinnegan** reveals both the real fighter and the double. The red outline marks the double. Its hits can stagger Sasuke and it still absorbs his attacks. His own attacks still hurt him during Mirror Genjutsu. If Tsukuyomi lands, tap **Q** to break free at no cost. Local Player 2 uses **8**. On a controller, click the right stick (**R3**).
 
-Sasuke’s **W+U** spends 15 Ki on Universal Pull. Release **W** and tap **J** as the rival slides into reach. **U** leaves a shuriken on the ground for seven seconds. Hold **E** to preview targets, including enemy projectiles. **E+U** swaps you with an object and **E+I** swaps your rival with one. Try **E+I** to send an attacker away mid-combo or bring a distant rival closer. These moves and the direct **S+U** swap cost 5 Ki each and share a 1.5-second recharge. Kirin moves to **E+O** after Great Fire Assault. Online, both players need this update for these moves.
+Sasuke’s **W+U** spends 15 Chakra on Universal Pull. Release **W** and tap **J** as the rival slides into reach. **U** leaves a shuriken on the ground for seven seconds. Hold **E** to preview targets, including enemy projectiles. **E+U** swaps you with an object and **E+I** swaps your rival with one. Try **E+I** to send an attacker away mid-combo or bring a distant rival closer. These moves and the direct **S+U** swap cost 5 Chakra each and share a 1.5-second recharge. Kirin moves to **E+O** after Great Fire Assault. Online, both players need this update for these moves.
 
 Whis automatically dodges and counters the fifth clean hit. Misses, dodges and barrier absorbs leave the count unchanged. Hold **E** for Ultra Instinct or **S** to back away. In Training, press **C** to toggle the Whis dummy’s counter.
 
@@ -97,7 +125,7 @@ Charge with **M** before hiding. Get the real Itachi in range with at least 50 c
 
 Casting directly from Itachi’s double requires 3.6.2 or later on both Macs. With older opponents, release **E** first. Sasuke keeps sight and the **Q** escape when both players have 3.6 or later. In a room with a pre-3.6 rival he loses those abilities, and Itachi can still use **E** and **W+I**. A 3.6 rival still gets the older double’s slow jabs and real damage.
 
-Sasuke’s **S+I** costs 50 Ki. Land it, then choose one follow-up within six seconds. **J** shows the victim a phantom Chidori and locks them for up to 1.2 seconds. **S+I** again fakes available energy, expired kunai and Whis’s counter readiness. **U** suppresses signature abilities for four seconds. The [playtest guide](game/Play%20Guide.txt) covers matchups and controls. Both players need this update for the new choices online.
+Sasuke’s **S+I** costs 50 Chakra. Land it, then choose one follow-up within six seconds. **J** shows the victim a phantom Chidori and locks them for up to 1.2 seconds. **S+I** again fakes available energy, expired kunai and Whis’s counter readiness. **U** suppresses signature abilities for four seconds. The [playtest guide](game/Play%20Guide.txt) covers matchups and controls. Both players need this update for the new choices online.
 
 In Training, use **G** to cycle through half, quarter and full speed. **Space** freezes or resumes, **.** steps one frame, **H** toggles the HUD and **V** resets the fighters. The guide also covers controllers and combos.
 
@@ -110,7 +138,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.13 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.17 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -129,6 +157,8 @@ Both online players use the same keys. The [play guide](Play-Guide.txt) covers l
 | Approach or back away | W / S |
 | Sidestep left or right | A / D |
 | Defend while moving | Hold E |
+| Grab | E+J |
+| Guard dash as Minato or Sasuke | Hold E, then press W, A, S or D |
 | Charge while moving or standing | Hold M |
 | Break Tsukuyomi as Sasuke | Tap Q while trapped |
 | Attack, jump, dash | J, K, L |
@@ -150,7 +180,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.13 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.17 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

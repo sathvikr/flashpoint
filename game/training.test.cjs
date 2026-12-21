@@ -13,7 +13,7 @@ function training(fighter = 0, dummy = fighter === 3 ? 0 : 3) {
     document: { querySelector: () => ({}) },
     window: { flashpointWidth: 2560, addEventListener() {} },
     surface: { style: {} },
-    c: { setTransform() {} },
+    c: { setTransform() {}, save() {}, translate() {}, restore() {} },
     Sound: { music() {}, play() {} },
     Stage: { strafeSign: () => 1 },
     fighter,
@@ -24,6 +24,7 @@ function training(fighter = 0, dummy = fighter === 3 ? 0 : 3) {
   }
   const app =
     script.slice(0, script.indexOf('function code(')) +
+    script.slice(script.indexOf('const guides ='), script.indexOf('function keySequence(')) +
     script.slice(script.indexOf('function heading('), script.indexOf('const lettering'));
   return vm.runInContext(
     app +
@@ -37,7 +38,7 @@ function training(fighter = 0, dummy = fighter === 3 ? 0 : 3) {
     function region(){}
     function rect(){}
     function brush(){}
-    const black='', gold='', plain='', paper='';
+    const black='', gold='', plain='', paper='', display='';
     ready=true;
     choice=fighter;
     rival=dummy;
@@ -52,7 +53,7 @@ function training(fighter = 0, dummy = fighter === 3 ? 0 : 3) {
       input(key);
       controls[0].up(key);
     }
-    ({wait,tap,back,practice,battle,controls,labels,state:()=>({t,carry,paints,screenName})})
+    ({wait,tap,back,practice,battle,controls,labels,guides,state:()=>({t,carry,paints,screenName})})
   `,
     runtime,
   );
@@ -145,14 +146,52 @@ test('Whis training shows only the fifth-hit counter and off, including after a 
 });
 
 test('training labels Ki and Chakra consistently with the fight HUD', () => {
-  for (const fighter of [2, 3, 4]) {
+  for (const fighter of [0, 1, 2, 3, 4]) {
     const { practice, labels, tap } = training(fighter);
-    const meter = fighter >= 3 ? 'Chakra' : 'Ki';
+    const meter = fighter === 1 ? 'Ki' : 'Chakra';
     practice.draw();
     assert.ok(labels.includes('Unlimited ' + meter));
     tap('KeyR');
     practice.draw();
     assert.ok(labels.includes('Normal ' + meter));
+  }
+});
+
+test('the guide teaches the guard chords, recovery and each fighter’s meter', () => {
+  const { guides } = training();
+  const [keys, minato, whis, sasuke, itachi, obito, routes] = guides;
+  const pad = guides.at(-1);
+  assert.ok(
+    keys.rows.some(([label, p1, p2]) => /grab/i.test(label) && p1 === 'E+J' && p2 === '0+1'),
+  );
+  assert.ok(keys.rows.some(([label]) => /guard dash/i.test(label) && /Minato.*Sasuke/.test(label)));
+  assert.ok(pad.rows.some(([label, , chord]) => /grab/i.test(label) && chord === 'RT+B'));
+  assert.match(routes.tip, /tired/i);
+  assert.match(JSON.stringify(whis), /\bKi\b/);
+  for (const page of [minato, sasuke, itachi, obito]) {
+    assert.match(JSON.stringify(page), /\bChakra\b/);
+    assert.doesNotMatch(JSON.stringify(page), /\bKi\b/);
+  }
+});
+
+test('training timeline distinguishes grab startup, misses, contact and recovery', () => {
+  const { practice, labels, battle } = training();
+  const [f] = battle.p;
+  for (const [mode, tick, span, phase] of [
+    ['grab', 9, 27, 'Startup'],
+    ['grab', 10, 27, 'Active'],
+    ['grab', 11, 27, 'Recovery'],
+    ['caught', 22, 46, 'Grab connected'],
+    ['throw', 40, 46, 'Grab connected'],
+    ['guardDash', 8, 22, 'Guarded'],
+    ['tired', 18, 42, 'Recovery'],
+  ]) {
+    labels.length = 0;
+    f.set(mode);
+    f.t = tick;
+    practice.timeline();
+    assert.ok(labels.includes(tick + ' / ' + span));
+    assert.equal(labels.at(-1), phase);
   }
 });
 

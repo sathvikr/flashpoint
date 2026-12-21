@@ -53,11 +53,11 @@ for (const seat of [0, 1]) {
       ]) {
         const { tick, run, w, m } = duel(
           seat,
-          ['jab', 'rise', 'heavy'].includes(attack) ? 120 : 834,
+          ['jab', 'rise', 'heavy', 'step'].includes(attack) ? 120 : 834,
         );
         const marked = ['step', 'super', 'barrage', 'nova'].includes(attack);
         w.mark = marked;
-        tick(attack, '', true);
+        tick(attack === 'step' ? 'shot' : attack, '', true);
         let dodged = false;
         for (let i = 0; i < 160; i++) {
           tick('', '', true);
@@ -386,7 +386,8 @@ for (const seat of [0, 1]) {
       assert.equal(w.mark, true);
       run(12);
       tick('step');
-      wait(() => w.hp === 93.84);
+      assert.ok(m.groundSeal);
+      assert.equal(w.hp, 96.92);
       assert.equal(w.mark, true);
     },
   );
@@ -410,7 +411,7 @@ for (const seat of [0, 1]) {
     assert.equal(game.shots.length, 0);
     assert.equal(game.anchors.length, count);
   });
-  test(player + ' • automatic and steered warps spend just the selected blade', () => {
+  test(player + ' • moving sideways never steers S+U off the safest distant blade', () => {
     for (const dir of [-1, 0, 1]) {
       const { game, tick, run, w, m } = duel(seat);
       tick('fan');
@@ -421,10 +422,11 @@ for (const seat of [0, 1]) {
       assert.equal(game.anchors.length, 4);
       assert.equal(w.mark, false);
       const anchors = Array.from(game.anchors);
+      const chosen = game.raijinPreview(m);
       tick('step', '', false, dir);
       const used = anchors.find((p) => m.x === p.x && m.z === p.z);
       assert.ok(used);
-      if (dir) assert.equal(m.x * dir, Math.max(...anchors.map((p) => p.x * dir)));
+      assert.equal(used, chosen);
       assert.deepEqual(
         [...game.anchors],
         anchors.filter((p) => p !== used),

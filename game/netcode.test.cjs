@@ -563,7 +563,7 @@ test('peers agree on overlapping spreads, two warps and a failed warp after expi
   assert.equal(battle.anchors.length, 0);
 });
 
-test('a late rival dash changes S+U from a pursuit to an escape without spending both kunai', () => {
+test('3.14 compatibility: a late rival dash changes S+U from a pursuit to an escape without spending both kunai', () => {
   for (const seat of [0, 1]) {
     const { battle, NetMatch } = page(seat, 1 - seat);
     const match = new NetMatch({ battle, seat, seed, send() {}, fail: assert.fail });
@@ -573,6 +573,7 @@ test('a late rival dash changes S+U from a pursuit to an escape without spending
     owner.x = -300 * sign;
     battle.p[1 - seat].x = 300 * sign;
     for (const x of [420, -980]) battle.plant({ id: 0, owner, x: x * sign, z: 0 });
+    battle.escapeKit = false;
     // Predict a stationary opponent, then deliver the dash that began a
     // frame before S+U. The correction must put the first blade back.
     for (let t = 0; t <= NetMatch.delay + 1; t++)
@@ -620,7 +621,7 @@ test('in 3.12 a late input across the second W+I jump spends each kunai just onc
   }
 });
 
-test('a late W+I release rolls back a predicted second pass without losing a blade or Ki', () => {
+test('a late W+I release rolls back a predicted second pass without losing a blade or Chakra', () => {
   for (const seat of [0, 1]) {
     const sign = seat ? -1 : 1;
     const { battle, NetMatch } = page(seat ? 1 : 0, seat ? 0 : 1);
@@ -637,7 +638,7 @@ test('a late W+I release rolls back a predicted second pass without losing a bla
       receive({ walk: true, depth: -1, dance: true, press: t === 0 ? 'barrage' : '' });
       match.tick(idle);
     }
-    assert.equal(rival.hp, 98);
+    assert.equal(rival.hp, 97);
     assert.equal(m.energy, 47);
     // Lose sight of the remote player just after the first slash. The
     // predicted hold has already spent a second blade when release arrives.
@@ -648,7 +649,7 @@ test('a late W+I release rolls back a predicted second pass without losing a bla
     match.tick(idle);
     assert.equal(match.rollbacks, 1);
     assert.equal(m.energy, 47);
-    assert.equal(rival.hp, 98);
+    assert.equal(rival.hp, 97);
     assert.ok(m.dance.released);
     assert.deepEqual(
       Array.from(battle.anchors, (p) => p.x * sign),
@@ -948,8 +949,7 @@ test('moving charge stays in sync through late changes of direction and release'
     }),
     1,
     (b) => {
-      if (b.time === 48)
-        for (const f of b.p) assert.ok(Math.abs(f.z) > 15 && f.energy > 50);
+      if (b.time === 48) for (const f of b.p) assert.ok(Math.abs(f.z) > 15 && f.energy > 50);
     },
   );
   for (const f of battle.p) assert.ok(f.energy > 60 && f.energy < 100);
@@ -1284,4 +1284,41 @@ test('Forest Eruption tracks a late sidestep in either seat and charges once on 
     assert.equal(battle.p[seat].energy, 0);
     assert.equal(battle.p[1 - seat].hp, 85);
   }
+});
+
+test('all grabs survive late defensive inputs and an uninterrupted block punish in both seats', () => {
+  for (const id of [0, 1, 2, 3, 4])
+    for (const seat of [0, 1]) {
+      const rival = id ? 0 : 2;
+      const normal = id === 0 || id === 2;
+      let tired = false,
+        thrown = false;
+      const result = play(
+        seat ? rival : id,
+        (b) => {
+          b.clock = 240;
+          b.score = [1, 1];
+          b.intro = 0;
+          b.p[0].x = -65;
+          b.p[1].x = 65;
+        },
+        (side, t) =>
+          t >= 38 && t <= 43
+            ? { walk: true, guard: side === seat || !normal, dir: t % 2 ? 1 : -1 }
+            : side === seat
+              ? {
+                  guard: normal || t >= 15,
+                  walk: true,
+                  press: t === (normal ? 147 : 22) ? 'grab' : '',
+                }
+              : { guard: !normal, press: normal && t < 88 && t % 11 === 0 ? 'jab' : '' },
+        seat ? id : rival,
+        (b) => {
+          if (b.p[1 - seat].mode === 'tired') tired = true;
+          if (b.p[seat].mode === 'throw') thrown = true;
+        },
+      );
+      assert.ok((!normal || tired) && thrown, 'thrower ' + id + ' in seat ' + seat);
+      assert.equal(result.battle.p[1 - seat].hp, 93);
+    }
 });

@@ -264,7 +264,7 @@
     key('KeyE', true);
     const [escape, attack] = battle.anchors;
     play();
-    if (kunaiPreview(battle) !== attack) throw Error('Raijin failed to find the cross-up');
+    if (kunaiPreview(battle) !== escape) throw Error('Raijin failed to choose the farthest blade');
     battle.localSeat = 1;
     if (kunaiPreview(battle)) throw Error('Raijin marker leaked to rival');
     battle.localSeat = 0;
@@ -286,7 +286,39 @@
       Stage.view.renderer.getContext().getError()
     )
       throw Error('Raijin missed its selected escape');
-    report('Verified private gold kunai preview, close approach and S+U escape under pressure.');
+    report('Verified automatic farthest safe landing, private preview and escape under pressure.');
+    clearControls();
+    battle = new Battle(3, 0, 1, true, 2);
+    battle.localSeat = battle.intro = 0;
+    battle.time = 180;
+    const [player, opponent] = battle.p;
+    const step = () => battle.tick([readControls(keys[0], 0), { dir: 0 }]);
+    function escapeInput() {
+      key('KeyS', true);
+      tap('KeyU');
+      key('KeyS', false);
+      step();
+    }
+    escapeInput();
+    const seal = player.groundSeal;
+    if (!seal || seal.x !== player.x || battle.anchors.length) throw Error('No ground seal');
+    for (let i = 0; i < 20; i++) step();
+    player.x = opponent.x - 150;
+    play();
+    player.set('hit');
+    player.stun = 12;
+    battle.stop = 2;
+    escapeInput();
+    for (let i = 0; i < 4; i++) step();
+    play();
+    if (
+      player.stun ||
+      player.x !== seal.x ||
+      player.groundSeal !== seal ||
+      Stage.view.renderer.getContext().getError()
+    )
+      throw Error('Missed seal return in hit pause');
+    report('Verified ground seal placement and reusable hit-pause escape.');
     clearControls();
   }
   function checkRaijinRoutes() {
@@ -364,6 +396,8 @@
     for (let t = 0; t < 70; t++) step();
     if (battle.anchors.length !== 4) throw Error('Missing fan landings');
     const hp = rival.hp;
+    // Leave a real gap between the target and even the closest fan landing.
+    rival.x = 1000;
     key('KeyW', true);
     key('KeyI', true);
     let swings = 0;
@@ -372,7 +406,12 @@
       step();
       if (battle.cut) throw Error('Unexpected cut in Flash Dance');
       if (rival.hp < before) {
-        if (minato.slice !== swings++ || minato.energy !== 100 - 3 * swings)
+        if (
+          !minato.dance.chasing ||
+          before - rival.hp !== 3 ||
+          minato.slice !== swings++ ||
+          minato.energy !== 100 - 3 * swings
+        )
           throw Error('Flash Dance timing or price');
         play();
       }
@@ -383,14 +422,112 @@
     play();
     if (
       swings !== 4 ||
-      rival.hp !== hp - 10 ||
+      rival.hp !== hp - 12 ||
       battle.anchors.length ||
       minato.dance ||
       Stage.view.renderer.getContext().getError()
     )
       throw Error('Flash Dance failed');
-    report('Verified W+U into held W+I, four slashes, 12 Ki and 10 damage.');
+    report('Verified W+U into held W+I, four slashes, 12 Chakra and 12 damage.');
     clearControls();
+    battle = new Battle(3, 0, 1, true, 4);
+    battle.localSeat = battle.intro = 0;
+    battle.time = 240;
+    battle.netSeed = 317;
+    openScreen('fight');
+    const [player, obito] = battle.p;
+    player.x = player.lastX = -65;
+    obito.x = obito.lastX = 65;
+    obito.energy = 100;
+    battle.plant({ id: 0, owner: player, x: player.x, z: 0 });
+    key('KeyW', true);
+    key('KeyI', true);
+    for (let t = 0; t < 11; t++) {
+      battle.tick([readControls(keys[0], 0), { walk: true, dir: 0, press: t ? '' : 'nova' }]);
+      if (t === 0 && (player.mode !== 'dance' || obito.mode !== 'nova'))
+        throw Error('Priority test did not start both attacks');
+      if (t === 5 || t === 9) play();
+    }
+    key('KeyI', false);
+    key('KeyW', false);
+    if (player.hp !== 100 || obito.hp !== 97 || Stage.view.renderer.getContext().getError())
+      throw Error('W+I traded with wood spikes');
+    report('Verified Minato W+I beats a simultaneous Forest Eruption for 3 HP without trading.');
+    clearControls();
+  }
+  function checkArcDash() {
+    kind = 3;
+    clearControls();
+    battle = new Battle(3, 0, 1, true, 2);
+    battle.intro = battle.localSeat = 0;
+    battle.time = 240;
+    battle.guardSpacing = true;
+    battle.netSeed = 316;
+    openScreen('fight');
+    const [a, r] = battle.p;
+    const tick = () => battle.tick([readControls(keys[0], 0), { dir: 1, walk: true }]);
+    key('KeyE', true);
+    tick();
+    tap('KeyD');
+    let hidden = 0;
+    for (let i = 0; i < 22; i++) {
+      tick();
+      if (a.mode !== 'guardDash' || a.inv) throw Error('Guard dash lost its block');
+      if (a.flashStep) hidden++;
+      if ([0, 3, 8, 12, 15, 16, 18, 21].includes(i)) play();
+    }
+    const wake = battle.fx.find((e) => e.guarded);
+    if (hidden !== 13 || wake?.path?.length !== 16 || a.x - r.x < 120 || Math.abs(a.z - r.z) > 24)
+      throw Error('Missed the moving shoulder');
+    tick();
+    if (a.mode !== 'guard' || a.flashStep || Stage.view.renderer.getContext().getError())
+      throw Error('Guard landing');
+    key('KeyE', false);
+    clearControls();
+    report('Verified E+D around a moving opponent, curved golden flash and return to guard.');
+  }
+  function checkThrows() {
+    kind = 3;
+    for (let id = 0; id < 5; id++) {
+      clearControls();
+      battle = new Battle(3, id, 1, true, id ? 0 : 2);
+      battle.localSeat = battle.intro = 0;
+      battle.guardSpacing = true;
+      battle.time = 240;
+      battle.netSeed = 314;
+      openScreen('fight');
+      const [a, r] = battle.p;
+      a.x = a.lastX = id ? -70 : -210;
+      r.x = r.lastX = -a.x;
+      const frame = () => battle.tick([readControls(keys[0], 0), { walk: true, guard: true }]);
+      key('KeyM', true);
+      for (let i = 0; i < 26; i++) frame();
+      if (a.mode !== 'charge') throw Error('Missing charge pose');
+      play();
+      key('KeyM', false);
+      key('KeyE', true);
+      frame();
+      if (!id) {
+        tap('KeyW');
+        frame();
+        if (a.mode !== 'guardDash') throw Error('E then W did not dash');
+        for (let i = 0; i < 16; i++) frame();
+      }
+      tap('KeyJ');
+      for (let i = 0; i < 58; i++) {
+        frame();
+        if (i === 6 || i === 19 || i === 29 || i === 46) play();
+        if (i === 23 && (a.mode !== 'throw' || r.mode !== 'caught'))
+          throw Error('Grab missed ' + id);
+        if (!id && i === 29 && !a.throwCrossed) throw Error('No kunai flicker');
+      }
+      key('KeyE', false);
+      play();
+      if (r.hp !== 93 || a.hp !== 100 || Stage.view.renderer.getContext().getError())
+        throw Error('Throw timing or rendering ' + id);
+    }
+    clearControls();
+    report('Verified five charge auras, guarded dash, E+J throws and Minato cross-up.');
   }
   function checkForest() {
     kind = 3;
@@ -444,9 +581,9 @@
       )
         throw Error('Invalid Kamui frame');
     };
-    key('KeyE', true);
     for (let t = 0; t <= 60; t++) {
       if (t % 11 === 0 && t <= 44) tap('KeyJ');
+      if (!t) key('KeyE', true);
       if (t === 38) {
         if (obito.mode !== 'finish' || rival.hp !== 100 || !obito.phaseTicks)
           throw Error('Kamui opener hit early');
@@ -649,8 +786,8 @@
         tap('Enter');
         if (screenName !== 'fight' || battle.kind !== 2) throw Error('Training did not start');
         checkTraining();
-        key('KeyE', true);
         key('KeyS', true);
+        key('KeyE', true);
         stage++;
       } else {
         const { renderer, rigs } = Stage.view;
@@ -1081,6 +1218,8 @@
           checkRaijin();
           checkRaijinRoutes();
           checkFlashDance();
+          checkArcDash();
+          checkThrows();
           checkForest();
           checkKamui();
           report(

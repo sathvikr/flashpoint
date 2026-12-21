@@ -51,7 +51,9 @@ window.makeDirector = function (camera) {
     side = new V(),
     look = new V(),
     offset = new V();
-  let safety = 0,
+  let arcWeight = 0,
+    shotSide = 1,
+    safety = 0,
     framingThree = false,
     handoff = 0;
   const danceFocus = new V();
@@ -97,6 +99,16 @@ window.makeDirector = function (camera) {
     finish: [0.43, -0.09, 0.052, 'handL'],
     heavy: [0.26, 0.146, 0.035, 'handL'],
   };
+  // Start/end azimuth, elevation and roll for a single continuous shot.
+  // The underlying gameplay camera keeps moving so a throw can finish on
+  // either side of the opponent without spinning or resetting the controls.
+  const throwAngles = [
+    [0.42, -0.58, 0.36, -0.29, 0.081], // rise behind the flying kunai
+    [0.47, -0.39, 0.23, -0.41, 0.066], // follow the staff from below
+    [-0.33, 0.49, -0.24, 0.27, 0.085], // ankle sweep to pommel
+    [0.51, -0.37, 0.08, -0.18, -0.06], // peek around the rising seal
+    [0.38, -0.47, -0.39, 0.76, 0.082], // lift into Kamui, then look down
+  ];
   let yaw = 0,
     distance = 0,
     altitude = 0,
@@ -164,27 +176,29 @@ window.makeDirector = function (camera) {
     const dancer =
       !portrait && !b.rewind && !b.cut && b.p.find((f) => f.mode === 'dance' && !f.broken);
     const returningBlade = dancer?.dance?.returning && dancer.t < 7;
-    if (returningBlade) {
-      const rival = rigFor(dancer === a ? b2 : a).root.position;
+    const finalBlink = b.escapeKit && dancer?.dance && !dancer.dance.returning && dancer.t < 7;
+    const landing = finalBlink && dancer.hidden;
+    if (returningBlade || landing) {
       const time = dancer.t + clock - b.time;
-      danceFocus
-        .set(dancer.dance.fromX / 143, 0, dancer.dance.fromZ / 143)
-        .lerp(rival, curve(0, 6, time));
-      if (dancer.t >= 4) {
-        hook.set(dancer.x, dancer.y, dancer.z).divideScalar(143);
-        danceFocus.lerp(hook, curve(4, 7, time));
+      danceFocus.set(dancer.dance.fromX / 143, 0, dancer.dance.fromZ / 143);
+      hook.set(dancer.x, dancer.y, dancer.z).divideScalar(143);
+      if (returningBlade) {
+        const rival = rigFor(dancer === a ? b2 : a).root.position;
+        danceFocus.lerp(rival, curve(0, 6, time));
+        if (dancer.t >= 4) danceFocus.lerp(hook, curve(4, 7, time));
+      } else {
+        // On a single hop the final blade is also the launch point.
+        // Lead the invisible rig, leaving room for the dash at reveal.
+        danceFocus.lerp(hook, curve(-1.5, 3, time));
       }
     }
-    const track = (f) => (returningBlade && f === dancer ? danceFocus : rigFor(f).root.position);
+    const track = (f) =>
+      (returningBlade || landing) && f === dancer ? danceFocus : rigFor(f).root.position;
     // When the double dissolves, return to the pair from the last
     // three-body composition, including any extra room for the third rig.
     if (reset || owner || b.cut || portrait) handoff = 0;
     else if (framingThree && !visibleItachi && !reflection) handoff = 1;
     framingThree = !!(visibleItachi || reflection) && !owner;
-    if (handoff) {
-      previousEye.copy(camera.position);
-      previousTurn.copy(camera.quaternion);
-    }
     const p = track(a),
       other = track(b2);
     const seconds = clock / 60,
@@ -233,6 +247,23 @@ window.makeDirector = function (camera) {
     const shot = angel ? angelKeys[whis.mode] : cameraKeys[move];
     const marker = b.beat;
     const age = marker ? clock - marker.at : 1000;
+    // A cross-up can leave the combat axis half a turn from this shot.
+    // Ease back through the launch, yielding as soon as a new move starts.
+    const trackingDance =
+      b.escapeKit &&
+      !owner &&
+      !reset &&
+      !portrait &&
+      !b.cut &&
+      !b.rewind &&
+      (dancer ||
+        (marker?.attack === 'dance' &&
+          age < 48 &&
+          b.p.every((f) =>
+            ['idle', 'guard', 'down', 'run', 'hit', 'tired', 'jump'].includes(f.mode),
+          )));
+    if (handoff || trackingDance) previousEye.copy(camera.position);
+    if (handoff) previousTurn.copy(camera.quaternion);
     const incoming = marker?.attacker === ninja.id && !marker.guard;
     const launchAge = incoming && marker.launch ? age : 1000;
     const airborneChase =
@@ -258,12 +289,24 @@ window.makeDirector = function (camera) {
     const signSide = ninja.side;
     const sweeping = slicing && ninja.t <= 47 && !b.cut;
     const following = slicing && ninja.slice === 3 && ninja.t < 46;
+    const glide =
+      !owner &&
+      !b.cut &&
+      !b.rewind &&
+      !portrait &&
+      !b.film &&
+      b.p.find((f) => f.mode === 'guardDash' && f.stepLane?.arc);
     const running =
-      b.p.some((f) => f.mode === 'run' || f.mode === 'dash') || !!owner?.veil.strideStep;
+      !!glide || b.p.some((f) => f.mode === 'run' || f.mode === 'dash') || !!owner?.veil.strideStep;
     const swing = b.p.some((f) => f.move && !ranged.includes(f.mode) && f.t <= f.move[1] + 2);
     const up = max(p.y, other.y);
     const approach = (n) => (reset ? 1 : 1 - Math.exp(-dt * n));
     const fadeIntro = b.kind !== 2 && !b.film ? 1 - curve(0, 92, clock) : 0;
+    arcWeight = lerp(
+      arcWeight,
+      glide?.steering && !glide.stepLane.retreat ? 1 - curve(940, 1500, glide.stepLane.d) : 0,
+      approach(glide ? 0.31 : 0.18),
+    );
     impact = lerp(impact, b.impact > 0 || b.stop > 0 ? 1 : 0, approach(0.18));
     beat = lerp(beat, swing ? 1 : 0, approach(0.11));
     stride = lerp(stride, running ? 1 : 0, approach(0.13));
@@ -278,8 +321,16 @@ window.makeDirector = function (camera) {
     push = lerp(push, max(aim * 0.65, pulse), approach(0.42));
     const range = curve(0.52, 4.45, half);
     const drift = 0.095 * sin(seconds * 0.77) + 0.037 * sin(seconds * 1.19);
-    const bearing = atan2(-b.axis.z, b.axis.x);
-    const lead = (b.kind === 1 && !b.film ? 0.6 : 1) * (local.face || 1);
+    // A dash can rotate the fighting axis by half a turn while the
+    // grounded camera stays put. Pick the end nearest the current shot
+    // so a follow-up jab never whips the camera through the opponent.
+    if (reset || owner || b.cut || b.rewind || portrait || b.film) shotSide = 1;
+    else if (glide?.steering || (shotSide < 0 && local.mode === 'run')) {
+      const side = cos(yaw) * b.axis.x - sin(yaw) * b.axis.z;
+      if (abs(side) > 0.18) shotSide = sign(side);
+    }
+    const bearing = atan2(-b.axis.z * shotSide, b.axis.x * shotSide);
+    const lead = (b.kind === 1 && !b.film ? 0.6 : 1) * (local.face || 1) * shotSide;
     let goal =
       bearing +
       drift -
@@ -292,7 +343,7 @@ window.makeDirector = function (camera) {
     // Build the orbit from actual approach vectors. Advance the lens
     // through each exit rather than oscillating on an unrelated clock.
     if (nearAttack) {
-      let shift = shot[0] * attacker.face;
+      let shift = shot[0] * attacker.face * shotSide;
       if (sweeping) {
         shift = signSide * ([-0.21, -0.08, -0.24, -0.39][ninja.slice] - 0.16 * curve(-6, 4, since));
       }
@@ -370,7 +421,7 @@ window.makeDirector = function (camera) {
         else mirror = sign(sin(travelBearing - yaw));
       }
       if (walking) {
-        const tilt = 0.78 + 0.41 * range;
+        const tilt = 0.78 + 0.41 * range - 0.21 * arcWeight;
         // Finish revealing the real Itachi before turning a held sidestep.
         goal =
           returning && local.steering
@@ -383,6 +434,8 @@ window.makeDirector = function (camera) {
     let error = wrap(goal - yaw);
     // Favour the nearer side of the strike line after a cross-up. Never
     // spin the camera after the decoy, or overwrite a player's strafe.
+    if (!walking && arcWeight > 0.01 && !reset)
+      error = clamp(error, -1 + arcWeight * 0.64, 1 - arcWeight * 0.64);
     if (dancer && !owner && !walking && !reset) {
       if (returningBlade && dancer.t < 4) error = 0;
       else error = clamp(0.5 * wrap(2 * error), -0.56, 0.56);
@@ -398,7 +451,7 @@ window.makeDirector = function (camera) {
       yaw += reset ? error : clamp(error * approach(0.15), -0.047 * dt, 0.047 * dt);
     else
       yaw +=
-        error *
+        (trackingDance ? clamp(error, -0.94, 0.94) : error) *
         approach(
           ninja.mode === 'tag'
             ? 0.24
@@ -422,8 +475,13 @@ window.makeDirector = function (camera) {
     margin -= 0.52 * slamWeight;
     margin += 0.57 * pillar + 0.48 * rewind - 0.37 * dodge + 0.34 * reveal + 1.96 * eruption;
     const blast = boom ? curve(3, 17, clock - boom.born) * (1 - curve(19, 36, boom.t)) : 0;
+    // The line turns twice past the lens on a full circle. Hold room
+    // for the radius, avoiding a zoom and height pump on each crossing.
     const framing =
-      abs(depth) + max(margin, 1.22 * abs(parallel) + 0.92) + blast * 1.95 + 0.7 * fadeIntro;
+      lerp(abs(depth), half, arcWeight * 0.78) +
+      max(margin, 1.22 * abs(parallel) + 0.92) +
+      blast * 1.95 +
+      0.7 * fadeIntro;
     distance = lerp(distance, framing, approach(framing > distance ? 0.24 : 0.092));
     distance = max(distance, abs(depth) + max(2.84, 0.88 * abs(parallel) + 0.66));
     const trackingHeight = shot ? shot[1] + (following ? 0.22 * (1 - curve(-7, 1, since)) : 0) : 0;
@@ -431,7 +489,7 @@ window.makeDirector = function (camera) {
       altitude,
       lerp(
         (launching ? 0.43 : 0.014 + 0.067 * range + 0.047 * sin(0.79 * seconds)) +
-          (walking ? 0.29 * (1 - curve(0.18, 0.92, abs(parallel))) : 0) +
+          (walking ? lerp(0.29 * (1 - curve(0.18, 0.92, abs(parallel))), 0.235, arcWeight) : 0) +
           0.14 * fadeIntro -
           0.08 * impact +
           0.065 * stride +
@@ -449,6 +507,11 @@ window.makeDirector = function (camera) {
     front.set(sin(yaw), 0, cos(yaw));
     side.set(front.z, 0, -front.x);
     look.copy(p).lerp(other, 0.5);
+    if (glide?.steering && !b.p.every((f) => f.mode === 'guardDash'))
+      look.lerp(
+        glide === a ? other : p,
+        arcWeight * 0.28 * (1 - curve(240, 510, glide.stepLane.d)),
+      );
     look.y = 1.004 + 0.54 * up + 0.04 * range + 0.16 * rewind + 0.64 * eruption;
     look.addScaledVector(side, ((depth * parallel) / distance) * 0.81);
     // The defender is the visual anchor while Minato is gone. Follow the
@@ -490,9 +553,13 @@ window.makeDirector = function (camera) {
       if (reflection) hook.sub(look).clampLength(0, 1.35).add(look);
       look.lerp(hook, 0.32);
     }
-    center.lerp(look, approach(a.hidden || b2.hidden ? 0.29 : 0.166 + 0.075 * fightWeight));
+    center.lerp(
+      look,
+      approach(a.hidden || b2.hidden ? 0.29 : 0.166 + 0.075 * fightWeight + 0.083 * arcWeight),
+    );
     offset.subVectors(center, look);
-    if (offset.length() > 0.68) center.copy(look).addScaledVector(offset, 0.68 / offset.length());
+    const limit = 0.68 + 0.29 * arcWeight;
+    if (offset.length() > limit) center.copy(look).addScaledVector(offset, limit / offset.length());
     // Compensate for perspective foreshortening at the near end of the line.
     look.copy(center);
     look.y -= ((altitude * depth * depth) / distance) * 0.77;
@@ -509,6 +576,12 @@ window.makeDirector = function (camera) {
     );
     roll += bank + 0.042 * (whis.dodgeSide || 1) * dodge - 0.031 * rewind;
     let lens = 43.4 + stride * 1.35 + 1.8 * fadeIntro - 1.58 * push + chase * 2.4;
+    if (finalBlink && !shoulder) {
+      // Open the lens to show the entire dash, then tighten at contact.
+      const t = dancer.t + clock - b.time;
+      const reach = curve(270, 790, separation(dancer, dancer === a ? b2 : a));
+      lens += 12 * reach * curve(-1, 3, t) * (1 - curve(4, 7, t));
+    }
     // A short tracking shot during the confirmed Rasengan. Hit-stop freezes
     // button timing, but the camera, shoulders and the vortex follow through.
     const contact = b.impactSide && b.stop > 0;
@@ -729,6 +802,45 @@ window.makeDirector = function (camera) {
       lens = lerp(lens, 44, shoulder);
       roll *= 1 - shoulder;
     }
+    const thrower =
+      !portrait &&
+      !b.cut &&
+      !b.rewind &&
+      !shoulder &&
+      !orbit &&
+      !framingThree &&
+      (a.mode === 'throw' && b2.mode === 'caught'
+        ? a
+        : b2.mode === 'throw' && a.mode === 'caught'
+          ? b2
+          : null);
+    if (thrower) {
+      const t = thrower.t + (b.stop ? 0 : clock - b.time);
+      const u = curve(0, 13, t) * (1 - curve(33, THROW_TICKS, t));
+      const victim = thrower === a ? b2 : a;
+      const [from, to, low, high, tilt] = throwAngles[thrower.id];
+      const arc = curve(4, 42, t);
+      const startSide = thrower.throwCrossed ? -thrower.face : thrower.face;
+      const turn = yaw + u * wrap(bearing + startSide * lerp(from, to, arc) - yaw);
+      const tall = thrower.id === 1 || victim.id === 1;
+      // Hold on the target as Minato vanishes. Both sides of the cut share
+      // the same focal point even though his root travels two body widths.
+      const blink = !thrower.id ? curve(8, 18, t) * (1 - curve(18, 31, t)) : 0;
+      const sweep = thrower.id === 2 ? curve(1, 13, t) * (1 - curve(18, 29, t)) : 0;
+      const lift = thrower.id === 4 ? curve(5, 25, t) * (1 - curve(31, 41, t)) : 0;
+      hook.copy(track(thrower)).lerp(track(victim), 0.5 + 0.5 * blink);
+      hook.y += 1.26 + (tall ? 0.19 : 0) + 0.17 * blink - 0.47 * sweep + 0.19 * lift;
+      const arm = 2.49 + (tall ? 0.29 : 0) - 0.24 * arc + 0.62 * sweep - 0.35 * blink;
+      front.set(sin(turn), 0, cos(turn));
+      // Blend the camera boom in polar space. A straight interpolation
+      // between the two eye positions would drive through an actor's head.
+      const elevation = camera.position.y - look.y;
+      look.lerp(hook, u);
+      camera.position.copy(look).addScaledVector(front, lerp(distance, arm, u));
+      camera.position.y += lerp(elevation, lerp(low, high, arc), u);
+      lens = lerp(lens, 41 - 1.7 * arc, u);
+      roll = lerp(roll, startSide * tilt * (1 - 2 * arc), u);
+    }
     if (portrait && b.entrance && !b.victory) {
       // A short tracking move when the selected fighter changes.
       lens += 3.9 * b.entrance;
@@ -770,12 +882,19 @@ window.makeDirector = function (camera) {
     }
 
     camera.updateMatrixWorld();
-    if (!b.cut && !portrait && !contact && !orbit && seat === -1) {
+    if (!b.cut && !portrait && !contact && !orbit && !thrower && seat === -1) {
       const tanY = Math.tan((camera.fov * Math.PI) / 360),
         tanX = tanY * camera.aspect;
       let need = 0;
       for (const f of b.p) {
         if (returningBlade && f === dancer) continue;
+        if (landing && f === dancer) {
+          eyeSpace.set(f.x / 143, 1.84, f.z / 143).applyMatrix4(camera.matrixWorldInverse);
+          // Pull back over the remaining blink instead of snapping on reveal.
+          const room = max((abs(eyeSpace.x) + 0.34) / (0.89 * tanX), 2.92);
+          need = max(need, (eyeSpace.z + room) / f.hidden);
+          continue;
+        }
         const rig = rigFor(f);
         const showStaff =
           f.id === 1 &&
@@ -819,6 +938,11 @@ window.makeDirector = function (camera) {
         camera.translateZ(safety);
         camera.updateMatrixWorld();
       }
+    }
+    if (trackingDance && !handoff && !shoulder) {
+      offset.subVectors(camera.position, previousEye);
+      camera.position.copy(previousEye).add(offset.clampLength(0, 1.13 * dt));
+      camera.updateMatrixWorld();
     }
     // Perspective can put a fighter on the opposite side of the vanishing
     // point from the other fighter. Project a step at each player’s torso.

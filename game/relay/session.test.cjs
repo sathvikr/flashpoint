@@ -135,6 +135,8 @@ async function start(peers, id) {
     assert.equal(games.at(-1).raijinRoutes, true);
     assert.equal(games.at(-1).forestLine, true);
     assert.equal(games.at(-1).flashDance, true);
+    assert.equal(games.at(-1).guardKit, true);
+    assert.equal(games.at(-1).escapeKit, true);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
 }
@@ -1200,7 +1202,7 @@ test('3.9 rooms preserve seeded random kunai selection for both seats', (t) => {
   }
 });
 
-test('S+U picks the attack opening behind a distant opponent for host and guest', async (t) => {
+test('S+U defaults to the farthest safe point for both host and guest even at a distance', async (t) => {
   for (const seat of [0, 1]) {
     const peers = await pair(t, seat ? 1 : 0);
     await start(peers, 1);
@@ -1223,10 +1225,10 @@ test('S+U picks the attack opening behind a distant opponent for host and guest'
     });
     for (const { games } of peers) {
       const game = games[0];
-      assert.equal(game.p[seat].x, 610 * sign);
+      assert.equal(game.p[seat].x, -860 * sign);
       assert.deepEqual(
         Array.from(game.anchors, (p) => p.x * sign),
-        [-860, 390],
+        [390, 610],
       );
     }
   }
@@ -1296,7 +1298,7 @@ test('a 3.12 peer keeps the kunai Rasengan path and receives its original W+I in
   }
 });
 
-test('held keyboard W+I makes three slashes for 9 Ki in either online seat', async (t) => {
+test('held keyboard W+I makes three slashes for 9 Chakra in either online seat', async (t) => {
   for (const seat of [0, 1]) {
     const peers = await pair(t, seat ? 1 : 0);
     await start(peers, 1);
@@ -1306,7 +1308,7 @@ test('held keyboard W+I makes three slashes for 9 Ki in either online seat', asy
       const sign = seat ? -1 : 1;
       game.p[seat].x = -520 * sign;
       game.p[1 - seat].x = 520 * sign;
-      for (const x of [-1150, -825, 405])
+      for (const x of [-1150, -825, -90])
         game.plant({ id: 0, owner: game.p[seat], x: x * sign, z: 0 });
     }
     await throughSecondCheckpoint(peers, (side, frame) => {
@@ -1323,7 +1325,7 @@ test('held keyboard W+I makes three slashes for 9 Ki in either online seat', asy
       const game = games[0];
       assert.equal(game.anchors.length, 0);
       assert.equal(game.p[seat].energy, 41);
-      assert.equal(game.p[1 - seat].hp, 92);
+      assert.equal(game.p[1 - seat].hp, 91);
       assert.ok(!game.p[seat].dance);
     }
   }
@@ -1383,5 +1385,234 @@ test('keyboard S+I deals 15 damage across the arena as host or guest', async (t)
       assert.equal(game.p[seat].energy, 0);
       assert.equal(game.p[1 - seat].hp, 85);
     }
+  }
+});
+
+test('both room seats can dash safely into a guard and grab through it with E+J', async (t) => {
+  for (const seat of [0, 1]) {
+    const peers = await pair(t, 2);
+    await start(peers, 1);
+    for (const { games } of peers) {
+      const game = games[0];
+      game.intro = 0;
+      game.p[0].x = -200;
+      game.p[1].x = 200;
+    }
+    await throughSecondCheckpoint(peers, (side, frame) => {
+      const { keyboard, games } = peers[side];
+      const f = games[0].p[side];
+      if (frame === 0) keyboard.down('KeyE', f);
+      if (side === seat) {
+        if (frame === 3) keyboard.down('KeyW', f);
+        if (frame === 4) keyboard.up('KeyW');
+        if (frame === 31) keyboard.down('KeyJ', f);
+        if (frame === 32) keyboard.up('KeyJ');
+      }
+      return keyboard.read();
+    });
+    for (const { games } of peers) {
+      const game = games[0];
+      assert.equal(game.p[1 - seat].hp, 93);
+      assert.equal(game.beat.attack, 'throw');
+      assert.equal(game.beat.attacker, game.p[seat].id);
+    }
+  }
+});
+
+test('3.13 rooms keep walking guard, classic guard damage and checksum-compatible meter notices', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, games, keyboard, sent, failures } = captureHello(t, seat, 0);
+    session.receive(JSON.stringify({ t: 'ping', at: 1, wantHello: true, phaseKit: true }));
+    const { guardKit, ...older } = sent.find((m) => m.t === 'hello');
+    assert.equal(guardKit, true);
+    session.receive(JSON.stringify({ ...older, fighter: 1, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 1 }));
+    const b = games[0],
+      m = b.p[seat];
+    assert.ok(b.flashDance && !b.guardKit);
+    assert.equal(b.needMeter(m, 50), 'NEED 50 KI');
+    b.intro = 0;
+    for (const key of ['KeyE', 'KeyD', 'KeyJ'])
+      keyboard.down(key, m, key, 0, 1, b.gravityKit, b.mirrorUpdate, b.guardKit);
+    for (let i = 0; i < 9; i++) session.tick(() => keyboard.read());
+    assert.deepEqual(failures, []);
+    assert.equal(m.mode, 'guard');
+    assert.ok(m.guard > 0);
+    assert.ok(sent.filter((p) => p.t === 'input').every((p) => p.v < 19 * 72));
+  }
+});
+
+test('both seats can place a seal, take a hit and escape to it with keyboard S+U', async (t) => {
+  for (const seat of [0, 1]) {
+    const peers = await pair(t, seat ? 2 : 0);
+    await start(peers, 1);
+    for (const { games } of peers) {
+      const game = games[0];
+      assert.ok(game.escapeKit);
+      game.intro = 0;
+      game.p[0].x = -400;
+      game.p[1].x = 400;
+    }
+    let escaped = false;
+    await throughSecondCheckpoint(peers, (side, frame) => {
+      const { keyboard, games } = peers[side];
+      const actor = games[0].p[side];
+      function tap(...codes) {
+        for (const key of codes) keyboard.down(key, actor, key, frame);
+        for (const key of codes.reverse()) keyboard.up(key);
+      }
+      if (side === seat) {
+        if (frame === 0) tap('KeyS', 'KeyU');
+        if (frame === 16) tap('KeyL');
+        if (frame === 34) keyboard.down('KeyW', actor, 'KeyW', frame);
+        if (frame === 62) keyboard.up('KeyW');
+        if (actor.mode === 'hit' && !escaped) {
+          tap('KeyD', 'KeyS', 'KeyU');
+          escaped = true;
+        }
+      } else if (frame === 66 || frame === 75) tap('KeyJ');
+      return keyboard.read();
+    });
+    assert.ok(escaped);
+    for (const { games } of peers) {
+      const m = games[0].p[seat];
+      assert.ok(m.hp < 100 && m.groundSeal && !m.stun);
+      assert.equal(m.x, seat ? 400 : -400);
+      assert.equal(m.x, m.groundSeal.x);
+      assert.equal(m.z, m.groundSeal.z);
+    }
+  }
+});
+
+test('3.14 opponents keep guard dashes and the earlier Minato rules in either seat', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, games, sent, failures } = captureHello(t, seat, 0);
+    session.receive(JSON.stringify({ t: 'ping', at: 1, wantHello: true, phaseKit: true }));
+    const { escapeKit, ...older } = sent.find((m) => m.t === 'hello');
+    assert.equal(escapeKit, true);
+    session.receive(JSON.stringify({ ...older, fighter: 1, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 1 }));
+    const b = games[0];
+    assert.ok(b.guardKit && !b.escapeKit);
+    b.intro = 0;
+    const inputs = [{}, {}];
+    inputs[seat] = { press: 'step' };
+    b.tick(inputs);
+    assert.ok(!b.p[seat].groundSeal);
+    assert.deepEqual(failures, []);
+  }
+});
+
+test('guarded cross-ups and the follow-up grab agree in both online seats', async (t) => {
+  for (const seat of [0, 1]) {
+    const peers = await pair(t, 2);
+    await start(peers, 1);
+    for (const { games } of peers) {
+      const game = games[0];
+      game.intro = 0;
+      assert.ok(game.arcDash);
+      game.p[0].x = -320;
+      game.p[1].x = 320;
+    }
+    const positions = [];
+    await throughSecondCheckpoint(peers, (side, frame) => {
+      const { keyboard, games } = peers[side];
+      const actor = games[0].p[side];
+      if (!frame) keyboard.down('KeyE', actor);
+      if (side === seat) {
+        if (frame === 4) keyboard.down('KeyD', actor);
+        if (frame === 6) keyboard.up('KeyD');
+        if (frame === 36) keyboard.down('KeyJ', actor);
+        if (frame === 37) keyboard.up('KeyJ');
+      }
+      if (frame === 35) positions[side] = games[0].p[seat].x;
+      return keyboard.read();
+    });
+    for (const { games } of peers) {
+      const game = games[0];
+      assert.ok(positions.every((x) => x * (seat ? -1 : 1) > 420));
+      assert.equal(game.p[1 - seat].hp, 93);
+    }
+  }
+});
+test('3.15 rooms keep the short straight guard step for both seats', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, games, sent, failures } = captureHello(t, seat, 0);
+    session.receive(JSON.stringify({ t: 'ping', at: 1, wantHello: true, phaseKit: true }));
+    const { arcDash, ...older } = sent.find((m) => m.t === 'hello');
+    assert.equal(arcDash, true);
+    session.receive(JSON.stringify({ ...older, fighter: 1, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 1 }));
+    const b = games[0];
+    assert.ok(b.escapeKit && !b.arcDash);
+    b.intro = 0;
+    const inputs = [{}, {}];
+    const actor = b.p[seat],
+      x = actor.x;
+    for (let i = 0; i <= 14; i++) {
+      inputs[seat] = { dir: i ? 0 : 1, walk: true, guard: true, press: i ? '' : 'guardDash' };
+      b.tick(inputs);
+      assert.ok(!actor.flashStep);
+    }
+    assert.equal(actor.mode, 'guard');
+    assert.ok(actor.z > 300 && actor.z < 360 && actor.x === x);
+    assert.deepEqual(failures, []);
+  }
+});
+
+test('simultaneous W+I wins from either room seat against a protected special or wood spikes', async (t) => {
+  for (const seat of [0, 1]) {
+    const peers = await pair(t, seat ? 4 : 0);
+    await start(peers, 1);
+    for (const { games } of peers) {
+      const b = games[0],
+        m = b.p[seat];
+      assert.ok(b.flashPriority);
+      b.intro = 0;
+      b.p[0].x = -65;
+      b.p[1].x = 65;
+      b.plant({ id: 0, owner: m, x: m.x, z: 0 });
+    }
+    await throughSecondCheckpoint(peers, (side, frame) => {
+      const { keyboard, games } = peers[side];
+      const chord = side === seat ? ['KeyW', 'KeyI'] : seat ? ['KeyS', 'KeyI'] : ['KeyI'];
+      if (frame === 0) for (const key of chord) keyboard.down(key, games[0].p[side], key, frame);
+      if (frame === 56) for (const key of chord) keyboard.up(key);
+      return keyboard.read();
+    });
+    for (const { games } of peers) {
+      const b = games[0];
+      assert.equal(b.p[seat].hp, 100);
+      assert.equal(b.p[1 - seat].hp, 97);
+      assert.equal(b.anchors.length, 0);
+    }
+  }
+});
+
+test('3.16 rooms still allow a jab to interrupt a visible W+I approach', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, games, sent, failures } = captureHello(t, seat, 0);
+    session.receive(JSON.stringify({ t: 'ping', at: 1, wantHello: true, phaseKit: true }));
+    const { flashPriority, ...older } = sent.find((m) => m.t === 'hello');
+    assert.equal(flashPriority, true);
+    session.receive(JSON.stringify({ ...older, fighter: 1, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 1 }));
+    const b = games[0],
+      m = b.p[seat];
+    assert.ok(b.arcDash && !b.flashPriority);
+    b.intro = 0;
+    b.p[0].x = -65;
+    b.p[1].x = 65;
+    b.plant({ id: 0, owner: m, x: m.x, z: 0 });
+    for (let i = 0; i < 12; i++) {
+      const inputs = [{ dance: true, press: i ? '' : 'barrage' }, { press: i ? '' : 'jab' }];
+      b.tick(seat ? inputs.reverse() : inputs);
+    }
+    assert.ok(m.hp < 100);
+    assert.deepEqual(failures, []);
   }
 });

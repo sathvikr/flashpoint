@@ -72,9 +72,8 @@ for (const seat of [0, 1]) {
             else assert.ok(m.stun);
             tick();
             assert.ok(game.stop > 0);
-            const blades = [...game.anchors],
-              axis = game.axis;
-            const score = (p) => dir * (p.x * axis.x + p.z * axis.z);
+            const blades = [...game.anchors];
+            const score = (p) => Math.hypot(p.x - w.x, p.z - w.z);
             if (dir) cancel(command, '', dir);
             else {
               until(() => !game.stop);
@@ -87,7 +86,7 @@ for (const seat of [0, 1]) {
               [...game.anchors],
               blades.filter((p) => p !== used),
             );
-            if (dir) assert.equal(score(used), Math.max(...blades.map(score)));
+            assert.equal(score(used), Math.max(...blades.map(score)));
             assert.equal(w.mark, true);
             assert.equal(m.stun, 0);
             if (!attacking) assert.equal(w.combo, 0);
