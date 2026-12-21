@@ -46,7 +46,7 @@ const BLINK_TICKS = 3;
 const REWIND_COST = 90,
   REWIND_TICKS = 3 * 60,
   REWIND_DURATION = 24;
-const SWAP_COST = 20,
+const SWAP_COST = 5,
   SWAP_COOLDOWN = 90,
   ILLUSION_TICKS = 180;
 const ANCHOR_TICKS = 7 * 60;
@@ -54,7 +54,15 @@ const PILLAR_RADIUS = 147;
 const pillarHits = [12, 21, 30, 39];
 const onStage = (x) => clamp(x, -STAGE_HALF, STAGE_HALF);
 const specials = ['super', 'barrage', 'nova', 'susanoo', 'kirin'];
-const KI_COST = { super: 50, barrage: 50, nova: 50, amaterasu: 25, susanoo: 75, kirin: 50 };
+const KI_COST = {
+  pull: 15,
+  super: 50,
+  barrage: 50,
+  nova: 50,
+  amaterasu: 25,
+  susanoo: 75,
+  kirin: 50,
+};
 const KIRIN_TICKS = 360,
   KIRIN_RADIUS = 221;
 const enders = { brand: 'burial', lift: 'fireball', snare: 'planet' };
@@ -177,6 +185,7 @@ const kits = [
     burial: [11, 14, 40, 490, 9, 0],
     fireball: [12, 16, 39, 690, 11, 0],
     planet: [30, 33, 58, 529, 14, 0],
+    pull: [9, 9, 28, 960, 0, 0],
     kirin: [34, 38, 67, 0, 35, 0],
     amaterasu: [13, 14, 32, 0, 0, 0],
     susanoo: [22, 33, 61, 590, 34, 0],
@@ -422,6 +431,7 @@ class Battle {
     this.timedKunai = true;
     this.rinneganSight = true;
     this.lockOnSteering = true;
+    this.gravityKit = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -461,6 +471,9 @@ class Battle {
     this.action = null;
     if (this.kind === 2) this.p[0].energy = 100;
     if (!this.silent) Sound.play('round');
+  }
+  swapCost() {
+    return this.gravityKit ? SWAP_COST : 20;
   }
   piercesGenjutsu(target) {
     return this.rinneganSight && target.id === 2;
@@ -548,6 +561,25 @@ class Battle {
     let press = '';
     const neutral = { dir: 0, depth: 0, press: '' };
     if (a.tsuku || a.mindPause) return neutral;
+    if (this.gravityKit && a.id === 2) {
+      if (a.mode === 'pull' && a.connected && a.t === 15 && !a.ttl)
+        return { ...neutral, press: 'jab' };
+      if (
+        a.mode === 'hit' &&
+        a.stun === 8 &&
+        b.combo >= 2 &&
+        !a.swapCD &&
+        a.energy >= this.swapCost() &&
+        Math.random() < 0.15 + 0.2 * lv
+      ) {
+        const press = this.swapTarget(a, b, 'rivalSwap')
+          ? 'rivalSwap'
+          : this.swapTarget(a, b, 'selfSwap')
+            ? 'selfSwap'
+            : 'step';
+        return { ...neutral, press };
+      }
+    }
     if (a.flight) return { ...neutral, walk: true, depth: -1, press: a.flight >= 24 ? 'step' : '' };
     if (a.veil) return { ...neutral, walk: true, depth: -1, guard: --a.defend > 0 };
     const canFool = !this.piercesGenjutsu(b);
@@ -595,10 +627,35 @@ class Battle {
       )
         press = 'nova';
       else if (pressure && a.id === 1 && !a.barrierCD && r < 0.18 + 0.09 * lv) press = 'step';
-      else if (pressure && a.id === 2 && !a.swapCD && a.energy >= SWAP_COST && r < 0.17 + 0.09 * lv)
+      else if (
+        pressure &&
+        a.id === 2 &&
+        !a.swapCD &&
+        a.energy >= this.swapCost() &&
+        r < 0.17 + 0.09 * lv
+      )
         press = 'step';
       else if (pressure && r < 0.19 + 0.23 * lv) a.defend = (a.id === 3 ? 28 : 14) + random(10);
       else if (a.id === 2 && a.storm && a.energy >= 50 && b.mode !== 'down' && r < 0.56)
+        press = this.gravityKit ? 'kirin' : 'fan';
+      else if (
+        this.gravityKit &&
+        a.id === 2 &&
+        d > 310 &&
+        !a.swapCD &&
+        a.energy >= this.swapCost() &&
+        r < 0.28 &&
+        this.swapTarget(a, b, 'rivalSwap')
+      ) {
+        return { ...neutral, press: 'rivalSwap' };
+      } else if (
+        this.gravityKit &&
+        a.id === 2 &&
+        d > 240 &&
+        d < 900 &&
+        a.energy >= KI_COST.pull &&
+        r < 0.42
+      )
         press = 'fan';
       else if (a.id === 2 && a.energy >= 75 && d < 520 && r < 0.23) press = 'susanoo';
       else if (a.id === 2 && a.energy >= 25 && d > 250 && d < 940 && r > 0.68 && !this.zones.length)
@@ -628,7 +685,8 @@ class Battle {
       } else if (b.mark && canTag(a, b) && (a.mode === 'tag' || r < 0.43)) press = 'shot';
       else if (d < 192) press = r < 0.49 ? 'jab' : r < 0.85 ? 'heavy' : 'jump';
       else if (!a.id && b.mark && d > 220) press = 'chase';
-      else if (!a.id && this.anchors.length && d > 390 && r < 0.38) press = 'step';
+      else if (!a.id && this.anchors.some((p) => p.owner === a) && d > 390 && r < 0.38)
+        press = 'step';
       else if (d > 290 && r < 0.5) press = 'dash';
       else if (d > 230 && r < 0.84) press = r < 0.69 ? 'shot' : 'fan';
       else if (r > 0.89) press = 'jump';
@@ -707,20 +765,34 @@ class Battle {
       a.cancelDir = 0;
       return;
     }
+    if (a.id === 2 && this.gravityKit && ['selfSwap', 'rivalSwap'].includes(input.press)) {
+      if (a.hp && a.mode !== 'down') {
+        a.cancelSwap = input.press;
+        a.cancelDir = input.dir || 0;
+        a.ttl = a.followUps.length = 0;
+      }
+      return;
+    }
     if (input.press === 'step' || (!a.id && input.press === 'chase')) {
       if (a.mode === 'down') return;
       if (combo || a.id >= 2) {
-        if (a.id === 2) a.ttl = a.followUps.length = 0;
+        if (a.id === 2) {
+          delete a.cancelSwap;
+          a.ttl = a.followUps.length = 0;
+        }
         a.cancelDir = input.dir || 0;
         return;
       }
     }
     // Keep quick taps ordered across hit-stop. Movement and defense can replace a pending route.
     const linking =
-      ['chain', 'finish', 'air'].includes(a.mode) ||
+      ['chain', 'finish', 'air', 'pull'].includes(a.mode) ||
       (a.id === 2 && (enders[a.mode] || airRoute[a.mode])) ||
       ['jab', 'kick', 'cross', 'step', 'rise', 'tag', 'shot', 'fan', 'dash'].includes(a.mode);
-    const waiting = a.ttl && (['jab', 'rise', 'jump'].includes(a.queue) || a.queue === 'heavy');
+    const waiting =
+      a.ttl &&
+      (['jab', 'rise', 'jump', 'heavy'].includes(a.queue) ||
+        (this.gravityKit && a.id === 2 && a.queue === 'fan'));
     if (input.press && linking && waiting && !dashCommands.includes(input.press) && !a.stun) {
       if (a.followUps.length < 6) a.followUps.push({ press: input.press, dir: input.dir });
       return;
@@ -733,11 +805,13 @@ class Battle {
     a.queue = input.press;
     a.queuedDir = input.dir || 0;
     a.ttl =
-      a.id === 2 && a.mode === 'fireball' && input.press === 'fan'
-        ? 32
-        : a.mode === 'shot' && !a.id && input.press === 'shot'
-          ? 25
-          : 16;
+      a.id === 2 && this.gravityKit && (a.mode === 'pull' || input.press === 'fan')
+        ? 28
+        : a.id === 2 && a.mode === 'fireball' && input.press === (this.gravityKit ? 'kirin' : 'fan')
+          ? 32
+          : a.mode === 'shot' && !a.id && input.press === 'shot'
+            ? 25
+            : 16;
   }
   blink(a, x, y = a.y, z = a.z) {
     // An instant move needs a seal, a kunai, or a confirmed melee link.
@@ -804,6 +878,7 @@ class Battle {
     this.orient();
   }
   shoot(a, b, mode) {
+    const shuriken = this.gravityKit && a.id === 2 && mode === 'shot';
     const assist = mode === 'assist',
       dir = this.direction(a, b),
       x = assist ? onStage(a.x - this.axis.x * dir * 118) : a.x,
@@ -845,14 +920,15 @@ class Battle {
         assist,
         owner: a,
         mode,
-        plantAt: !a.id && !assist ? flight : Infinity,
+        ...(shuriken ? { shuriken } : {}),
+        plantAt: (!a.id && !assist) || shuriken ? flight : Infinity,
         damage: assist ? 6 : kits[a.id][mode][4],
       });
     }
     Sound.play(a.id ? 'swing' : 'kunai', this.pan(x));
   }
   plant(s) {
-    if (s.id || s.assist || !s.owner.hp) return;
+    if ((s.id && !s.shuriken) || s.assist || !s.owner.hp) return;
     const blade = {
       x: onStage(s.x),
       z: depthLimit(s.z),
@@ -860,9 +936,10 @@ class Battle {
       born: this.time,
     };
     // Each landing gets its own lifetime, even at the same spot.
-    if (this.timedKunai) blade.life = ANCHOR_TICKS;
+    if (s.shuriken) blade.shuriken = true;
+    if (s.shuriken || this.timedKunai) blade.life = ANCHOR_TICKS;
     this.anchors.push(blade);
-    this.effect('dust', blade.x, 4, 1, colors[0], 0.36, 12, blade.z);
+    this.effect('dust', blade.x, 4, 1, colors[s.id], 0.36, 12, blade.z);
   }
   projectiles() {
     this.shots = this.shots.filter((s) => {
@@ -903,6 +980,7 @@ class Battle {
         if (result === 'reflected') return true;
         // A dodge lets the object pass. It cannot hit twice on the way out.
         if (result !== 'dodge') {
+          if (s.shuriken) this.plant(s);
           if (flame && result !== 'blocked') this.blackFire(s, 3);
           return false;
         }
@@ -980,20 +1058,141 @@ class Battle {
     this.effect('dust', a.x, a.y + 4, heading, colors[a.id], 0.9, 15, a.z);
     Sound.play('dash', this.pan(a.x));
   }
+  // Use the combat frame, including during hit-stop, for both the Rinnegan
+  // markers and the exchange itself. Never use renderer state or randomness.
+  swapPressure(a, b) {
+    if (a.mode === 'hit') return true;
+    if (b.mode === 'hit' || b.mode === 'charge' || a.connected) return false;
+    const gap = separation(a, b);
+    if (b.mode === 'dash') return b.vx * this.direction(b, a) > 0;
+    if (b.move && !b.broken && b.t <= b.move[1] && !ranged.includes(b.mode))
+      return gap < Math.max(310, b.move[3] + 180) || b.mode === 'barrage';
+    if (b.mode !== 'run' || gap > 380) return false;
+    return b.vx * this.direction(b, a) > 3;
+  }
+  swapTarget(a, b, kind, manual = 0) {
+    const self = kind === 'selfSwap';
+    if (!this.gravityKit || a.id !== 2 || (!self && (b.flight || b.mode === 'down'))) return null;
+    const actor = self ? a : b,
+      other = self ? b : a;
+    const retreat = this.swapPressure(a, b),
+      gap = separation(a, b);
+    const lane = this.moveAxis;
+    const weapons = this.shots.filter((s) => !s.assist && (s.mode === 'shot' || s.mode === 'fan'));
+    let best = null,
+      high = -Infinity;
+    // Planted weapons win ties. Quantizing tiny distance differences stops
+    // the marker hopping back and forth between a symmetrical pair of kunai.
+    for (const obj of this.anchors.concat(weapons)) {
+      const travel = separation(obj, actor);
+      if (travel < 36 || Math.abs(obj.x) > STAGE_HALF || Math.abs(obj.z) > STAGE_DEPTH) continue;
+      const range = separation(obj, other);
+      const fire = this.zones.find(
+        (z) =>
+          z.type === 'fire' &&
+          (self ? z.id !== a.id : z.id === a.id) &&
+          z.age < z.life &&
+          separation(z, obj) <= fieldRadius &&
+          (obj.y ?? 0) < 229,
+      );
+      const trap = !self && !!fire;
+      let score;
+      if (manual) {
+        // Project the oblique fight view onto a common right vector.
+        const dx = obj.x - a.x,
+          dz = obj.z - a.z;
+        score = manual * ((lane.x - lane.z) * dx + (lane.z + lane.x) * dz);
+      } else if (retreat) {
+        if (range < Math.max(285, gap + 75)) continue;
+        score = range + (trap ? 140 : 0);
+      } else {
+        const behind =
+          self && range < 260 && (obj.x - b.x) * (b.x - a.x) + (obj.z - b.z) * (b.z - a.z) > 0;
+        if (gap > 250 && range > gap - 65 && !trap) continue;
+        if (gap <= 250 && range > 270 && !trap) continue;
+        score = -Math.abs(range - 108) + (behind ? 105 : 0) + (trap ? 245 : 0);
+      }
+      if (self && !manual) {
+        if (fire) continue;
+        // Ignore the weapon being displaced. Check where the others will
+        // pass as Sasuke's short invulnerability ends.
+        const exposed = this.shots.some((s) => {
+          if (s === obj || s.owner === a || s.evaded) return false;
+          const dx = obj.x - s.x,
+            dz = obj.z - s.z;
+          const t = clamp((dx * s.vx + dz * s.vz) / Math.max(1, s.vx * s.vx + s.vz * s.vz), 6, 15);
+          return Math.hypot(dx - t * s.vx, dz - t * s.vz) < 85;
+        });
+        if (exposed) continue;
+      }
+      score = Math.round(score / 12);
+      if (score > high) {
+        high = score;
+        best = obj;
+      }
+    }
+    return best;
+  }
+  swapEffect(a, from, to) {
+    const fx = this.effect(
+      'swap',
+      from.x,
+      from.y + 125,
+      from.face ?? a.face,
+      colors[2],
+      1,
+      17,
+      from.z,
+    );
+    Object.assign(fx, {
+      attackerId: a.id,
+      attack: a.mode,
+      slice: a.slice,
+      toX: to.x,
+      toY: to.y + 125,
+      toZ: to.z,
+    });
+  }
+  exchangeWeapon(a, b, kind, obj, defending) {
+    const f = kind === 'selfSwap' ? a : b;
+    const flying = obj.y != null;
+    const landing = { x: obj.x, y: flying ? clamp(obj.y - 137, 0, 201) : 0, z: obj.z };
+    this.swapEffect(a, f, landing);
+    this.swapEffect(a, landing, f);
+    // Preserve ownership, trajectory and remaining life, including for
+    // Minato's kunai. The displaced weapon is still his escape point.
+    obj.x = f.x;
+    obj.z = f.z;
+    if (flying) obj.y = f.y + 137;
+    if (defending) {
+      this.breakCombo(b);
+      if (b.mode === 'dash') {
+        b.set(b.airborne ? 'jump' : 'idle');
+        b.hidden = b.inv = 0;
+        b.vx = b.vz = 0;
+      }
+    } else if (b.mode === 'hit') {
+      // Leave enough time to confirm the buffered pursuit cut.
+      b.stun = Math.max(16, b.stun);
+      a.link = Math.max(20, a.link);
+    }
+    f.x = f.lastX = landing.x;
+    f.y = f.lastY = landing.y;
+    f.z = f.lastZ = landing.z;
+    f.drift = f.steering = f.pass = f.travelYaw = null;
+    f.trail.length = 0;
+    f.vx = f.vy = f.vz = a.vx = a.vy = a.vz = 0;
+    this.orient();
+    a.face = this.direction(a, b);
+    b.face = -a.face;
+    Sound.play('warp', this.pan(f.x));
+  }
   // Exchange both positions in one tick. The sword special uses the same
   // visual endpoints but pays for all four passes when the cast starts.
   swapPlaces(a, b) {
     for (const from of [a, b]) {
       const to = from === a ? b : a;
-      const fx = this.effect('swap', from.x, from.y + 125, from.face, colors[2], 1, 17, from.z);
-      Object.assign(fx, {
-        attackerId: a.id,
-        attack: a.mode,
-        slice: a.slice,
-        toX: to.x,
-        toY: to.y + 125,
-        toZ: to.z,
-      });
+      this.swapEffect(a, from, to);
     }
     for (const axis of ['x', 'y', 'z']) [a[axis], b[axis]] = [b[axis], a[axis]];
     for (const f of [a, b]) {
@@ -1170,6 +1369,7 @@ class Battle {
       f.vx = f.vy = f.vz = 0;
       f.strideStep = f.stun = f.hidden = f.dodge = f.flash = f.inv = f.combo = f.link = f.ttl = 0;
       f.focusPoint = f.cancelDir = f.travelYaw = null;
+      delete f.cancelSwap;
       f.steering = f.drift = f.pass = null;
       f.queue = '';
       f.followUps.length = f.trail.length = 0;
@@ -1353,21 +1553,30 @@ class Battle {
     Sound.play('tsukuyomi', this.pan(b.x));
   }
   comboCancel(a, b) {
-    const direction = a.cancelDir;
+    const direction = a.cancelDir,
+      kind = a.cancelSwap;
+    delete a.cancelSwap;
     a.cancelDir = null;
     if (a.mode === 'down' || !a.hp) return false;
     const hit = a.mode === 'hit';
-    if (a.id === 2 && b.flight) {
+    if (a.id === 2 && b.flight && kind !== 'selfSwap') {
       this.refuse(a, 'NO TARGET');
       return false;
     }
     if (a.id === 2) {
-      if (a.swapCD || a.energy < SWAP_COST) {
-        a.notice = a.swapCD ? 'SWAP RECHARGING' : 'NEED 20 KI';
+      const cost = this.swapCost();
+      if (a.swapCD || a.energy < cost) {
+        a.notice = a.swapCD ? 'SWAP RECHARGING' : 'NEED ' + cost + ' KI';
         a.noticeTime = 50;
         return false;
       }
-      a.energy -= SWAP_COST;
+      const obj = kind && this.swapTarget(a, b, kind, direction);
+      if (kind && !obj) {
+        this.refuse(a, 'NO SWAP TARGET');
+        return false;
+      }
+      const defending = kind && this.swapPressure(a, b);
+      a.energy -= cost;
       a.swapCD = SWAP_COOLDOWN;
       a.set('step');
       a.inv = 7;
@@ -1378,6 +1587,11 @@ class Battle {
         a.stun = a.flash = 0;
         b.combo = b.link = 0;
       }
+      if (obj) {
+        this.exchangeWeapon(a, b, kind, obj, defending);
+        return true;
+      }
+      if (hit && this.gravityKit) this.breakCombo(b);
       this.swapPlaces(a, b);
       // Leave a delayed sword cut where Sasuke stood. Catching an active
       // attack steals its startup. An alert neutral rival can guard or dash.
@@ -1410,7 +1624,7 @@ class Battle {
     }
     if (hit) {
       a.stun = a.flash = 0;
-      if (!a.id) this.breakCombo(b);
+      if (!a.id || b.mode === 'pull') this.breakCombo(b);
       else b.combo = b.link = 0;
     }
     a.followUps.length = 0;
@@ -1754,6 +1968,11 @@ class Battle {
       input.walk &&
       input.press !== 'step' &&
       input.press !== 'groundWarp' &&
+      !(
+        a.id === 2 &&
+        this.gravityKit &&
+        ['selfSwap', 'rivalSwap', 'kirin'].includes(input.press)
+      ) &&
       !(a.id === 1 && input.press === 'nova') &&
       !(!a.id && input.press === 'chase' && combo)
     )
@@ -1827,7 +2046,14 @@ class Battle {
       return;
     }
     let key = a.ttl ? a.queue : '';
-    if (a.id === 2 && a.storm && key === 'fan') key = 'kirin';
+    if (a.id === 2 && key === 'fan') {
+      if (this.gravityKit) key = 'pull';
+      else if (a.storm) key = 'kirin';
+    }
+    if (key === 'kirin' && !a.storm && (m !== 'fireball' || a.t >= move[2])) {
+      this.refuse(a, 'LAND GREAT FIRE ASSAULT');
+      key = '';
+    }
     const quickSlash = key === 'shot' && b.mark && canTag(a, b);
     if (quickSlash) key = 'step';
     if (a.id && key === 'chase') key = 'dash';
@@ -1898,7 +2124,22 @@ class Battle {
         (['jab', 'heavy', 'rise'].includes(key)
           ? enders[m] || airRoute[m] || (m === 'rise' ? 'air' : null)
           : null);
+      // Pull can catch a launch or a sword confirm. Queue the next cut
+      // during the draw, then start it as the rival enters sword range.
+      const intoPull =
+        key === 'pull' &&
+        linked &&
+        !a.finisher &&
+        (basic ||
+          ['chain', 'finish', 'rise', 'air', 'arc', 'wheel', 'brand', 'lift', 'snare'].includes(m));
+      const outOfPull =
+        m === 'pull' &&
+        linked &&
+        a.t >= 21 &&
+        (pick || specials.includes(key) || key === 'amaterasu' || key === 'shot');
       const cancel =
+        intoPull ||
+        outOfPull ||
         pursuit ||
         (m === 'chain' && linked && !a.finisher && specials.includes(key)) ||
         route ||
@@ -1918,6 +2159,7 @@ class Battle {
         (!a.id && ranged.includes(m) && a.t >= move[0] && key === 'chase' && b.mark) ||
         (m === 'air' && linked && ['jump', 'step', 'super'].includes(key));
       if (!cancel) return;
+      if (outOfPull) this.drawRival(a, b);
       if (pursuit) {
         follow = key = 'jab';
         a.inv = 5;
@@ -2014,6 +2256,11 @@ class Battle {
       } else if (a.id === 1 && follow === 'barrage') {
         a.focusPoint = { x: b.x, z: b.z };
       }
+      if (follow === 'pull') {
+        a.energy -= KI_COST.pull;
+        a.focusPoint = null;
+        Sound.play('charge', this.pan(a.x));
+      }
       if (follow === 'kirin') {
         a.storm = 0;
         a.focusPoint = { x: b.x, y: b.y, z: b.z };
@@ -2033,7 +2280,7 @@ class Battle {
         a.inv = a.id === 3 ? 0 : 14;
         // A confirmed cancel keeps both combatants in view. The standalone
         // version retains the full charge close-up.
-        this.cut = a.id === 3 || b.tsuku || (a.link && a.combo) ? 0 : 38;
+        this.cut = a.id === 3 || b.tsuku || m === 'pull' || (a.link && a.combo) ? 0 : 38;
         this.action = a;
         Sound.play('charge');
       }
@@ -2080,6 +2327,15 @@ class Battle {
     f.stride = (f.stride + step) % 1;
     if (!this.guardSpacing && landing && distance > 3)
       this.effect('dust', f.x, 0, sign(f.vx), '#98b8da', 0.45, 14, f.z);
+  }
+  drawRival(a, b) {
+    if (a.mode !== 'pull' || !a.connected || a.broken || b.mode !== 'hit' || a.t > 21) return;
+    const p = a.focusPoint;
+    const u = easeUnit((a.t - 9) / 12);
+    b.x = onStage(lerp(p.x, p.endX, u));
+    b.z = depthLimit(lerp(p.z, p.endZ, u));
+    b.y = clamp(lerp(p.y, a.y, u) + 64 * u * (1 - u), 0, 201);
+    b.vx = b.vy = b.vz = 0;
   }
   physics(a) {
     if (a.tsuku) return;
@@ -2154,6 +2410,15 @@ class Battle {
     if (a.mode === 'planet' || a.mode === 'burial') return separation(a.focusPoint, b) < 161;
     if (a.id === 1 && a.mode === 'barrage') return separation(a.focusPoint, b) <= PILLAR_RADIUS;
     const distance = separation(a, b);
+    if (a.mode === 'pull') {
+      const cross = (b.x - a.x) * a.aim.z - (b.z - a.z) * a.aim.x;
+      return (
+        distance <= m[3] &&
+        Math.abs(cross) <= 54 &&
+        b.mode !== 'dash' &&
+        this.direction(a, b) === a.face
+      );
+    }
     // Eye contact and the first Totsuka sweep aim where the cast started.
     // Circling out of that lane during the windup should beat both moves.
     if (a.id === 3 && a.aim && (a.mode === 'barrage' || a.mode === 'nova')) {
@@ -2206,10 +2471,11 @@ class Battle {
       a.vx = -dir * 13;
       return 'blocked';
     }
-    // A returned blade is now Whis's energy bolt. It can be sidestepped
-    // and cannot be used as a destination or mark its original owner.
+    // A returned blade becomes Whis's orb. Sasuke can still exchange
+    // it in flight, but it won't leave a blade behind on landing.
     const range = Math.max(1, separation(a, shot));
     const speed = Math.hypot(shot.vx, shot.vz);
+    delete shot.shuriken;
     Object.assign(shot, {
       owner: b,
       id: 1,
@@ -2244,6 +2510,30 @@ class Battle {
       if (outcome) return outcome;
     }
     let guard = b.mode === 'guard' && b.face === -dir;
+    if (mode === 'pull') {
+      if (guard) {
+        Sound.play('block', this.pan(b.x));
+        return 'blocked';
+      }
+      const span = Math.max(1, separation(a, b));
+      // Snapshot the catch, never the victim object. A real combo breaker
+      // changes the mode immediately and releases the pull on the same tick.
+      a.focusPoint = {
+        x: b.x,
+        z: b.z,
+        y: b.y,
+        endX: a.x + ((b.x - a.x) * 108) / span,
+        endZ: a.z + ((b.z - a.z) * 108) / span,
+      };
+      a.connected = true;
+      a.link = Math.max(a.link, 36);
+      b.set('hit');
+      b.stun = 26;
+      b.reaction = null;
+      b.vx = b.vy = b.vz = b.link = b.combo = b.ttl = b.followUps.length = 0;
+      Sound.play('warp', this.pan(b.x));
+      return 'pull';
+    }
     if (mode === 'barrage' && a.id === 3) {
       if (guard) {
         Sound.play('block', this.pan(b.x));
@@ -2557,8 +2847,8 @@ class Battle {
       return;
     }
     this.fx = this.fx.filter((e) => ++e.t < e.life);
-    if (this.timedKunai && this.anchors.length)
-      this.anchors = this.anchors.filter((p) => --p.life > 0);
+    if ((this.timedKunai || this.gravityKit) && this.anchors.length)
+      this.anchors = this.anchors.filter((p) => (!this.timedKunai && !p.shuriken) || --p.life > 0);
     const [a, b] = this.p;
     if (this.ending) {
       this.ending++;
@@ -2654,10 +2944,13 @@ class Battle {
     // A defensive warp wins over a scripted swap on the same tick in
     // either seat. Whis's time reversal still resolves before both.
     const escapeFirst =
-      !b.id &&
       b.mode === 'hit' &&
-      this.anchors.length &&
-      (b.cancelDir !== null || ['step', 'chase', 'groundWarp'].includes(inputs[1].press));
+      ((!b.id &&
+        this.anchors.some((obj) => obj.owner === b) &&
+        (b.cancelDir !== null || ['step', 'chase', 'groundWarp'].includes(inputs[1].press))) ||
+        (b.id === 2 &&
+          this.gravityKit &&
+          (b.cancelDir !== null || ['step', 'selfSwap', 'rivalSwap'].includes(inputs[1].press))));
     const first = escapeFirst ? 1 : 0,
       second = 1 - first;
     this.control(this.p[first], this.p[second], inputs[first], combo);
@@ -2690,6 +2983,8 @@ class Battle {
     const entrySide = this.direction(a, b);
     this.physics(a);
     this.physics(b);
+    this.drawRival(a, b);
+    this.drawRival(b, a);
     this.orient();
     const d = separation(a, b);
     if (!a.flight && !b.flight && d < 85 && Math.abs(a.y - b.y) < 86) {
@@ -2726,8 +3021,11 @@ class Battle {
       this.contact(f, this.p[1 - i]) ? [f, this.p[1 - i], f.move, f.mode] : null,
     );
     // Capture suppresses a strike on exactly the same tick, in either seat.
-    if (hits[1] && b.id === 3 && b.mode === 'barrage') hits.reverse();
-    for (const pair of hits) if (pair && !pair[0].tsuku) this.strike(...pair);
+    if (hits[1] && ((b.id === 3 && b.mode === 'barrage') || b.mode === 'pull')) hits.reverse();
+    for (const pair of hits) {
+      if (!pair || pair[0].tsuku) continue;
+      if (this.strike(...pair) === 'pull') break;
+    }
     this.projectiles();
     this.hazards();
     if (this.kind !== 2 && (!this.clock || !a.hp || !b.hp)) {
@@ -2741,6 +3039,7 @@ class Battle {
       this.ending = 1;
       this.shots = [];
       if (this.timedKunai) this.anchors = [];
+      else if (this.gravityKit) this.anchors = this.anchors.filter((p) => !p.shuriken);
       this.zones = [];
       Sound.play('finish');
     }

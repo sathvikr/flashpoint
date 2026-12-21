@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 // Run the real combat and HUD code. Record the labels and positional sounds
 // each seat gets without requiring a browser or drawing portraits in Node.
-function match(owner, opponent = 0, gamepad = false) {
+function match(owner, opponent = 0, gamepad = false, swapPreview) {
   const labels = [],
     sounds = [];
   let guardWidth;
@@ -22,6 +22,7 @@ function match(owner, opponent = 0, gamepad = false) {
     document: { querySelector: canvas, createElement: canvas },
     Path2D: class {},
     pads: { active: [gamepad, gamepad] },
+    swapPreview,
     Sound: { play: (...args) => sounds.push(args) },
   });
   for (const name of ['battle.js', 'paint.js', 'gauges.js'])
@@ -149,8 +150,12 @@ test('gamepad move prompts match the directional chords for both online seats', 
     assert.ok(sasuke().includes('↑+RB'));
     other.rival.energy = 25;
     assert.ok(sasuke().includes('↓+RB'));
+    other.rival.energy = 15;
+    assert.ok(sasuke().includes('↑+X'));
     other.rival.energy = 50;
     other.rival.storm = 90;
+    assert.ok(sasuke().includes('RT+RB'));
+    other.b.gravityKit = false;
     assert.ok(sasuke().includes('↑+X'));
   }
 });
@@ -181,4 +186,72 @@ test('Rinnegan replaces Itachi’s illusion prompts and cooldown with his real g
     assert.equal(guardWidth(), 128);
     assert.ok(!hud(sasuke, 3, sasuke).includes('RINNEGAN'));
   }
+});
+
+test('Sasuke shows the negotiated swap price, Pull follow-up and Kirin key', () => {
+  const { b, rival, hud } = match(1, 2);
+  const labels = () => hud(0, 3, 0);
+  rival.energy = 4;
+  assert.ok(labels().includes('SWAP  4/5'));
+  rival.energy = 5;
+  assert.ok(labels().includes('S+U'));
+  rival.energy = 15;
+  assert.ok(labels().includes('W+U') && labels().includes('PULL'));
+  rival.set('pull');
+  rival.connected = true;
+  assert.match(labels().join(' '), /J +STRIKE/);
+  rival.set('idle');
+  rival.energy = 50;
+  rival.storm = 120;
+  assert.ok(labels().includes('E+O'));
+  b.gravityKit = false;
+  assert.ok(labels().includes('W+U'));
+  rival.energy = 19;
+  assert.ok(labels().includes('SWAP  19/20'));
+});
+
+test('Both seats get their own object swap inputs in hit stun, only while available', () => {
+  for (const gamepad of [false, true]) {
+    for (const owner of [0, 1]) {
+      const preview = { self: {}, rival: {} };
+      const { b, rival, hud } = match(owner, 2, gamepad, () => preview);
+      const seat = 1 - owner;
+      const labels = (viewer = seat, kind = 3) => hud(viewer, kind, seat).join(' ');
+      rival.energy = 5;
+      rival.set('hit');
+      rival.stun = 10;
+      assert.match(labels(), gamepad ? /RT\+X +SELF.*RT\+Y +RIVAL/ : /E\+U +SELF.*E\+I +RIVAL/);
+      assert.doesNotMatch(labels(owner), /SELF|E\+I|RT\+Y/);
+      if (seat === 1 && !gamepad) assert.match(labels(seat, 1), /0\+4 +SELF.*0\+5 +RIVAL/);
+      preview.self = null;
+      assert.doesNotMatch(labels(), /SELF/);
+      assert.match(labels(), /RIVAL/);
+      rival.swapCD = 60;
+      assert.doesNotMatch(labels(), /RIVAL/);
+      rival.swapCD = 0;
+      preview.rival = null;
+      assert.match(labels(), /ESCAPE/);
+      rival.energy = 4;
+      assert.doesNotMatch(labels(), /ESCAPE/);
+    }
+  }
+});
+
+test('Crow flight leaves only Sasuke’s self swap available', () => {
+  const { itachi, hud } = match(1, 2, false, () => ({ self: {}, rival: null }));
+  itachi.flight = true;
+  const labels = hud(0, 3, 0);
+  assert.ok(!labels.includes('S+U'));
+  assert.match(labels.join(' '), /E\+U +SELF/);
+});
+
+test('Only a planted kunai counts towards Minato’s combo escape', () => {
+  const { b, itachi, rival, hud } = match(0);
+  rival.set('hit');
+  rival.stun = 10;
+  b.anchors.push({ owner: itachi });
+  const labels = () => hud(1, 3, 1);
+  assert.ok(labels().includes('×0') && !labels().includes('ESCAPE'));
+  b.anchors.push({ owner: rival });
+  assert.ok(labels().includes('×1') && labels().includes('ESCAPE'));
 });

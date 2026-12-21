@@ -39,6 +39,7 @@ class FightControls {
   }
   discardActions() {
     this.techniqueAt = -Infinity;
+    this.swapButton = -1;
     this.taps = this.queue.length = 0;
   }
   // Prefer a live heading. If a direction was pressed and released
@@ -51,7 +52,7 @@ class FightControls {
   guarded() {
     return !!((this.held | this.taps) & 1024);
   }
-  down(code, actor, source = code, tick = 0, heading = 1) {
+  down(code, actor, source = code, tick = 0, heading = 1, gravityKit = true) {
     const index = this.bindings.indexOf(code);
     if (index < 0) return;
     // Held movement, guard and charge resume when the false pause ends.
@@ -64,6 +65,31 @@ class FightControls {
     if (actor.mindPause) return;
     if (index < 4 || index >= 10) this.taps |= 1 << index;
     const lateral = () => this.axis(0, false) * heading;
+    if (fighter === 2 && gravityKit) {
+      // During hit stun allow U/I just before guard, like other breakers.
+      // A held attack from before the hit must never arm a swap.
+      if (index === 7 || index === 8) {
+        this.swapButton = actor.mode === 'hit' && !(this.held & 12) ? index : -1;
+        this.techniqueAt = tick;
+      }
+      const reverse =
+        index === 10 &&
+        actor.mode === 'hit' &&
+        this.swapButton >= 0 &&
+        this.held & (1 << this.swapButton) &&
+        tick - this.techniqueAt <= 4;
+      const key = reverse ? this.swapButton : index;
+      // Down + U keeps its direct fighter swap even with guard held.
+      if (this.held & 1024 && key >= 7 && key <= 9 && !(key === 7 && this.held & 8)) {
+        this.swapButton = -1;
+        const press = key === 7 ? 'selfSwap' : key === 8 ? 'rivalSwap' : 'kirin';
+        // A/D choose objects in screen space, independent of strafe heading.
+        if (key !== 9 && actor.mode === 'hit') this.queue.length = 0;
+        if (this.queue.length < 20)
+          this.queue.push({ press, dir: key === 9 ? undefined : this.axis(0, false) });
+        return;
+      }
+    }
     if (
       typeof actor === 'object' &&
       ((!fighter && actor.mode === 'hit' && actor.hp > 0 && !actor.tsuku) || canCounter(actor))

@@ -1980,7 +1980,93 @@ window.makeEffects3D = function (scene, camera, rigs) {
       } else lightning(blade, 0.39, time, power, 6);
     }
   }
+  // The near end follows the palm even as the elbow folds. The far end
+  // follows the victim only on contact, so a miss never appears to connect.
+  function universalPull(f, rig, b, t) {
+    const power = ease(1, 7, t) * (1 - ease(f.connected ? 16 : 9, f.connected ? 21 : 14, t));
+    if (power < 0.01) return;
+    hand.set(0, -0.065, 0).applyMatrix4(rig.bones.handL.matrixWorld);
+    const target = rigs[b.p.find((other) => other !== f).id].root;
+    end.copy(target.position).addScaledVector(up, 1.14);
+    forward.subVectors(end, hand);
+    const reach = forward.length();
+    if (reach < 0.08) forward.set(0, 0, 1).applyQuaternion(rig.root.quaternion);
+    else forward.normalize();
+    hand.addScaledVector(forward, 0.11 * power);
+    lateral.crossVectors(up, forward);
+    if (lateral.lengthSq() < 0.001) lateral.set(1, 0, 0);
+    lateral.normalize();
+    normal.crossVectors(forward, lateral).normalize();
+    const core = simple(sphere, 'gravity core', 0x210636, power);
+    core.name = 'Gravity core';
+    core.position.copy(hand);
+    core.scale.setScalar((0.085 + 0.016 * cos(t * 0.73)) * power);
+    light.position.copy(hand);
+    light.color.setHex(0xab60ff);
+    light.intensity = 1.16 * power;
+    sprites.push({
+      kind: 'light',
+      p: hand.clone(),
+      color: '#ae46ff',
+      size: 0.43,
+      alpha: 0.45 * power,
+    });
+    tip.set(0.041, 0.012, 0.096).applyMatrix4(rig.bones.head.matrixWorld);
+    glint(tip, 0.012, 0.111, lilac, power);
+
+    // A contracting pair of split wavefronts and a low spiral in the dust.
+    for (let j = 0; j < 3; j++) {
+      const ground = j === 2;
+      const u = (t * 0.112 + j * 0.5) % 1;
+      const radius = (0.105 + 0.56 * (1 - u) ** 2) * (ground ? 2.6 : 1);
+      const fade = power * sin(pi * u);
+      for (let k = 0; k < 3; k++) {
+        for (let i = 0; i <= 18; i++) {
+          const v = i / 18,
+            a = k * 2.0944 + v * 1.92 + t * 0.19 + j;
+          if (ground) tangent.set(cos(a), 0, sin(a));
+          else tangent.copy(lateral).multiplyScalar(cos(a)).addScaledVector(normal, sin(a));
+          offset.copy(hand).addScaledVector(tangent, radius * (1 + v * 0.24));
+          if (ground) offset.y = 0.03 + 0.19 * u * v;
+          else offset.addScaledVector(forward, (1 - u) * (0.41 + 0.16 * sin(a * 2)));
+          const w = (ground ? 0.078 : 0.034) * sin(v * pi);
+          pair(!i, offset, tangent, -w * 0.24, w, hot, fade, lilac, 0.14 * fade);
+        }
+      }
+    }
+    if (!f.connected || t < 9) return;
+    // Accelerating filaments wind from the opponent to the palm in a cone.
+    const catchPower = power * ease(8, 11, t) * ease(0.18, 0.86, reach);
+    for (let j = 0; j < 18; j++) {
+      const d = ((t - 9) * 0.093 + noise(j * 53)) % 1;
+      const wide = j % 3 === 0;
+      for (let i = 0; i <= 14; i++) {
+        const v = i / 14,
+          u = min(1, max(0, d * 1.51 - (wide ? 0.52 : 0.23) * v));
+        const a = 2.4 * j + 2.3 * u * u + t * 0.09;
+        const radius = (0.51 + 0.43 * noise(j * 71)) * (1 - u ** 2) + 0.05;
+        tangent.copy(lateral).multiplyScalar(cos(a)).addScaledVector(normal, sin(a));
+        offset
+          .copy(end)
+          .lerp(hand, u * u)
+          .addScaledVector(tangent, radius);
+        const w = (wide ? 0.094 : 0.021) * sin(pi * v) * sin(pi * u);
+        pair(
+          !i,
+          offset,
+          tangent,
+          -w * 0.13,
+          w,
+          wide ? lilac : silver,
+          catchPower,
+          violetEdge,
+          0.02,
+        );
+      }
+    }
+  }
   function sasuke(f, rig, b, t, time) {
+    if (f.mode === 'pull' && !b.cut && !b.rewind) return universalPull(f, rig, b, t);
     swordArts(f, rig, b, t, time);
     if (f.mode === 'kirin') {
       const fist = new V(0, -0.09, 0).applyMatrix4(rig.bones.handL.matrixWorld);
@@ -2247,6 +2333,86 @@ window.makeEffects3D = function (scene, camera, rigs) {
       feather(crowCenter, i + u * 6, 0.126 + 0.11 * noise(i), 1 - u);
     }
   }
+  // Same pierced steel star in flight and in the ground. Each quadrant
+  // has a dark trailing face and a sharpened blue-white leading bevel.
+  const starGeometry = (() => {
+    const positions = [],
+      colors = [];
+    const steel = new T.Color(0x19213d),
+      ridge = new T.Color(0x5b73ae);
+    function triangle(a, b, c, tint) {
+      positions.push(...a, ...b, ...c);
+      for (let j = 0; j < 3; j++) colors.push(tint.r, tint.g, tint.b);
+    }
+    for (let k = 0; k < 4; k++) {
+      const angle = (k * pi) / 2;
+      const polar = (a, r, z) => [r * cos(angle + a), r * sin(angle + a), z];
+      for (const side of [-1, 1]) {
+        const left = polar(-pi / 4, 0.076, 0),
+          right = polar(pi / 4, 0.076, 0);
+        const tip = polar(0.11, 0.208, 0),
+          edge = polar(0.017, 0.083, 0.012 * side);
+        triangle(left, tip, edge, steel);
+        triangle(edge, tip, right, silver);
+        for (let i = 0; i < 6; i++) {
+          const a = ((i - 3) * pi) / 12;
+          const a1 = polar(a, 0.025, 0.008 * side),
+            a2 = polar(a + pi / 12, 0.025, 0.008 * side);
+          triangle(edge, a1, a2, steel);
+          triangle(a1, a2, polar(a, 0.025, -0.008 * side), aqua);
+          if (!i) triangle(left, a1, edge, ridge);
+          if (i === 5) triangle(right, a2, edge, ridge);
+        }
+      }
+    }
+    const shape = new T.BufferGeometry();
+    shape.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    shape.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    return shape;
+  })();
+  function lightningStar(pos, fade) {
+    const star = simple(starGeometry, 'lightning star', 0xffffff, fade);
+    star.name = 'Lightning shuriken';
+    star.material.vertexColors = true;
+    star.material.depthWrite = true;
+    star.position.copy(pos);
+    return star;
+  }
+  function airborneStar(time) {
+    const star = lightningStar(point, 1);
+    // Bank relative to the direction of flight, then rotate in the blade plane.
+    axial.copy(up).applyAxisAngle(aim, 0.57);
+    star.quaternion.setFromUnitVectors(normal.set(0, 0, 1), axial);
+    star.rotateZ(time * 0.42);
+    end.copy(point).addScaledVector(aim, -0.86);
+    pair(true, end, axial, 0, 0, brushBlue, 0);
+    pair(false, point, axial, -0.039, 0.028, brushBlue, 0.36, aqua, 0.96);
+    lightning(point, 0.36, time, 0.92, 6);
+  }
+  function groundedStar(a, time) {
+    const angle = a.x * 0.03 + a.z * 0.014;
+    const fade = ease(0, 21, a.life ?? 21);
+    const entry = 1 - ease(0, 11, time - a.born);
+    centre.set(a.x / meter, 0.106, a.z / meter);
+    const star = lightningStar(centre, fade);
+    star.rotation.set(-0.43 + entry * 0.12, angle, 0.17, 'YXZ');
+    star.scale.setScalar(0.76 + 0.24 * fade + 0.19 * entry);
+    const pulse = 0.5 + 0.5 * sin(time * 0.12 + angle);
+    tip.set(0, 0.193, 0).applyQuaternion(star.quaternion).add(centre);
+    glint(tip, 0.011, 0.074 + 0.054 * pulse, aqua, fade);
+    if (entry > 0.01) lightning(centre, 0.33, time, entry * fade, 4);
+    centre.y = 0.023;
+    for (let j = 0; j < 3; j++) {
+      for (let i = 0; i <= 12; i++) {
+        const u = i / 12,
+          phase = angle + 2.0944 * j + u * 1.87 + 0.042 * time;
+        tangent.set(cos(phase), 0, sin(phase));
+        offset.copy(centre).addScaledVector(tangent, 0.265 + 0.15 * entry);
+        const w = sin(u * pi) * (0.025 + 0.019 * pulse);
+        pair(!i, offset, tangent, -w, 0.011, brushBlue, 0.13 * fade, aqua, 0.93 * fade);
+      }
+    }
+  }
   function shuriken(pos, dir, time) {
     const axis = new V(0, 1, 0).applyAxisAngle(dir, 0.41).normalize();
     const rim = simple(ring, 'star', 0x101627, 0.94);
@@ -2449,7 +2615,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
       !(f.id && f.mode === 'step') &&
       f.move &&
       !ranged.includes(f.mode) &&
-      !['kirin', 'amaterasu', 'susanoo', 'planet', 'burial', 'fireball', 'snare'].includes(
+      !['kirin', 'amaterasu', 'susanoo', 'planet', 'burial', 'fireball', 'snare', 'pull'].includes(
         f.mode,
       ) &&
       f.mode !== 'super' &&
@@ -2487,8 +2653,66 @@ window.makeEffects3D = function (scene, camera, rigs) {
   const viewProjection = new T.Matrix4();
   const markerBounds = new T.Sphere(new V(), 0.85);
   const drawnBlades = new Set();
+  // Separate radii also let both commands point at one blade. Keep a
+  // readable silhouette at the far edge of the arena and over bright paving.
+  function swapRing(target, rival, sub, time) {
+    if (!target) return;
+    centre.set(
+      (target.x + (target.vx ?? 0) * sub) / meter,
+      target.y == null ? 0.21 : (target.y + (target.vy ?? 0) * sub) / meter,
+      (target.z + (target.vz ?? 0) * sub) / meter,
+    );
+    const screen = project(centre);
+    if (!screen) return;
+    const marker = take(
+      'swap preview',
+      () =>
+        new T.Mesh(
+          sigilPlane,
+          new T.ShaderMaterial({
+            transparent: true,
+            depthTest: false,
+            depthWrite: false,
+            uniforms: { rival: { value: false }, phase: { value: 0 } },
+            vertexShader: `
+        varying vec2 xy;
+        void main(){
+          xy=position.xy;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+            fragmentShader: `
+        uniform bool rival;
+        uniform float phase;
+        varying vec2 xy;
+        void main(){
+          float r=length(xy);
+          float px=clamp(fwidth(r),.005,.08);
+          float arc=abs(r-.76)-.045;
+          float spokes=min(abs(xy.x),abs(xy.y));
+          float point=max(.48-r+spokes*1.63,r-.76);
+          float d=rival ? max(arc,.18-spokes) : min(arc,point);
+          float shine=pow(max(0.,dot(xy,vec2(cos(phase),sin(phase)))),5.);
+          vec3 tint=rival ? vec3(.64,.17,1.) : vec3(.85,.69,1.);
+          float stroke=1.-smoothstep(0.,px,d);
+          float opacity=1.-smoothstep(.048,.05+px,d);
+          vec3 color=mix(vec3(.069,.015,.14),tint+shine,stroke);
+          gl_FragColor=vec4(color,.96*opacity);
+          #include <colorspace_fragment>
+        }`,
+          }),
+        ),
+    );
+    marker.name = rival ? 'Rival swap' : 'Self swap';
+    marker.position.copy(centre);
+    marker.quaternion.copy(camera.quaternion);
+    const size = min(33, max(18, 0.32 * screen.k)) / screen.k;
+    marker.scale.setScalar(size * (rival ? 1.42 : 1));
+    marker.renderOrder = 12;
+    marker.material.uniforms.rival.value = rival;
+    marker.material.uniforms.phase.value = 0.084 * time * (rival ? -1 : 1);
+  }
   function plantedBlades(anchors, time) {
-    if (!anchors?.length || !rigs[0].kunai) return;
+    if (!anchors?.length) return;
     bladeFrustum.setFromProjectionMatrix(
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     );
@@ -2501,10 +2725,12 @@ window.makeEffects3D = function (scene, camera, rigs) {
       markerBounds.center.set(a.x / meter, 0.22, a.z / meter);
       if (!bladeFrustum.intersectsSphere(markerBounds)) continue;
       // Identical landings share one mesh and glow. Do not merge targets.
-      const key = a.x + ',' + a.z;
+      const star = a.owner?.id === 2;
+      const key = (star ? 'star' : 'kunai') + a.x + ',' + a.z;
       if (drawnBlades.has(key)) continue;
       drawnBlades.add(key);
-      plantedBlade(a, time, sparks);
+      if (star) groundedStar(a, time);
+      else if (rigs[0]?.kunai) plantedBlade(a, time, sparks);
     }
   }
   function plantedBlade(a, time, sparks) {
@@ -2614,6 +2840,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
       return;
     }
     if (s.id === 2) {
+      if (s.shuriken) return airborneStar(time);
       lightning(point, 0.34, time, 1, 7);
       end.copy(point).addScaledVector(aim, -0.78);
       beam(point, end, 0.02, 0xb2e8ff, 0.93);
@@ -3164,7 +3391,13 @@ window.makeEffects3D = function (scene, camera, rigs) {
       if (b.rewind) rewindTrail(b.rewind, b.stop ? 0 : time - b.time);
       for (const zone of b.zones) flameField(zone, time);
       plantedBlades(b.anchors, time);
-      for (const s of b.shots) projectile(s, time, b.stop ? 0 : time - b.time);
+      const sub = b.stop ? 0 : time - b.time;
+      for (const s of b.shots) projectile(s, time, sub);
+      const preview = b.gravityKit && typeof swapPreview === 'function' && swapPreview(b);
+      if (preview) {
+        swapRing(preview.self, false, sub, time);
+        swapRing(preview.rival, true, sub, time);
+      }
       for (const e of b.fx) impact(e, time, b);
     }
     commitStrips();

@@ -70,15 +70,15 @@ for (const seat of [0, 1]) {
       tick('step');
       assert.deepEqual([target.x, target.z, s.x, s.z], start);
       assert.equal(game.fx.filter((f) => f.type === 'swap').length, 2);
-      assert.equal(s.energy, 30);
+      assert.equal(s.energy, 45);
       assert.equal(s.swapCD, 90);
       tick('step');
-      assert.equal(s.energy, 30);
+      assert.equal(s.energy, 45);
       until(() => !s.swapCD);
-      s.energy = 19;
+      s.energy = 4;
       tick('step');
       assert.equal(s.swapCD, 0);
-      s.energy = 20;
+      s.energy = 5;
       tick('step');
       assert.equal(s.energy, 0);
       assert.deepEqual([s.x, s.z, target.x, target.z], start);
@@ -124,6 +124,7 @@ for (const seat of [0, 1]) {
       assert.ok(!chase.s.hidden && !chase.s.flashStep);
       for (const attack of ['shot', 'fan']) {
         const { game, target, tick, until } = duel(seat, 0, 520);
+        game.gravityKit = false; // Prior builds retain the original spread.
         tick(attack);
         until(() => game.shots.length);
         assert.equal(game.shots.length, attack === 'shot' ? 1 : 3);
@@ -283,7 +284,7 @@ for (const seat of [0, 1]) {
     d.until(() => !fire.wait);
     assert.equal(d.s.hp, 100);
     d.tick('step');
-    assert.equal(d.s.energy, 5);
+    assert.equal(d.s.energy, 20);
     assert.equal(d.target.hp, 96.7);
     assert.equal(d.game.zones.length, 2);
     d.target.energy = 90;
@@ -325,26 +326,27 @@ for (const seat of [0, 1]) {
     far.until(() => far.s.mode === 'idle');
     assert.equal(far.target.hp, 100);
   });
-  test(player + ' • Great Fire Assault primes Kirin once, then spread returns', () => {
+  test(player + ' • Great Fire Assault primes E+O once and leaves W+U on Pull', () => {
     const d = duel(seat, 0, 150);
     chain(d, 'jjjjwjjj');
     d.until(() => d.s.storm);
     const meter = d.s.energy;
     d.until(() => d.target.mode === 'idle');
-    d.tick('fan');
+    d.tick('kirin');
     assert.equal(d.s.mode, 'kirin');
     assert.equal(d.s.storm, 0);
     assert.equal(d.s.energy, meter - 50);
     d.until(() => d.game.beat?.attack === 'kirin');
     assert.equal(d.target.hp, 77.34);
     d.until(() => d.s.mode === 'idle');
+    d.s.energy = 15;
     d.tick('fan');
-    assert.equal(d.s.mode, 'fan');
+    assert.equal(d.s.mode, 'pull');
   });
   test(player + ' • Kirin uses its original target and can be sidestepped', () => {
     const d = duel(seat, 0, 410);
     d.s.storm = 300;
-    d.tick('fan');
+    d.tick('kirin');
     d.until(() => !d.game.cut);
     for (let i = 0; i < 45; i++) {
       const cmds = [{ dir: 0 }, { dir: 0, depth: 1 }];

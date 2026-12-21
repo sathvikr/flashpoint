@@ -6,7 +6,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
 function setup() {
-  const page = vm.createContext({});
+  const page = vm.createContext({ canCounter: () => false });
   const script = readFileSync(join(__dirname, 'controls.js'), 'utf8');
   return vm.runInContext(script + '\n;({controls,clearControls,pads})', page);
 }
@@ -98,6 +98,78 @@ test('commands remain per seat and clear on blur, pause and menu transitions', (
   check(q);
 });
 
+test('Sasuke object swaps keep the screen direction of the quick tap in either seat', () => {
+  for (const p of setup().controls) {
+    const [left, right, up, down, , , , shot, special, assist, guard] = p.bindings;
+    const tap = (...codes) => {
+      for (const code of codes) p.down(code, 2, code, 56, -1);
+      for (const code of codes) p.up(code);
+    };
+    tap(left, guard, shot);
+    check(p, { press: 'selfSwap', guard: true, dir: -1 });
+    tap(right, guard, special);
+    check(p, { press: 'rivalSwap', guard: true, dir: 1 });
+    tap(guard, assist);
+    check(p, { press: 'kirin', guard: true });
+    tap(right, down, guard, shot);
+    check(p, { press: 'step', guard: true, dir: -1 });
+    tap(up, shot);
+    check(p, { press: 'fan' });
+    tap(shot);
+    check(p, { press: 'shot' });
+    check(p);
+  }
+});
+
+test('hit-stun swaps take priority over buffered jabs and tolerate either button order', () => {
+  const actor = { id: 2, mode: 'hit', hp: 96, stun: 10 };
+  for (const reverse of [false, true])
+    for (const [key, press] of [
+      ['KeyU', 'selfSwap'],
+      ['KeyI', 'rivalSwap'],
+    ]) {
+      const {
+        controls: [p],
+      } = setup();
+      p.down('KeyJ', actor);
+      const [first, second] = reverse ? [key, 'KeyE'] : ['KeyE', key];
+      p.down(first, actor, first, 43);
+      p.down(second, actor, second, 45);
+      check(p, { press, guard: true });
+      check(p, { guard: true });
+    }
+});
+
+test('a quick shot followed by a swap outside hit stun preserves the order', () => {
+  const {
+    controls: [p],
+  } = setup();
+  for (const key of ['KeyU', 'KeyE', 'KeyI']) p.down(key, 2);
+  for (const key of ['KeyU', 'KeyE', 'KeyI']) p.up(key);
+  check(p, { guard: true, press: 'shot' });
+  check(p, { press: 'rivalSwap' });
+  check(p);
+});
+
+test('holding guard cannot trigger an old action, legacy swap or another fighter’s jutsu', () => {
+  const {
+    controls: [p],
+  } = setup();
+  const actor = { id: 2, mode: 'hit', hp: 93, stun: 9 };
+  p.down('KeyU', actor, 'KeyU', 10);
+  check(p, { press: 'shot' });
+  p.down('KeyE', actor, 'KeyE', 20);
+  check(p, { guard: true });
+  for (const id of [0, 1, 2, 3]) {
+    p.clear();
+    p.down('KeyE', id);
+    for (const key of ['KeyU', 'KeyI', 'KeyO']) {
+      p.down(key, id, key, 21, 1, id !== 2);
+      check(p, { guard: true });
+    }
+  }
+});
+
 function pad(index, buttons = [], x = 0, y = 0) {
   return {
     index,
@@ -141,6 +213,27 @@ test('sticks have hysteresis, and chords resolve before attack on the same poll'
   poll([6], -0.8);
   check(p, { press: 'dash', dir: -1 });
 });
+test('trigger and action on one poll select an object in each seat without repeating', () => {
+  const {
+    pads,
+    controls: [p, q],
+  } = setup();
+  const poll = (one, two) =>
+    pads.poll([pad(0, one, -0.75), pad(1, two, 0.9)], true, true, (key, src) => {
+      p.down(key, 2, src, 1, -1);
+      q.down(key, 2, src, 1, -1);
+    });
+  poll([7, 2], [7, 3]);
+  check(p, { dir: -1, guard: true, press: 'selfSwap' });
+  check(q, { dir: 1, guard: true, press: 'rivalSwap' });
+  poll([7, 2], [7, 3]);
+  check(p, { dir: -1, guard: true });
+  check(q, { dir: 1, guard: true });
+  poll([7, 5], [2, 12]);
+  check(p, { dir: -1, guard: true, press: 'kirin' });
+  check(q, { dir: 1, depth: -1, press: 'fan' });
+});
+
 test('disconnect releases just that device, without transferring the other player', () => {
   const {
     pads,
@@ -160,4 +253,69 @@ test('disconnect releases just that device, without transferring the other playe
   pads.poll([{ ...pad(2, [0]), mapping: '' }], true, true, press);
   check(p, { guard: true });
   check(q);
+});
+
+const NetMatch = vm.runInNewContext(
+  readFileSync(join(__dirname, 'netcode.js'), 'utf8') + '\n;NetMatch',
+  { ONLINE_INPUT_DELAY: 3 },
+);
+test('all held states round-trip with each button and preserve protocol 8 packet values', () => {
+  const legacy = [
+    '',
+    'jab',
+    'jump',
+    'dash',
+    'shot',
+    'super',
+    'assist',
+    'rise',
+    'chase',
+    'fan',
+    'barrage',
+    'heavy',
+    'evade',
+    'step',
+    'nova',
+    'susanoo',
+    'amaterasu',
+    'groundWarp',
+    'eyeCounter',
+  ];
+  const encoded = new Set();
+  for (let held = 0; held < 72; held++)
+    for (const press of [...legacy, 'selfSwap', 'rivalSwap', 'kirin']) {
+      const input = {
+        dir: (held % 3) - 1,
+        depth: (Math.floor(held / 3) % 3) - 1,
+        guard: !!(Math.floor(held / 9) & 1),
+        walk: !!(Math.floor(held / 18) & 1),
+        charge: held >= 36,
+        press,
+      };
+      const v = NetMatch.pack(input);
+      assert.ok(v >= 0 && !encoded.has(v));
+      encoded.add(v);
+      if (legacy.includes(press)) assert.equal(v, held * legacy.length + legacy.indexOf(press));
+      assert.deepEqual({ ...NetMatch.unpack(v) }, input);
+    }
+  assert.equal(NetMatch.pack({ press: 'invented' }), -1);
+});
+test('only negotiated Sasuke seats can send new commands and prediction never repeats them', () => {
+  for (const [gravityKit, id] of [
+    [true, 2],
+    [false, 2],
+    [true, 1],
+  ]) {
+    const valid = gravityKit && id === 2;
+    const battle = { kind: 3, gravityKit, p: [{ id: 0 }, { id }] };
+    const match = new NetMatch({ battle, seat: 0, seed: 1, fail() {} });
+    for (const press of ['rivalSwap', 'selfSwap', 'kirin']) {
+      const held = { ...neutral, guard: true, dir: -1, charge: true };
+      const v = NetMatch.pack({ ...held, press });
+      match.receive({ t: 'input', n: match.nextRemote, v });
+      assert.equal(match.failed, !valid);
+      if (!valid) break;
+      assert.deepEqual({ ...NetMatch.unpack(match.held) }, held);
+    }
+  }
 });

@@ -49,8 +49,10 @@ ONLINE VERSUS
 Both players need version 3.5 for online play. Use the latest playtest
 on both computers for timed kunai. If either player uses an earlier
 3.5 build, planted kunai remain reusable until a rewind or round end.
-Both players need this update for Rinnegan sight and the new diagonal
-movement. A room with an older playtest uses its combat rules.
+A room with an older playtest uses the combat rules both players
+support. Update both copies for Rinnegan sight, diagonal movement
+and Sasuke's new moves. With an older Sasuke, S+U still costs 20 Ki,
+W+U throws a spread or calls Kirin, and object swaps are unavailable.
 
 In Online Versus, press Left or Right to choose a fighter and select
 Create Room. Send your friend the six-character code. They choose
@@ -212,7 +214,7 @@ Temporal Do-Over moves your rival back to where they stood three seconds
 of combat ago. During the first three seconds they return to their
 starting position. Whis stays in place. Both attacks stop and both
 HP bars stay the same. Rewind clears Genjutsu, Minato's palm seal,
-his planted kunai and all opposing shots, including Echo shots.
+planted kunai and shuriken, and all opposing shots, including Echo shots.
 It also clears Sasuke's delayed cut, black flames and Kirin charge.
 Rewind dispels Itachi's double or flock and uses his real path.
 If caught by Tsukuyomi, wait for the ring around your portrait to
@@ -227,15 +229,21 @@ SASUKE UCHIHA    /    RINNEGAN
 
                          Player 1          Player 2
 Guard                    Hold E            Hold 0
-Lightning Bolt           U                 4
-Three-Bolt Spread        W+U               Up+4
-Amenotejikara (20 Ki)    S+U               Down+4
+Lightning Shuriken       U                 4
+Universal Pull (15 Ki)   W+U               Up+4
+Swap with rival (5 Ki)   S+U               Down+4
+Move yourself (5 Ki)     E+U               0+4
+Move your rival (5 Ki)   E+I               0+5
 Chidori                  I                 5
 Rinnegan Barrage         W+I               Up+5
 Genjutsu                 S+I               Down+5
 Amaterasu (25 Ki)        S+O               Down+6
 Susanoo (75 Ki)          W+O               Up+6
-Kirin (after fireball)   W+U               Up+4
+Kirin (after fireball)   E+O               0+6
+
+On a gamepad, use Up+X for Universal Pull and Down+X to swap with
+your rival. Hold RT and tap X to move yourself, Y to move your rival
+or RB to call Kirin.
 
 Rinnegan sight is always active against Itachi. You see his true
 position and HP. Aim for his real body and break his guard or use
@@ -243,16 +251,42 @@ Amenotejikara to swap with him. His false pause cannot stop your
 combo, and Tsukuyomi cannot trap you. Watch for crows and black fire.
 
 Sasuke blocks like Minato. Release Guard between attacks to let the
-orange bar recover. Use the spread to cover a rival who keeps circling.
-W+L or Up+3 gives Sasuke a normal dash.
+orange bar recover. W+L or Up+3 gives Sasuke a normal dash.
 
-Amenotejikara instantly trades places with your rival. The violet
-diamond marks 20 Ki on the blue bar. Watch SWAP beside Sasuke's name
-for the 1.5-second recharge. Use the swap to turn a cornered position
-into an opening, cancel your own strike or escape hit stun. Swap
-as an enemy winds up to interrupt their swing. A delayed cut strikes
-your previous position. Tap J right after the swap to chase it across
-the arena, then continue the chain. Guard or dash to evade the cut.
+Universal Pull draws a rival from midrange into sword reach, even
+in the air. It deals no damage. Release W and tap J as they come in.
+Keep tapping to start a combo or use the pull to extend a chain.
+
+AMENOTEJIKARA    /    THREE WAYS TO SWAP
+
+All swaps cost 5 Ki and share a 1.5-second recharge. The violet
+diamond marks the cost. Watch SWAP beside Sasuke's name. You can
+cancel your own strikes or escape a combo before knockdown. Tap J
+after any swap to chase your rival.
+
+S+U trades places with your rival. A delayed cut strikes your old
+position. Tap J right away to chase it, then continue the chain.
+Guard or dash to evade the cut.
+
+U throws a lightning shuriken. Hit or miss, it lands on the ground
+and stays for seven seconds. Each blade has its own timer, with no
+limit on the number in play. You can also swap with Minato's kunai
+in flight or on the ground, Itachi's flying shuriken and Whis's orbs.
+
+Hold Guard to preview each destination. Leave left and right free
+for automatic targeting. Hold A or D (Player 2 uses Left or Right)
+to pick a side. Without a target you keep your Ki and can try again
+right away. A swapped kunai still belongs to Minato, who can warp to
+its new position until it expires.
+
+E+U moves you to the pale inner ring. Try throwing a blade past your
+rival, then swapping behind them. Under attack, Sasuke looks for
+distance from the attacker and avoids incoming shots.
+
+E+I moves your rival to the violet outer ring. If Minato is landing
+a combo, send him to a distant kunai. If he is far away and throws
+one at you, swap him in as it approaches. Watch for a blade inside
+your black flames to pull him into the fire.
 
 Amaterasu ignites a fixed circle at your rival's position after a
 short warning. The fire lasts five seconds. Recasting moves it.
@@ -263,22 +297,26 @@ your regular strikes at no Ki cost.
 SASUKE    /    COMBO ROUTES
 
                          Player 1          Player 2
+Pull into strikes        W+U J J J         Up+4 1 1 1
+Pull after a kick        J J W+U J J       1 1 Up+4 1 1
 Swap pursuit             S+U J J           Down+4 1 1
 Gaol Flame Burial        J J J J J J J J   1 1 1 1 1 1 1 1
 Great Fire Assault       J J J J W+J J J J 1 1 1 1 Up+1 1 1 1
 Planetary Devastation    J J J J S+J J J J 1 1 1 1 Down+1 1 1 1
 Flame Control Drop       W+J J J J J       Up+1 1 1 1 1
 
-Start within sword range. Tap in rhythm as strikes connect.
-Choose a direction on the fifth tap.
+Start within sword range or open with Universal Pull. To extend the
+chain, press W+U as your second strike connects. Release W and tap
+J during the pull to start slashing again.
+For the standard eight-hit routes, choose a direction on tap five.
 A neutral chain ends in black flames. Hold up to launch into a fireball
 or down to lift the ground and crush your rival with a meteor.
 Start with a launcher to follow into four air hits and a diving slam.
 
-Landing Great Fire Assault replaces Three-Bolt Spread with Kirin
-for six seconds. Watch the blue timer. Spend 50 Ki to call a lightning
-dragon onto the opponent's position. They can escape the marked circle
-before the strike lands. After use or expiry the spread returns.
+Landing Great Fire Assault unlocks Kirin for six seconds. Watch the
+blue timer. Press E+O to spend 50 Ki and call a lightning dragon onto
+your rival's position. They can escape the marked circle before the
+strike lands. Universal Pull stays available on W+U.
 
 Chidori drives straight at your rival. Rinnegan Barrage swaps positions
 as you slash four times. Genjutsu hits at medium range and distorts
@@ -373,7 +411,9 @@ COMBO ESCAPES
 Minato warp              W+L or S+U        Up+3 or Down+4
 Whis barrier             S+U               Down+4
 Whis rewind (90 Ki)      S+I               Down+5
-Sasuke swap (20 Ki)      S+U               Down+4
+Sasuke swap (5 Ki)       S+U               Down+4
+Sasuke move self (5 Ki)  E+U               0+4
+Sasuke move rival (5 Ki) E+I               0+5
 Itachi genjutsu (15)     W+U               Up+4
 Itachi crow flight (20)  S+U               Down+4
 

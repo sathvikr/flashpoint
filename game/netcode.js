@@ -28,19 +28,25 @@ class NetMatch {
     'eyeCounter',
   ];
 
+  // Keep the protocol 8 radix and first invalid code unchanged. Negotiated
+  // Sasuke commands occupy their own range of 72 held states per button.
+  static gravityButtons = ['selfSwap', 'rivalSwap', 'kirin'];
+  static gravityStart = 72 * NetMatch.buttons.length + 1;
+
   // The low digit is a one-shot command. Predict only the held directions
   // and stances, never another press or an arbitrary move name from a peer.
   static pack({ dir = 0, depth = 0, guard = false, walk = false, charge = false, press = '' }) {
+    if (![-1, 0, 1].includes(dir) || ![-1, 0, 1].includes(depth)) return -1;
+    const held = dir + 1 + 3 * (depth + 1) + (guard ? 9 : 0) + (walk ? 18 : 0) + (charge ? 36 : 0);
     const button = NetMatch.buttons.indexOf(press);
-    if (button < 0 || ![-1, 0, 1].includes(dir) || ![-1, 0, 1].includes(depth)) return -1;
-    return (
-      (dir + 1 + 3 * (depth + 1) + (guard ? 9 : 0) + (walk ? 18 : 0) + (charge ? 36 : 0)) *
-        NetMatch.buttons.length +
-      button
-    );
+    if (button >= 0) return held * NetMatch.buttons.length + button;
+    const extra = NetMatch.gravityButtons.indexOf(press);
+    return extra < 0 ? -1 : NetMatch.gravityStart + held * NetMatch.gravityButtons.length + extra;
   }
   static unpack(value) {
-    const keys = NetMatch.buttons;
+    const extended = value >= NetMatch.gravityStart;
+    const keys = extended ? NetMatch.gravityButtons : NetMatch.buttons;
+    if (extended) value -= NetMatch.gravityStart;
     const held = Math.floor(value / keys.length);
     return {
       dir: (held % 3) - 1,
@@ -50,6 +56,17 @@ class NetMatch {
       charge: held >= 36,
       press: keys[value % keys.length],
     };
+  }
+
+  validInput(v, seat) {
+    if (!Number.isInteger(v) || v < 0) return false;
+    if (v < NetMatch.buttons.length * 72) return true;
+    return (
+      this.battle.gravityKit &&
+      this.battle.p[seat].id === 2 &&
+      v >= NetMatch.gravityStart &&
+      v < NetMatch.gravityStart + NetMatch.gravityButtons.length * 72
+    );
   }
 
   constructor({ battle, seat, seed, send, fail }) {
@@ -214,14 +231,15 @@ class NetMatch {
       n !== this.nextRemote ||
       n > this.frame + lead ||
       n > this.lastCheck + NetMatch.interval + lead ||
-      !Number.isInteger(v) ||
-      v < 0 ||
-      v >= NetMatch.buttons.length * 72
+      !this.validInput(v, 1 - this.seat)
     )
       return invalid();
     this.remote.set(n, v);
     this.nextRemote++;
-    this.held = v - (v % NetMatch.buttons.length);
+    this.held =
+      v >= NetMatch.gravityStart
+        ? NetMatch.pack({ ...NetMatch.unpack(v), press: '' })
+        : v - (v % NetMatch.buttons.length);
     const predicted = this.frames.get(n);
     if (predicted?.before && predicted.used !== v) this.dirty = Math.min(this.dirty, n);
   }
@@ -292,7 +310,7 @@ class NetMatch {
     if (this.stalled) return false;
     const n = this.frame + NetMatch.delay;
     const v = NetMatch.pack(readLocal());
-    if (v < 0) {
+    if (!this.validInput(v, this.seat)) {
       this.stop('Could not read the local controls.');
       return false;
     }

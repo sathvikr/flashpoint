@@ -12,6 +12,8 @@ Minato can plant any number of kunai with **W+U**. Each lasts seven seconds from
 
 A/D and lateral dashes follow the camera through crossovers. W/S still close the gap or retreat. New diagonals use the opponent’s current position. Sasuke’s Rinnegan sees through Itachi’s double, false pause and Tsukuyomi. Against Sasuke, Itachi can guard with **E** or escape a combo with **S+U**. Both players need this playtest for the new matchup and diagonal rules.
 
+Sasuke’s **W+U** spends 15 Ki on Universal Pull. Release **W** and tap **J** as the rival slides into reach. **U** leaves a shuriken on the ground for seven seconds. Hold **E** to preview targets, including enemy projectiles. **E+U** swaps you with an object and **E+I** swaps your rival with one. Try **E+I** to send an attacker away mid-combo or bring a distant rival closer. These moves and the direct **S+U** swap cost 5 Ki each and share a 1.5-second recharge. Kirin moves to **E+O** after Great Fire Assault. Online, both players need this update for these moves.
+
 In Training, use **G** to cycle through half, quarter and full speed. **Space** freezes or resumes, **.** steps one frame, **H** toggles the HUD and **V** resets the fighters. The [playtest guide](game/Play%20Guide.txt) covers controllers and combos.
 
 ## What’s new in 3.5

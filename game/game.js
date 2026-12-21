@@ -173,7 +173,7 @@ function input(k, source = k) {
     if (kind === 2 && practice.input(k)) return;
     for (let i = 0; i < (kind === 1 ? 2 : 1); i++) {
       const f = battle.p[kind === 3 ? battle.localSeat : i];
-      controls[i].down(k, f, source, t, heading(i));
+      controls[i].down(k, f, source, t, heading(i), battle.gravityKit);
     }
     return;
   }
@@ -576,13 +576,24 @@ const guides = [
   {
     heading: 'Sasuke Uchiha',
     rows: [
-      ['Lightning Bolt', 'U', '4', 'Fire straight down the line between fighters.'],
-      ['Three-Bolt Spread', 'W+U', '↑+4', 'Catch a sidestep. Kirin takes this slot while charged.'],
+      ['Lightning Shuriken', 'U', '4', 'Hit or miss, the blade stays down for 7 seconds.'],
       [
-        'Amenotejikara  ·  20 Ki',
+        `Universal Pull  ·  ${KI_COST.pull} Ki`,
+        'W+U',
+        '↑+4',
+        'Draw in a rival at midrange. Tap attack as they slide in.',
+      ],
+      [
+        `Amenotejikara  ·  ${SWAP_COST} Ki`,
         'S+U',
         '↓+4',
-        'Swap positions and leave a delayed slash. Tap J to pursue.',
+        'Swap positions and leave a delayed slash. Tap attack to pursue.',
+      ],
+      [
+        `Object swap  ·  self / rival  ·  ${SWAP_COST} Ki`,
+        'E+U / E+I',
+        '0+4 / 0+5',
+        'Trade places with a blade or orb, even during a combo.',
       ],
       [
         'Amaterasu  ·  25 Ki',
@@ -596,12 +607,12 @@ const guides = [
       ['Susanoo  ·  75 Ki', 'W+O', '↑+6', 'Summon the armored guardian for two crushing blows.'],
       [
         'Kirin  ·  50 Ki',
-        'W+U',
-        '↑+4',
+        'E+O',
+        '0+6',
         'Land Great Fire Assault first. Call lightning within six seconds.',
       ],
     ],
-    tip: 'Swap through attacks or pull a rival into your flames. Rinnegan sees through Itachi’s double, false pause and Tsukuyomi.',
+    tip: 'Hold Guard to preview. Aim left or right to override. Swaps share a 1.5s recharge. A failed swap costs nothing.',
   },
   {
     heading: 'Itachi Uchiha',
@@ -658,7 +669,7 @@ const guides = [
         'High  ·  release up after the first tap',
         'W+J J J J',
         '↑+1 1 1 1',
-        'Sasuke’s Great Fire Assault unlocks Kirin for 6 seconds.',
+        'Great Fire Assault unlocks Kirin (E+O or 0+6) for 6 seconds.',
       ],
       [
         'Low  ·  release down after the first tap',
@@ -673,6 +684,12 @@ const guides = [
         'Jump as the launcher connects. Finish in the air.',
       ],
       ['Early launcher', 'J J W+J', '1 1 ↑+1', 'Launch on strike three. Jump to follow.'],
+      [
+        'Sasuke  ·  Universal Pull',
+        'J J W+U J J',
+        '1 1 ↑+4 1 1',
+        'Pull after the kick. Release up and attack as they slide in.',
+      ],
       [
         'Minato  ·  Yellow Flash',
         'U J J J W+I',
@@ -704,10 +721,22 @@ const guides = [
         'Stop both attacks. Works even after knockdown.',
       ],
       [
-        'Sasuke  ·  swap  ·  20 Ki',
+        `Sasuke  ·  swap  ·  ${SWAP_COST} Ki`,
         'S+U',
         '↓+4',
         'Trade places. Tap attack to pursue the delayed slash.',
+      ],
+      [
+        `Sasuke  ·  move yourself  ·  ${SWAP_COST} Ki`,
+        'E+U',
+        '0+4',
+        'Escape to a blade or orb. Look for the pale inner ring.',
+      ],
+      [
+        `Sasuke  ·  move rival  ·  ${SWAP_COST} Ki`,
+        'E+I',
+        '0+5',
+        'Send an attacker away or bring a distant rival closer.',
       ],
       [
         'Itachi  ·  genjutsu  ·  15 chakra',
@@ -741,7 +770,7 @@ const guides = [
       ['Assist', 'O', 'RB'],
       ['Pause', 'P', 'Menu'],
     ],
-    tip: 'Use stick up for W and down for S. A confirms, B goes back. Button names use the Xbox layout.',
+    tip: 'Xbox layout. A confirms, B goes back. Sasuke uses ↑+X for Pull, RT+X for self, RT+Y for rival and RT+RB for Kirin.',
   },
 ];
 function keySequence(seq, x, y, color) {
@@ -803,8 +832,10 @@ function help() {
   guide.rows.forEach(([name, p1, p2, note], i) => {
     const y = 170 + gap * (i + 0.5);
     if (i % 2 === 0) brush(52, y - gap * 0.49, 1167, gap, '#47639540');
-    txt(name, 76, y - (note ? 10 : 0), 20, paper, 'left', plain);
-    if (note) txt(note, 76, y + 11, 16, '#b9d9fc', 'left', plain);
+    const dense = note && gap < 40;
+    const offset = dense ? 9 : 10;
+    txt(name, 76, y - (note ? offset : 0), dense ? 18 : 20, paper, 'left', plain);
+    if (note) txt(note, 76, y + (dense ? 9 : 11), dense ? 15 : 16, '#b9d9fc', 'left', plain);
     keySequence(p1, 715, y, gold);
     keySequence(p2, 1050, y, colors[1]);
   });
@@ -848,10 +879,15 @@ function play() {
         technique = canCounter(battle.p[0])
           ? 'W+U  Counter    S+U  Crows'
           : 'S+U  Crows    W+I  Tsukuyomi';
-      else if (fighter === 2) technique = 'S+U  Swap    S+I  Genjutsu';
+      else if (fighter === 2)
+        technique = battle.gravityKit
+          ? 'W+U  Pull    S+U  Swap    E+U/I  Objects'
+          : 'S+U  Swap    S+I  Genjutsu';
       else if (fighter === 1) technique = 'U  Orb    S+U  Barrier';
       else if (inCombo(battle.p[0], battle.p[1]))
-        technique = battle.anchors.length ? 'W+L / S+U  Planted kunai' : 'No planted kunai';
+        technique = battle.anchors.some((blade) => blade.owner === battle.p[0])
+          ? 'W+L / S+U  Planted kunai'
+          : 'No planted kunai';
       else
         technique = battle.p[1].mark
           ? 'U  Slash / Kunai    W+L  Warp'
@@ -995,6 +1031,20 @@ function roundMenu(remaining = 0, side = -1) {
       ['Esc', 'Resume', fake ? null : back],
     ]);
   c.restore();
+}
+// Preview from live local controls only. Never change simulation state during rendering.
+function swapPreview(b) {
+  if (!b.gravityKit || b.film || b.intro || b.ending || b.rewind) return null;
+  const a = b.p.find((f) => f.id === 2);
+  if (!a || (b.kind !== 1 && a !== b.p[b.localSeat ?? 0])) return null;
+  const control = controls[b.kind === 1 ? b.p.indexOf(a) : 0];
+  if (!control?.guarded() || a.swapCD || a.energy < b.swapCost() || a.mode === 'down') return null;
+  const foe = b.p.find((f) => f !== a);
+  const dir = control.axis(0, false);
+  return {
+    self: b.swapTarget(a, foe, 'selfSwap', dir),
+    rival: b.swapTarget(a, foe, 'rivalSwap', dir),
+  };
 }
 function heading(i) {
   return Stage.strafeSign(battle, controls[i].guarded(), i);

@@ -122,6 +122,7 @@ class DuelSession {
       timedKunai: true,
       rinneganSight: true,
       lockOnSteering: true,
+      gravityKit: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -169,6 +170,7 @@ class DuelSession {
         this.timedKunai = m.timedKunai === true;
         this.rinneganSight = m.rinneganSight === true;
         this.lockOnSteering = m.lockOnSteering === true;
+        this.gravityKit = m.gravityKit === true;
         this.connected = true;
         this.onStatus('ready');
         return;
@@ -206,6 +208,7 @@ class DuelSession {
     game.timedKunai = this.timedKunai;
     game.rinneganSight = this.rinneganSight;
     game.lockOnSteering = this.lockOnSteering;
+    game.gravityKit = this.gravityKit;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

@@ -479,3 +479,38 @@ test('legacy rooms: delayed W+U ignores the last locked jab and accepts the firs
     }
   }
 });
+
+test('Sasuke replays a hit-stop swap, Pull, pursuit and planted blade under latency in both seats', () => {
+  for (const seat of [0, 1]) {
+    for (const press of ['selfSwap', 'rivalSwap']) {
+      const result = play(
+        seat ? 0 : 2,
+        (b) => {
+          b.intro = 0;
+          b.clock = 210;
+          b.score = [1, 1];
+          b.p[0].x = -65;
+          b.p[1].x = 65;
+          const m = b.p[1 - seat];
+          b.anchors.push({ owner: m, x: 620, z: -200, life: 420, born: 0 });
+        },
+        (i, t) => ({
+          walk: true,
+          guard: i === seat && t === 7,
+          dir: i !== seat && t > 134 && t < 150 ? 1 : 0,
+          press:
+            i === seat
+              ? { 7: press, 30: 'fan', 42: 'jab', 56: 'jab', 101: 'shot' }[t] || ''
+              : t === 0
+                ? 'jab'
+                : '',
+        }),
+        seat ? 2 : 0,
+      );
+      const s = result.battle.p[seat],
+        m = result.battle.p[1 - seat];
+      assert.ok(s.energy < 42 && s.hp < 100 && m.hp < 98);
+      assert.ok(result.battle.fx.every((f) => Number.isFinite(f.x)));
+    }
+  }
+});

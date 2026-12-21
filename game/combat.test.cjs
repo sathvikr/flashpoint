@@ -256,7 +256,7 @@ test('Amaterasu spends 25 and its lingering fire is a separate hazard', () => {
 });
 test('legacy rooms let a swap, rift and fire hit the double without moving Itachi', () => {
   const { a, b, g, tick, wait } = duel(3, 2, 310);
-  g.rinneganSight = false;
+  g.rinneganSight = g.gravityKit = false;
   const cover = { walk: true, guard: true };
   const home = a.x;
   tick(cover, 'step');

@@ -1003,6 +1003,37 @@
     const follow = ease(-0.4, 5.2, at);
     const recover = charging ? 0 : ease(f.move[1] + 1, f.move[2] - 1, t);
     p.recover = recover;
+    if (m === 'pull') {
+      // Step onto the lead leg, catch with an open palm, then draw the
+      // elbow past the ribs. Load the sword on the same beat as the jab.
+      const reach = ease(1, 8, t),
+        draw = ease(10, 17, t),
+        load = ease(14, 21, t);
+      p.height = 0.81 - 0.082 * reach + 0.067 * draw - 0.131 * load;
+      p.drive = 0.107 * reach - 0.158 * draw + 0.051 * load;
+      p.turn = -0.16 - 0.66 * reach + 1.09 * draw - 1.24 * load;
+      p.waist = -0.14 - 0.29 * reach + 0.49 * draw - 0.62 * load;
+      p.pitch = 0.09 + 0.19 * reach - 0.37 * draw + 0.2 * load;
+      p.roll = 0.09 * reach - 0.22 * draw + 0.26 * load;
+      p.head = -0.083 * reach + 0.06 * draw;
+      p.left = [
+        -0.32 - 1.19 * reach + 2.05 * draw - 1.51 * load,
+        -1.24 + 1.08 * reach - 1.59 * draw + 0.27 * load,
+        0.49 - 0.29 * reach + 0.47 * draw - 0.09 * load,
+        0.29 + 0.17 * draw - 0.17 * load,
+      ];
+      p.stamp = p.strike = ease(2, 7, t) * (1 - ease(10, 15, t));
+      p.stampGap = 0.19;
+      p.heightTarget = 1.22;
+      p.right = [-0.39 + 0.8 * reach - 0.87 * draw, -0.57 - 0.54 * load, -0.51 - 0.4 * draw, 0.27];
+      p.staff = 1.84 - 0.54 * load;
+      p.staffYaw = -0.48 * reach - 1.25 * load;
+      p.bank = 0.44;
+      p.stepL = [0.26 + 0.12 * reach - 0.07 * load, 0.069 * sin(PI * reach), 0.12];
+      p.stepR = [-0.32, 0, -0.11];
+      p.recover = ease(21, 28, t);
+      return true;
+    }
     if (m === 'super') {
       const rush = charging ? 0 : ease(0, 7, t);
       const spear = charging ? 0 : ease(9, 15, t);

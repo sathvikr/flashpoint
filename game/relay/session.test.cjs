@@ -121,6 +121,7 @@ async function start(peers, id) {
     assert.equal(games.at(-1).timedKunai, true);
     assert.equal(games.at(-1).rinneganSight, true);
     assert.equal(games.at(-1).lockOnSteering, true);
+    assert.equal(games.at(-1).gravityKit, true);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
 }
@@ -254,10 +255,59 @@ test('an older timed-kunai peer negotiates the original Sasuke matchup and steer
   assert.equal(game.timedKunai, true);
   assert.equal(game.rinneganSight, false);
   assert.equal(game.lockOnSteering, false);
+  assert.equal(game.gravityKit, false);
   game.intro = 0;
   game.tick([{ guard: true, walk: true }, {}]);
   assert.ok(game.p[0].veil);
   host.session.close(false);
+});
+
+test('a prior Rinnegan peer keeps its original moves and cannot send object swaps', () => {
+  const host = client('ws://127.0.0.1', 0, 0);
+  const hello = {
+    t: 'hello',
+    v: 8,
+    seat: 1,
+    fighter: 2,
+    seed: 28,
+    guardSpacing: true,
+    timedKunai: true,
+    rinneganSight: true,
+    lockOnSteering: true,
+  };
+  host.session.receive(JSON.stringify(hello));
+  host.session.localReady = true;
+  host.session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 2 }));
+  const game = host.games[0];
+  assert.equal(game.rinneganSight, true);
+  assert.equal(game.gravityKit, false);
+  const NetMatch = host.session.match.constructor;
+  const swap = NetMatch.pack({ press: 'rivalSwap', guard: true, walk: true });
+  assert.ok(swap >= 0);
+  host.session.receive(JSON.stringify({ t: 'input', id: 1, n: NetMatch.delay, v: swap }));
+  assert.deepEqual(host.failures, ['The other player sent invalid match data.']);
+});
+
+test('a Sasuke room transmits both object swaps and Kirin with their held inputs', async (t) => {
+  const peers = await pair(t, 2);
+  await start(peers, 1);
+  const [host, guest] = peers.map((peer) => peer.session);
+  const match = guest.match;
+  const first = match.nextRemote;
+  const inputs = ['selfSwap', 'rivalSwap', 'kirin'].map((press, i) => ({
+    press,
+    dir: i - 1,
+    depth: 0,
+    guard: true,
+    walk: true,
+    charge: false,
+  }));
+  for (const input of inputs) host.tick(() => input);
+  await until(peers, 'Sasuke commands', () => match.nextRemote === first + inputs.length);
+  for (const [i, input] of inputs.entries()) {
+    const received = match.constructor.unpack(match.remote.get(first + i));
+    assert.deepEqual({ ...received }, input);
+  }
 });
 
 test('private room negotiates seats, exchanges attacks and reports a deliberate leave', async (t) => {

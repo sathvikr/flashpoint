@@ -376,7 +376,7 @@ function duelRibbon(x, y, width, height, taper, color) {
   poly(color, x, y, end, y, end - Math.min(width, taper), y + height, x, y + height);
 }
 
-function duelMeters(f, pulse, veil, pierced) {
+function duelMeters(b, f, pulse, veil, pierced) {
   const { hp, energy } = veil || f;
   const life = clamp(hp / 100, 0, 1);
   const power = clamp(energy / 100, 0, 1);
@@ -425,15 +425,27 @@ function duelMeters(f, pulse, veil, pierced) {
   }
   const whis = f.id === 1;
   if (f.id >= 2) {
-    for (const cost of [KI_COST.amaterasu, KI_COST.susanoo]) {
+    const costs = [KI_COST.amaterasu, KI_COST.susanoo];
+    if (f.id === 2 && b.gravityKit) costs.push(KI_COST.pull);
+    for (const cost of costs) {
       const x = 94 + 3.57 * cost;
       poly(black, x + 3, 57, x + 6, 57, x - 1, 69, x - 4, 69);
       if (energy >= cost)
-        poly(cost === 25 ? '#ff739b' : '#f4d7ff', x + 4, 55, x + 1, 67, x - 3, 71, x - 1, 60);
+        poly(
+          cost === KI_COST.amaterasu ? '#ff739b' : '#f4d7ff',
+          x + 4,
+          55,
+          x + 1,
+          67,
+          x - 3,
+          71,
+          x - 1,
+          60,
+        );
     }
   }
   if (f.id !== 0) {
-    const cost = whis ? REWIND_COST : f.id === 3 ? FLIGHT_COST : SWAP_COST;
+    const cost = whis ? REWIND_COST : f.id === 3 ? FLIGHT_COST : b.swapCost();
     const x = 94 + 3.57 * cost;
     const lit = energy >= cost;
     poly(black, x, 54, x + 7, 63, x, 72, x - 7, 63);
@@ -538,7 +550,8 @@ function duelFlourish() {
 
 // The violet eye tracks Amenotejikara. The red half of the pair lights up
 // at 50 Ki. Key hints only appear on the human player's own side.
-function duelRinnegan(f, side, pulse, controls, combo, swapReady, cast) {
+function duelRinnegan(b, f, side, pulse, controls, combo, swapReady, cast) {
+  const cost = b.swapCost();
   const human = controls !== null;
   // During combos the swap input moves below the energy meter.
   const prompt = human && swapReady && !combo;
@@ -557,8 +570,8 @@ function duelRinnegan(f, side, pulse, controls, combo, swapReady, cast) {
   c.restore();
   let swap = 'SWAP';
   if (f.swapCD) swap += '  ' + (Math.ceil(f.swapCD / 6) / 10).toFixed(1) + 's';
-  else if (f.energy < SWAP_COST) swap += '  ' + Math.floor(f.energy) + '/' + SWAP_COST;
-  else if (!prompt) swap += '  ' + SWAP_COST + ' KI';
+  else if (f.energy < cost) swap += '  ' + Math.floor(f.energy) + '/' + cost;
+  else if (!prompt) swap += '  ' + cost + ' KI';
   c.save();
   c.translate(387, 22);
   if (cast) glow(0, 0, 23, '#e32145', 0.3 + pulse * 0.24, 16);
@@ -590,22 +603,28 @@ function duelRinnegan(f, side, pulse, controls, combo, swapReady, cast) {
   const storm = f.storm > 0;
   const guardian = f.energy >= KI_COST.susanoo;
   const fire = f.energy < 50 && f.energy >= KI_COST.amaterasu;
-  const label = storm
-    ? 'KIRIN ' + Math.ceil(f.storm / 60) + 's'
-    : guardian
-      ? 'SUSANOO'
-      : fire
-        ? 'AMATERASU'
-        : 'GENJUTSU';
-  const key = storm
-    ? ['W+U', '↑+4', '↑+X']
-    : guardian
-      ? ['W+O', '↑+6', '↑+RB']
-      : fire
-        ? ['S+O', '↓+6', '↓+RB']
-        : ['S+I', '↓+5', '↓+Y'];
-  const accent = storm ? '#79f4ff' : guardian ? '#d9bcff' : fire ? '#ff8ba1' : crimson;
-  const showKey = human && (cast || (!storm && fire && !f.stun));
+  const pull = b.gravityKit && f.energy >= KI_COST.pull && f.energy < KI_COST.amaterasu;
+  let label = 'GENJUTSU',
+    key = ['S+I', '↓+5', '↓+Y'],
+    accent = crimson;
+  if (storm) {
+    label = 'KIRIN ' + Math.ceil(f.storm / 60) + 's';
+    key = b.gravityKit ? ['E+O', '0+6', 'RT+RB'] : ['W+U', '↑+4', '↑+X'];
+    accent = '#79f4ff';
+  } else if (guardian) {
+    label = 'SUSANOO';
+    key = ['W+O', '↑+6', '↑+RB'];
+    accent = '#d9bcff';
+  } else if (fire) {
+    label = 'AMATERASU';
+    key = ['S+O', '↓+6', '↓+RB'];
+    accent = '#ff8ba1';
+  } else if (pull) {
+    label = 'PULL';
+    key = ['W+U', '↑+4', '↑+X'];
+    accent = '#d9bcff';
+  }
+  const showKey = human && (cast || (!storm && (fire || pull) && !f.stun));
   if (showKey)
     txt(key[controls], 416 * side, 22, controls === 2 ? 11 : 14, accent, 'center', plain);
   txt(
@@ -751,9 +770,11 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
   c.save();
   c.translate(320, 23);
   if (!f.id) {
-    count = b.anchors.length;
+    count = 0;
+    for (const blade of b.anchors) if (blade.owner === f) count++;
     if (!combo) {
-      for (const blade of b.shots) if (blade.id === 0 && !blade.assist) count++;
+      for (const blade of b.shots)
+        if (blade.owner === f && blade.id === 0 && !blade.assist) count++;
     }
     icon = count ? gold : mutedInk;
     const target = b.p[1 - index];
@@ -863,6 +884,40 @@ function duelComboPrompt(f, controls, side) {
   c.restore();
 }
 
+// Match the inner and outer rings at the selected destinations. Reuse the
+// combo strip so holding Guard never adds a second row of escape controls.
+function duelSwapTargets(preview, controls, side) {
+  const both = preview.self && preview.rival;
+  duelInk(both ? 369 : 406, 74, both ? 194 : 140, 22, '#190e30ef', 81);
+  c.save();
+  c.scale(side, 1);
+  if (preview.self)
+    txt(
+      ['E+U', '0+4', 'RT+X'][controls] + '  SELF',
+      (both ? 417 : 476) * side,
+      85,
+      14,
+      '#f3e6ff',
+      'center',
+      display,
+      2,
+      0.08,
+    );
+  if (preview.rival)
+    txt(
+      ['E+I', '0+5', 'RT+Y'][controls] + '  RIVAL',
+      (both ? 510 : 476) * side,
+      85,
+      14,
+      '#c296ff',
+      'center',
+      display,
+      2,
+      0.08,
+    );
+  c.restore();
+}
+
 function duelNotice(f, index) {
   c.save();
   c.globalAlpha = clamp(f.noticeTime / 9, 0, 1);
@@ -903,21 +958,25 @@ function duelSide(b, f, index, pulse) {
   duelInk(278, 69, 95, 17, '#10101af0', 41);
   const rival = b.p[1 - index];
   const pierced = f.id === 3 && b.piercesGenjutsu(rival);
-  duelMeters(f, pulse, veil, pierced);
+  duelMeters(b, f, pulse, veil, pierced);
   const combo = !b.ending && !f.tsuku && !f.mindPause && inCombo(f, rival);
-  let escape;
+  let escape, preview;
   if (f.id === 3) {
     escape = shown.energy >= FLIGHT_COST && !f.flight;
     if (pierced) duelGuard(f, side, controls);
     else duelEye(shown, side, pulse, controls, rival);
   } else if (f.id === 2) {
     const available = !b.ending && f.hp > 0 && f.mode !== 'down';
-    escape = available && !f.swapCD && f.energy >= SWAP_COST;
+    const swapReady = available && !f.swapCD && f.energy >= b.swapCost();
+    // Crow flight blocks a direct swap. A self swap can still use a weapon.
+    if (b.gravityKit && controls !== null && swapReady && typeof swapPreview === 'function')
+      preview = swapPreview(b);
+    escape = swapReady && !rival.flight;
     const cast = available && f.energy >= 50 && !f.stun;
-    duelRinnegan(f, side, pulse, controls, combo, escape, cast);
+    duelRinnegan(b, f, side, pulse, controls, combo, escape, cast);
   } else {
     duelTechnique(b, f, index, side, pulse, combo, controls);
-    escape = f.id === 1 ? !f.barrierCD : b.anchors.length;
+    escape = f.id === 1 ? !f.barrierCD : b.anchors.some((blade) => blade.owner === f);
   }
   if (shown.illusion && !b.ending && !f.tsuku) duelIllusion(shown, side);
   if (veil) {
@@ -952,12 +1011,19 @@ function duelSide(b, f, index, pulse) {
       0.08,
     );
     c.restore();
-  } else if (local && f.id === 2 && f.mode === 'step' && !b.ending) {
+  } else if (preview?.self || preview?.rival) {
+    duelSwapTargets(preview, controls, side);
+  } else if (
+    controls !== null &&
+    f.id === 2 &&
+    !b.ending &&
+    (f.mode === 'step' || (f.mode === 'pull' && f.connected))
+  ) {
     duelInk(402, 74, 146, 22, '#150c28ef', 81);
     c.save();
     c.scale(side, 1);
     txt(
-      controls === 2 ? 'B   PURSUIT' : controls === 1 ? '1   PURSUIT' : 'J   PURSUIT',
+      ['J', '1', 'B'][controls] + (f.mode === 'pull' ? '   STRIKE' : '   PURSUIT'),
       477 * side,
       85,
       16,
