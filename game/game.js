@@ -558,12 +558,12 @@ const guides = [
   {
     heading: 'Whis',
     rows: [
-      ['Ultra Instinct', 'E', '0', 'Move and dodge for 1.2 Ki per second. Release to attack.'],
+      ['Ultra Instinct', 'E', '0', 'Dodge for 1.2 Ki per second. Keep holding to counter.'],
       [
         'Auto-counter  ·  hold back to trigger sooner',
         'S',
         '↓',
-        'Whis dodges and counters every fifth hit, or every third while held.',
+        'Every 5th attack, or 3rd while held. Dodges and near misses count.',
       ],
       ['Light orb', 'U', '4', 'Send a single orb at your rival.'],
       ['Orb spread', 'W+U', '↑+4', 'Fire three orbs to cover a sidestep.'],

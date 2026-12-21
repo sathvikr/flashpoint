@@ -51,6 +51,10 @@ const SWAP_COST = 5,
   ILLUSION_TICKS = 180;
 const ANCHOR_TICKS = 7 * 60;
 const PILLAR_RADIUS = 147;
+const INSTINCT_MARGIN = 80; // Extra reach for sensing a miss, never for dealing damage.
+const SHOT_RADIUS = 55,
+  SHOT_LOW = 12,
+  SHOT_HIGH = 249;
 const pillarHits = [12, 21, 30, 39];
 const onStage = (x) => clamp(x, -STAGE_HALF, STAGE_HALF);
 const specials = ['super', 'barrage', 'nova', 'susanoo', 'kirin'];
@@ -292,6 +296,7 @@ class Actor {
   }
   set(m) {
     this.mode = m;
+    if (this.nearUntil) delete this.nearUntil;
     if (!['run', 'guard', 'idle', 'jump'].includes(m)) {
       this.steering = this.drift = this.pass = null;
     }
@@ -434,6 +439,7 @@ class Battle {
     this.lockOnSteering = true;
     this.gravityKit = true;
     this.instinctCounter = true;
+    this.instinctEvades = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -923,6 +929,7 @@ class Battle {
         owner: a,
         mode,
         ...(shuriken ? { shuriken } : {}),
+        ...(this.instinctEvades && b.id === 1 && mode === 'fan' ? { volley: this.time } : {}),
         plantAt: (!a.id && !assist) || shuriken ? flight : Infinity,
         damage: assist ? 6 : kits[a.id][mode][4],
       });
@@ -974,9 +981,9 @@ class Battle {
         !b.inv &&
         b.mode !== 'down' &&
         b.hp > 0 &&
-        separation(s, b) <= 55 &&
-        s.y >= b.y + 12 &&
-        s.y <= b.y + 249
+        separation(s, b) <= SHOT_RADIUS &&
+        s.y >= b.y + SHOT_LOW &&
+        s.y <= b.y + SHOT_HIGH
       ) {
         const result = this.strike(a, b, [0, 0, 0, 0, s.damage], s.mode, s);
         if (result === 'reflected') return true;
@@ -986,6 +993,21 @@ class Battle {
           if (flame && result !== 'blocked') this.blackFire(s, 3);
           return false;
         }
+        s.evaded = true;
+      } else if (
+        this.instinctEvades &&
+        b.id === 1 &&
+        !s.evaded &&
+        !s.instinctPassed &&
+        !a.tsuku &&
+        !b.flight &&
+        separation(s, b) <= SHOT_RADIUS + INSTINCT_MARGIN &&
+        s.y >= b.y + SHOT_LOW - INSTINCT_MARGIN &&
+        s.y <= b.y + SHOT_HIGH + INSTINCT_MARGIN &&
+        // Only count a pass when the projectile has crossed Whis's line.
+        (s.x - b.x) * s.vx + (s.z - b.z) * s.vz >= 0 &&
+        this.recordInstinct(a, b, s.damage, false, s)
+      ) {
         s.evaded = true;
       }
       if (
@@ -1488,32 +1510,28 @@ class Battle {
       const rift = zone.type === 'rift';
       if (++zone.age > zone.life) return false;
       if (zone.wait > 0) zone.wait--;
-      if (
-        b.flight ||
-        zone.wait ||
-        (rift && zone.age < 11) ||
-        b.inv ||
-        b.mode === 'down' ||
-        !b.hp ||
-        !a.hp
-      )
+      if (b.flight || zone.wait || (rift && zone.age < 11) || b.mode === 'down' || !b.hp || !a.hp)
         return true;
-      if (
-        separation(zone, b) > (rift ? 92 : fieldRadius) ||
-        Math.abs(zone.y - b.y) > (rift ? 163 : 94)
-      )
+      const gap = separation(zone, b) - (rift ? 92 : fieldRadius);
+      const height = Math.abs(zone.y - b.y) - (rift ? 163 : 94);
+      const damage = rift ? 7 : zone.age < 5 ? 10 : 5;
+      if (b.inv || gap > 0 || height > 0) {
+        // A fresh flame or the last frame of an unspent rift is one attack.
+        // Walking along the edge of a lingering fire cannot build the counter.
+        if (
+          this.instinctEvades &&
+          !a.tsuku &&
+          zone.age === (rift ? zone.life : 1) &&
+          gap <= INSTINCT_MARGIN &&
+          height <= INSTINCT_MARGIN
+        )
+          this.recordInstinct(a, b, damage, false);
         return true;
+      }
       zone.wait = rift ? zone.life : 48;
       // An area attack can be dodged or absorbed. It has no projectile
       // velocity to reverse, and cannot mark an unrelated melee move used.
-      this.strike(
-        a,
-        b,
-        [0, 0, 0, 0, rift ? 7 : zone.age < 5 ? 10 : 5],
-        rift ? 'rift' : 'blaze',
-        null,
-        !rift && zone.age > 1,
-      );
+      this.strike(a, b, [0, 0, 0, 0, damage], rift ? 'rift' : 'blaze', null, !rift && zone.age > 1);
       return true;
     });
   }
@@ -2163,7 +2181,9 @@ class Battle {
         a.t >= 21 &&
         (pick || specials.includes(key) || key === 'amaterasu' || key === 'shot');
       const cancel =
-        (m === 'riposte' && linked && a.t >= 10 && key === 'jab') ||
+        (m === 'riposte' &&
+          a.t >= 10 &&
+          ((linked && key === 'jab') || (this.instinctEvades && input.guard && !key))) ||
         intoPull ||
         outOfPull ||
         pursuit ||
@@ -2399,7 +2419,7 @@ class Battle {
     }
     a.trail = a.trail.filter((g) => ++g.age < 7);
   }
-  contact(a, b) {
+  contact(a, b, margin = 0) {
     const m = a.move;
     if (
       !m ||
@@ -2409,7 +2429,7 @@ class Battle {
       a.used ||
       a.t < m[0] ||
       a.t > m[1] ||
-      b.inv ||
+      (b.inv && !(margin && b.mode === 'dash')) ||
       b.mode === 'down'
     )
       return false;
@@ -2429,12 +2449,13 @@ class Battle {
       a.finisher &&
       (a.route === 'flame' || (a.id === 3 && a.route === 'neutral'))
     )
-      return separation(a, b) < 550;
+      return separation(a, b) < 550 + margin;
     if (a.mode === 'barrage' && (a.t < a.contactTick || a.t > a.contactTick + 2)) return false;
     if (a.mode === 'susanoo' && a.t > 24 && a.t < 31) return false;
     if (a.mode === 'riposte') return separation(a, b) <= m[3];
-    if (a.mode === 'kirin') return separation(a.focusPoint, b) <= KIRIN_RADIUS;
-    if (a.mode === 'planet' || a.mode === 'burial') return separation(a.focusPoint, b) < 161;
+    if (a.mode === 'kirin') return separation(a.focusPoint, b) <= KIRIN_RADIUS + margin;
+    if (a.mode === 'planet' || a.mode === 'burial')
+      return separation(a.focusPoint, b) < 161 + margin;
     if (a.id === 1 && a.mode === 'barrage') return separation(a.focusPoint, b) <= PILLAR_RADIUS;
     const distance = separation(a, b);
     if (a.mode === 'pull') {
@@ -2450,7 +2471,7 @@ class Battle {
     // Circling out of that lane during the windup should beat both moves.
     if (a.id === 3 && a.aim && (a.mode === 'barrage' || a.mode === 'nova')) {
       const lateral = Math.abs((b.x - a.x) * a.aim.z - (b.z - a.z) * a.aim.x);
-      if (lateral > (a.mode === 'barrage' ? 65 : 105)) return false;
+      if (lateral > (a.mode === 'barrage' ? 65 : 105) + margin) return false;
     }
     if (a.mode === 'super' && a.id === 1 && a.aim) {
       const dx = b.x - a.x,
@@ -2462,14 +2483,15 @@ class Battle {
       );
     }
     return (
-      (distance <= 36 || this.direction(a, b) === a.face) &&
-      distance <= m[3] &&
+      (distance <= 36 + margin || this.direction(a, b) === a.face) &&
+      distance <= m[3] + margin &&
       Math.abs(a.y - b.y) <
-        (['chain', 'air', 'arc', 'wheel', 'dive', 'fireball', 'susanoo', 'rise', 'nova'].includes(
-          a.mode,
-        )
-          ? 220
-          : 114)
+        margin +
+          (['chain', 'air', 'arc', 'wheel', 'dive', 'fireball', 'susanoo', 'rise', 'nova'].includes(
+            a.mode,
+          )
+            ? 220
+            : 114)
     );
   }
   instinctSlip(b) {
@@ -2484,9 +2506,9 @@ class Battle {
     this.effect('dodge', b.x, b.y + 125, side, colors[1], 1, 15, b.z);
     Sound.play('dash', this.pan(b.x));
   }
-  // A passive counter is earned by contacts that would damage Whis.
-  // Check before applying seals, status changes, damage or hit-stop.
-  instinctContact(attacker, whis, move) {
+  // Count each attack once, whether it hits, gets dodged or narrowly misses.
+  // Barrier absorbs, lingering burns and non-damaging techniques earn nothing.
+  instinctContact(attacker, whis, damage) {
     return (
       this.instinctCounter &&
       !this.film &&
@@ -2495,13 +2517,50 @@ class Battle {
       attacker.hp > 0 &&
       !whis.tsuku &&
       !whis.mindPause &&
-      !whis.barrier &&
-      !whis.inv &&
-      whis.mode !== 'guard' &&
+      (whis.mode === 'guard' ? this.instinctEvades : !whis.barrier) &&
+      (!whis.inv || (this.instinctEvades && whis.mode === 'dash')) &&
       whis.mode !== 'down' &&
       whis.exposure < 22 &&
-      move[4] > 0
+      damage > 0
     );
+  }
+  recordInstinct(attacker, whis, damage, direct, shot = null) {
+    if (shot?.instinctPassed || !this.instinctContact(attacker, whis, damage)) return false;
+    // A spread is one throw. All its blades can still hit, fly on or land.
+    if (shot && this.instinctEvades) {
+      shot.instinctPassed = true;
+      if (shot.volley !== undefined) {
+        for (const blade of this.shots)
+          if (blade.volley === shot.volley && blade.owner === attacker) blade.instinctPassed = true;
+      }
+    }
+    if (!this.instinctReady(whis)) {
+      whis.instinctHits = (whis.instinctHits ?? 0) + 1;
+      return false;
+    }
+    // Interrupt even the protected opening of a melee barrage. A shooter
+    // can still time a separate dash to evade the returning pressure wave.
+    if (direct) attacker.inv = 0;
+    this.autoCounter(whis, attacker);
+    return true;
+  }
+  instinctMiss(a, b) {
+    const m = a.move;
+    if (!m || a.used || a.broken || !m[4] || a.t < m[0] || a.t > m[1]) return;
+    // Resolve on the last active frame of each swing, even if Whis has
+    // already dashed away. A late hit always takes priority over a miss.
+    let end = m[1];
+    if (a.mode === 'barrage') end = a.contactTick + 2;
+    else if (!a.slice) {
+      if (a.mode === 'chain' && !a.finisher) end = 7;
+      if (a.mode === 'susanoo') end = 24;
+      if (a.id === 3 && a.mode === 'nova') end = 20;
+    }
+    if (this.contact(a, b, INSTINCT_MARGIN) && this.instinctContact(a, b, m[4])) a.nearUntil = end;
+    if (a.t === end && a.nearUntil === end) {
+      delete a.nearUntil;
+      this.recordInstinct(a, b, m[4], true);
+    }
   }
   instinctReady(whis) {
     return (whis.instinctHits ?? 0) >= (whis.instinctDown ? 2 : 4);
@@ -2564,20 +2623,12 @@ class Battle {
     if (!shot && !zone) a.used = true;
     if (b.flight || a.tsuku) return 'dodge';
     if (b.id === 1) {
+      if (!lingering && this.recordInstinct(a, b, move[4], !shot && !zone, shot))
+        return shot ? 'dodge' : 'counter';
       const velocity = a.vx;
       const outcome = this.defendWhis(a, b, shot, dir);
       if (zone) a.vx = velocity;
       if (outcome) return outcome;
-      if (!lingering && this.instinctContact(a, b, move)) {
-        if (this.instinctReady(b)) {
-          // Interrupt the protected opening of a barrage as well as its
-          // later passes. A separate dash can still evade a ranged return.
-          if (!shot && !zone) a.inv = 0;
-          this.autoCounter(b, a);
-          return shot ? 'dodge' : 'counter';
-        }
-        b.instinctHits = (b.instinctHits ?? 0) + 1;
-      }
     }
     let guard = b.mode === 'guard' && b.face === -dir;
     if (mode === 'pull') {
@@ -3101,7 +3152,7 @@ class Battle {
       hits[1] &&
       ((b.id === 3 && b.mode === 'barrage') ||
         b.mode === 'pull' ||
-        (hits[0] && this.instinctContact(b, a, b.move) && this.instinctReady(a)))
+        (hits[0] && this.instinctContact(b, a, b.move[4]) && this.instinctReady(a)))
     )
       hits.reverse();
     for (const pair of hits) {
@@ -3109,6 +3160,7 @@ class Battle {
       const outcome = this.strike(...pair);
       if (outcome === 'pull' || outcome === 'counter') break;
     }
+    if (this.instinctEvades && this.instinctCounter && whis) this.instinctMiss(opponent, whis);
     this.projectiles();
     this.hazards();
     if (this.kind !== 2 && (!this.clock || !a.hp || !b.hp)) {

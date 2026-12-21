@@ -547,3 +547,37 @@ test('Whis replays a fifth-hit counter or a late Down on the third contact in ei
     }
   }
 });
+
+test('Whis replays a close miss then guarded dodges with late Down in either seat', () => {
+  for (const seat of [0, 1]) {
+    for (const down of [false, true]) {
+      const { battle } = play(
+        seat ? 0 : 1,
+        (b) => {
+          b.intro = 0;
+          b.clock = 160;
+          b.score = [1, 1];
+          // Minato's first jab falls just short. Later jabs reach Whis.
+          b.p[0].x = -110;
+          b.p[1].x = 110;
+        },
+        (i, t) => {
+          if (i !== seat) {
+            // Space the jabs far enough apart to start a fresh swing each time.
+            const jab = t % 28 === 0 && t <= (down ? 56 : 112);
+            return { walk: true, press: jab ? 'jab' : '' };
+          }
+          // The third jab reaches Whis at 61. A late S must turn that
+          // predicted slip into an attack without replaying sound twice.
+          return { walk: true, guard: t >= 25, depth: down && t >= 61 && t < 67 ? 1 : 0 };
+        },
+        seat ? 1 : 0,
+      );
+      const whis = battle.p[seat],
+        minato = battle.p[1 - seat];
+      assert.equal(whis.hp, 100);
+      assert.equal(whis.instinctHits, 0);
+      assert.ok(minato.hp < 100);
+    }
+  }
+});

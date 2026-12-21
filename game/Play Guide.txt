@@ -33,7 +33,7 @@ energy. The bottom row shows the current setting.
 
 TRAINING TOOLS
 
-C                Cycle Whis dummy counters through 5 hits, 3 hits and off.
+C                Cycle Whis dummy counters through 5 attacks, 3 attacks and off.
 V                Reset positions and health. Keep meter and speed settings.
 G                Cycle through half speed, quarter speed and normal speed.
 Space            Freeze or resume the action.
@@ -54,7 +54,8 @@ A room with an older playtest uses the combat rules both players
 support. Update both copies for Rinnegan sight, diagonal movement
 and the latest moves for Sasuke and Whis. With an older Sasuke, S+U
 still costs 20 Ki, W+U throws a spread or calls Kirin, and object
-swaps are unavailable.
+swaps are unavailable. Both players need this build for Whis to
+count dodges and near misses toward his counter.
 
 In Online Versus, press Left or Right to choose a fighter and select
 Create Room. Send your friend the six-character code. They choose
@@ -197,23 +198,27 @@ Divine Light             I                 5
 Pillar of Light          W+I               Up+5
 Temporal Do-Over (90 Ki) S+I               Down+5
 
-Whis automatically dodges and counters every fifth incoming hit at
-no Ki cost. Hold S (Player 2 holds Down) or tilt the left stick down
-to counter every third hit, even mid-combo. You still move backward
-when free to walk. Whis checks the key as the attack lands.
+Whis slips past every fifth attack and strikes back for free. Hold
+S (Player 2 holds Down) or tilt the left stick down to counter on
+the third attack, even mid-combo. S still moves you backward.
 
-Watch COUNTER below the barrier meter. The silver star lights up
-when the next hit will trigger it. Hits carry over between combos
-and when you press or release S. The count resets after a counter
-or at the start of a round. Projectiles count. Dodges, blocked hits,
-non-damaging moves and lingering flames don't. Tsukuyomi and the
-false pause prevent automatic counters while they last.
+Hits, Ultra Instinct dodges and near misses all build the same
+counter. A punch just out of reach or a kunai passing your shoulder
+can trigger it. Each swing counts once, as does a spread of blades.
+Distant swings, barrier absorbs, marks and lingering burns don't count.
 
-Hold Ultra Instinct to dodge incoming attacks without taking damage
-or risking a guard break. Keep walking in any direction. The stance
-costs 1.2 Ki per second. Release to attack. An attack already in
-progress or a hit stun must end before the stance can start. At zero
-Ki, charge up and press the defense key again.
+Watch COUNTER below the barrier meter. When the silver star lights
+up, the next attack can trigger a counter. Progress carries between
+combos and when you press or release S. A counter or a new round
+resets it. Tsukuyomi and false pause temporarily prevent counters.
+
+Hold E to move and dodge without taking damage or risking a guard
+break. Hold E and S together to strike back on the third attack.
+Keep holding E through the counter to resume dodging. Release E
+to attack manually. The stance costs 1.2 Ki per second. An attack
+already in progress or a hit stun must end before the stance can
+start. At zero Ki, charge up and press the defense key again.
+
 Whis runs and sidesteps 20% faster than Minato and Sasuke. His dash
 and retreat cover more ground in the same time. W+L or Up+3 also
 gives him a normal dash.

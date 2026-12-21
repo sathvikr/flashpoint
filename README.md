@@ -14,7 +14,7 @@ A/D and lateral dashes follow the camera through crossovers. W/S still close the
 
 Sasuke’s **W+U** spends 15 Ki on Universal Pull. Release **W** and tap **J** as the rival slides into reach. **U** leaves a shuriken on the ground for seven seconds. Hold **E** to preview targets, including enemy projectiles. **E+U** swaps you with an object and **E+I** swaps your rival with one. Try **E+I** to send an attacker away mid-combo or bring a distant rival closer. These moves and the direct **S+U** swap cost 5 Ki each and share a 1.5-second recharge. Kirin moves to **E+O** after Great Fire Assault. Online, both players need this update for these moves.
 
-Whis automatically dodges and counters every fifth incoming hit. Hold **S** (Player 2 uses **Down**) to counter every third hit, even mid-combo. The star below the barrier meter lights up when the next hit will trigger it. **E** still activates Ultra Instinct. Both players need this playtest to use automatic counters online.
+Whis counters every fifth attack. Hits, Ultra Instinct dodges and near misses all count. Hold **S** (Player 2 uses **Down**) to counter every third attack, even mid-combo. Try **E+S** to dodge and strike back in one motion. The silver star below the barrier meter lights up when the next attack can trigger a counter. Both players need this playtest for dodges and near misses to count online.
 
 In Training, use **G** to cycle through half, quarter and full speed. **Space** freezes or resumes, **.** steps one frame, **H** toggles the HUD and **V** resets the fighters. The [playtest guide](game/Play%20Guide.txt) covers controllers and combos.
 

@@ -124,6 +124,7 @@ class DuelSession {
       lockOnSteering: true,
       gravityKit: true,
       instinctCounter: true,
+      instinctEvades: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -173,6 +174,7 @@ class DuelSession {
         this.lockOnSteering = m.lockOnSteering === true;
         this.gravityKit = m.gravityKit === true;
         this.instinctCounter = m.instinctCounter === true;
+        this.instinctEvades = this.instinctCounter && m.instinctEvades === true;
         this.connected = true;
         this.onStatus('ready');
         return;
@@ -212,6 +214,7 @@ class DuelSession {
     game.lockOnSteering = this.lockOnSteering;
     game.gravityKit = this.gravityKit;
     game.instinctCounter = this.instinctCounter;
+    game.instinctEvades = this.instinctEvades;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

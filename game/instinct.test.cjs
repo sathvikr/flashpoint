@@ -73,6 +73,34 @@ for (const seat of [0, 1]) {
         assert.equal(game.beat.attack, 'jab');
       },
     );
+
+    test(
+      who +
+        'counts hits and dodges together, counters on attack ' +
+        (quick ? '3 with E + S' : '5 with E') +
+        ' and resumes guard',
+      () => {
+        const { w, attacker, tick, wait, control } = duel(seat);
+        tick('jab');
+        wait(() => w.hp < 100);
+        const hp = w.hp;
+        control.down(seat ? 'Digit0' : 'KeyE', w);
+        wait(() => w.mode === 'guard' && attacker.mode === 'idle');
+        for (let n = 2; n < (quick ? 3 : 5); n++) {
+          tick('jab');
+          wait(() => w.dodge);
+          wait(() => !w.dodge && attacker.mode === 'idle');
+          assert.equal(w.instinctHits, n);
+        }
+        if (quick) control.down(back, w);
+        tick('jab');
+        wait(() => w.mode === 'riposte');
+        if (quick) control.up(back);
+        wait(() => attacker.hp < 100 && w.mode === 'guard');
+        assert.equal(w.hp, hp);
+        assert.equal(w.instinctHits, 0);
+      },
+    );
   }
 
   test(
@@ -153,16 +181,55 @@ for (const seat of [0, 1]) {
   });
 }
 
-test('Dodging, absorbing, missing and marking cannot fill or spend the counter', () => {
+test('A close whiff counts only on the final active frame and can trigger a counter', () => {
+  const { w, attacker, tick, wait } = duel(0, 0, 220);
+  w.instinctHits = 4;
+  tick('jab');
+  wait(() => attacker.t === attacker.move[1] - 1);
+  assert.equal(w.instinctHits, 4);
+  tick();
+  assert.equal(w.mode, 'riposte');
+  wait(() => attacker.hp < 100);
+  assert.equal(w.instinctHits, 0);
+  assert.equal(w.hp, 100);
+});
+
+test('A jab that connects on its final frame counts once as a hit', () => {
+  const { w, attacker, tick, wait } = duel(0, 0, 187);
+  tick('jab');
+  wait(() => w.hp < 100);
+  assert.equal(attacker.t, attacker.move[1]);
+  wait(() => attacker.mode === 'idle');
+  assert.equal(w.instinctHits, 1);
+});
+
+test('Older rooms keep hit-only counters even with E held or a close miss', () => {
+  const { game, w, attacker, control, tick, wait } = duel();
+  game.instinctEvades = false;
+  w.instinctHits = 4;
+  control.down('KeyE', w);
+  tick('jab');
+  wait(() => w.dodge);
+  wait(() => attacker.mode === 'idle');
+  control.up('KeyE');
+  attacker.x = w.x + 220;
+  tick('jab');
+  wait(() => attacker.mode === 'idle');
+  assert.equal(w.instinctHits, 4);
+  assert.equal(w.hp, 100);
+  attacker.x = w.x + 130;
+  tick('jab');
+  wait(() => w.mode === 'riposte');
+});
+
+test('Absorbing, missing at a distance and marking cannot fill or spend the counter', () => {
   const { game, w, attacker, tick, wait } = duel();
   w.instinctHits = 4;
   tick('shot');
   wait(() => w.mark);
   wait(() => attacker.mode === 'idle');
-  tick('jab', { guard: true, dir: 0 });
-  for (let i = 0; i < 24; i++) tick('', { guard: true, dir: 0 });
-  assert.equal(w.hp, 100);
   tick('heavy', { dir: 0, press: 'step' });
+  assert.ok(w.barrier);
   wait(() => !w.barrier);
   wait(() => attacker.mode === 'idle');
   attacker.x = 770;
@@ -217,4 +284,83 @@ test('Training can switch the Whis dummy between five hits, three hits and passi
     else assert.ok(best === peak && game.instinctCounter && attacker.hp < 100);
     assert.equal(w.instinctDown ?? false, cycles === 1);
   }
+});
+
+test('A narrowly missed kunai can trigger the fifth counter and still plant', () => {
+  for (const seat of [0, 1]) {
+    const { game, w, attacker, tick, wait } = duel(seat, 0, 640);
+    w.instinctHits = 4;
+    tick('shot');
+    wait(() => game.shots.length);
+    w.z = 94;
+    wait(() => w.mode === 'riposte');
+    assert.ok(game.shots[0].evaded);
+    assert.equal(w.hp, 100);
+    assert.equal(w.instinctHits, 0);
+    wait(() => attacker.hp < 100 && game.anchors.length);
+    assert.equal(game.anchors[0].owner, attacker);
+    assert.equal(w.instinctHits, 0);
+  }
+});
+
+test('A passing blade only counts once and distant projectiles leave the meter alone', () => {
+  for (const [offset, enabled, expected] of [
+    [94, true, 1],
+    [320, true, 0],
+    [94, false, 0],
+  ]) {
+    const { game, w, tick, wait } = duel(0, 2, 620);
+    game.instinctEvades = enabled;
+    tick('shot');
+    wait(() => game.shots.length);
+    w.z = offset;
+    wait(() => game.anchors.length);
+    assert.equal(w.hp, 100);
+    assert.equal(w.instinctHits, expected);
+  }
+});
+
+test('A five-blade spread through E advances one attack and leaves five warp points', () => {
+  const { game, w, tick, wait, control } = duel(0, 0, 260);
+  control.down('KeyE', w);
+  tick('fan');
+  wait(() => game.anchors.length === 5);
+  assert.equal(w.hp, 100);
+  assert.equal(w.instinctHits, 1);
+});
+
+test('Keeping E held through the counter protects Whis immediately after its slip', () => {
+  const { w, attacker, tick, wait, control, game } = duel();
+  control.down('KeyE', w);
+  w.instinctHits = 4;
+  tick('jab');
+  wait(() => w.mode === 'riposte' && w.t === 9);
+  game.shoot(attacker, w, 'shot');
+  tick();
+  assert.equal(w.mode, 'guard');
+  wait(() => game.anchors.length);
+  assert.equal(w.hp, 100);
+  assert.equal(w.instinctHits, 1);
+});
+
+test('A dash through a live swing can trigger a counter even after moving out of reach', () => {
+  const { w, attacker, tick, wait } = duel(0, 0, 130);
+  w.instinctHits = 4;
+  tick('jab');
+  wait(() => attacker.t === 4);
+  tick('', { dir: -1, depth: 0, walk: true, press: 'dash' });
+  assert.equal(w.mode, 'dash');
+  wait(() => w.mode === 'riposte');
+  wait(() => attacker.hp < 100);
+  assert.equal(w.hp, 100);
+  assert.equal(w.instinctHits, 0);
+});
+
+test('Skirting a new Amaterasu counts once even while the flame stays on the field', () => {
+  const { game, w, tick } = duel(1, 2, 590);
+  game.blackFire({ x: w.x - 170, z: w.z });
+  for (let n = 0; n < 100; n++) tick();
+  assert.equal(w.hp, 100);
+  assert.equal(w.instinctHits, 1);
+  assert.equal(game.zones.length, 1);
 });
