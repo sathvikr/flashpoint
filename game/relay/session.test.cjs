@@ -132,9 +132,9 @@ function sameGame([host, guest]) {
   assert.deepEqual(state(host), state(guest));
 }
 
-test('rejects a 3.3 peer before incompatible controller packets can desync', () => {
+test('rejects a 3.4 peer before conflicting stun and kunai rules can desync', () => {
   const host = client('ws://127.0.0.1', 0, 1);
-  host.session.receive(JSON.stringify({ t: 'hello', v: 6, seat: 1, fighter: 0, seed: 1 }));
+  host.session.receive(JSON.stringify({ t: 'hello', v: 7, seat: 1, fighter: 0, seed: 1 }));
   assert.deepEqual(host.failures, ['Both players need the same game version.']);
   assert.equal(host.games.length, 0);
   assert.equal(host.session.closed, true);
@@ -201,9 +201,9 @@ test('only a stalled match times out and a rematch resets the input deadline', a
   assert.equal(host.closed, true);
 });
 
-test('a 3.4.1 peer without the spacing flag still plays with legacy collision', () => {
+test('a 3.5 peer without the spacing flag still plays with legacy collision', () => {
   const host = client('ws://127.0.0.1', 0, 1);
-  host.session.receive(JSON.stringify({ t: 'hello', v: 7, seat: 1, fighter: 0, seed: 1 }));
+  host.session.receive(JSON.stringify({ t: 'hello', v: 8, seat: 1, fighter: 0, seed: 1 }));
   assert.equal(host.status, 'ready');
   host.session.localReady = true;
   host.session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));

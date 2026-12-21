@@ -97,7 +97,7 @@ class NetMatch {
       ...b,
       score: b.score.slice(),
       history: b.history.slice(),
-      anchors: b.anchors.map(copy),
+      anchors: b.anchors.slice(), // Planted positions and landing times are immutable.
       zones: b.zones.map(copy),
       shots: b.shots.map(copy),
       fx: b.fx.map(copy),

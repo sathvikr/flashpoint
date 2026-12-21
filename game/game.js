@@ -545,14 +545,14 @@ const guides = [
       ['Palm seal  ·  close', 'U', '4', 'Mark a rival without damage. Temporal Do-Over clears it.'],
       ['Warp slash  ·  close', 'U', '4', 'Tap twice to seal and slash. Once marked, tap once.'],
       ['Throw kunai  ·  far', 'U', '4', 'A hit deals damage. A miss leaves a warp point.'],
-      ['Kunai spread', 'W+U', '↑+4', 'Throw five blades. Up to eight stay planted for 7 seconds.'],
+      ['Kunai spread', 'W+U', '↑+4', 'Throw five blades. Planted kunai last the whole round.'],
       ['Warp to a blade', 'S+U', '↓+4', 'Aim left or right. With no blade, slash a marked rival.'],
       ['Warp behind a mark', 'W+L', '↑+3', 'Mark a rival, then warp behind them at any range.'],
       ['Rasengan', 'I', '5', 'Lunge a short distance or warp straight to the mark.'],
       ['Yellow Flash', 'W+I', '↑+5', 'Chain four strikes once the target is marked.'],
       ['Rasengan Drop', 'S+I', '↓+5', 'Warp above the mark and strike downward.'],
     ],
-    tip: 'During combos, both warps use planted kunai only. The counter shows how many remain. Warp slash is disabled.',
+    tip: 'During combos, warp only to planted kunai. Reuse them freely until Whis rewinds or the round ends.',
   },
   {
     heading: 'Whis',
@@ -612,7 +612,7 @@ const guides = [
         'Genjutsu counter  ·  15 chakra',
         'W+U',
         '↑+4',
-        'During hit stun, trap a nearby rival in a false pause for 0.8s.',
+        'During hit stun, trap a nearby rival in a false pause for 0.3s.',
       ],
       [
         'Crow flight  ·  20 chakra',
@@ -688,7 +688,7 @@ const guides = [
         'Minato  ·  blade warp',
         'W+L / S+U',
         '↑+3 / ↓+4',
-        'Spend one planted kunai. Aim left or right to pick a blade.',
+        'Reuse a planted kunai. Aim left or right to choose one.',
       ],
       [
         'Whis  ·  Angel Barrier',
@@ -712,7 +712,7 @@ const guides = [
         'Itachi  ·  genjutsu  ·  15 chakra',
         'W+U',
         '↑+4',
-        'A false pause stuns a nearby attacker for 0.8 seconds.',
+        'A false pause stuns a nearby attacker for 0.3 seconds.',
       ],
       [
         'Itachi  ·  crow flight  ·  20 chakra',

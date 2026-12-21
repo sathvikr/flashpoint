@@ -1,4 +1,4 @@
-FLASHPOINT 3.4.1    /    MINATO  ·  WHIS  ·  SASUKE  ·  ITACHI
+FLASHPOINT 3.5    /    MINATO  ·  WHIS  ·  SASUKE  ·  ITACHI
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -32,8 +32,7 @@ energy. The gold hint at the bottom shows the current setting.
 
 ONLINE VERSUS
 
-Versions 3.4 and 3.4.1 work together online. Use 3.4.1 on both Macs
-for the updated pause effect.
+Both players need version 3.5 for online play.
 In Online Versus, press
 Left or Right to choose a fighter and select Create Room. Send your
 friend the six-character code. They choose Join Room, enter the code
@@ -140,9 +139,11 @@ first chains four strikes and the second hits from above. Rasengan
 warps to a marked rival at any distance. Without a mark it lunges a
 short way. Each of Minato's specials costs 50 Ki.
 
-Outside combos, the counter includes flying and planted blades. Missed kunai
-stay on the ground for seven seconds, up to eight at once. Echo shots
-and reflected kunai cannot serve as warp points.
+Outside combos, the counter includes flying and planted blades. Every
+kunai that lands stays on the ground for the rest of the round unless
+Whis uses Temporal Do-Over. You can reuse each blade as often as you
+like. Throwing more blades leaves the others in place. Echo shots and
+reflected kunai cannot serve as warp points.
 
 Warp to a blade prioritizes a single kunai in flight. Otherwise it
 picks a random flying or planted blade. Hold A or D as you warp to
@@ -296,7 +297,7 @@ low, then thrusts forward. Line up the attack before committing.
 
 When a nearby attacker catches you in a combo, press W+U while
 taking a hit. The counter spends 15 chakra to interrupt the attack
-and stun your rival for 0.8 seconds. It deals no damage. Press J
+and stun your rival for 0.3 seconds. It deals no damage. Press J
 to retaliate. You can counter even while Tsukuyomi is recovering.
 Outside hit stun W+U still throws the ricocheting spread.
 
@@ -348,9 +349,10 @@ You can tap during the hit pause. The warp fires as combat resumes,
 even if U registered just before S. It breaks tracking so Sasuke's
 next barrage strike cannot swap you back. You can also cancel
 your own combo by warping to a planted kunai.
-During a combo the counter shows only planted blades. Each warp
-uses one. Hold A or D to choose the leftmost or rightmost blade,
-or let the warp pick one at random. Player 2 holds Left or Right.
+During a combo the counter shows only planted blades. Hold A or D
+to pick the leftmost or rightmost blade, or let the warp pick one
+at random. Player 2 holds Left or Right. When other destinations
+are available, the warp skips the blade under your feet.
 
 With no planted kunai, neither warp works during a combo. A blade
 in flight or a mark on a rival cannot get Minato out. Close U or 4

@@ -1,20 +1,19 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.4.1 for Mac](https://github.com/sathvikr/flashpoint/releases/download/v3.4.1/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.5 for Mac](https://github.com/sathvikr/flashpoint/releases/download/v3.5/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke and Itachi. Play against the CPU, practice in Training or challenge a friend locally or online.
 
 ## Cypress Falls playtest
 
-The [source build](#build-from-source) adds Cypress Falls and keeps Fire Court available in the Arena row. It includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD. The download above and ZIP at the repository root are the published 3.4.1 release.
+The [source build](#build-from-source) adds Cypress Falls and keeps Fire Court available in the Arena row. It includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD. The download above and ZIP at the repository root are the published 3.5 release.
 
 In Training, use **G** to cycle through half, quarter and full speed. **Space** freezes or resumes, **.** steps one frame, **H** toggles the HUD and **V** resets the fighters. The [playtest guide](game/Play%20Guide.txt) covers controllers and combos.
 
-## What’s new in 3.4.1
+## What’s new in 3.5
 
-- As Itachi, press **W+U** during hit stun to break a nearby attacker’s combo for **15 chakra**. They see the ordinary pause menu for **0.8 seconds** while you can move or strike. Only you see the genjutsu timer online.
-- The CPU takes the same stun. In Local Versus, player two uses **Up+4** and the illusion appears on the stunned player’s side.
-- Outside hit stun, **W+U** still throws shuriken. **W+I** remains Tsukuyomi.
+- Minato’s planted kunai stay on the field until the round ends or Whis uses Temporal Do-Over. Scatter blades with **W+U** and reuse them with **S+U**, even when escaping a combo. New throws leave earlier blades in place.
+- Itachi’s **W+U** combo breaker now stuns a nearby opponent for **0.3 seconds** and still costs **15 chakra**. Only the opponent sees the false pause menu online. The CPU takes the same stun.
 
 ## Combat guide
 
@@ -33,7 +32,7 @@ This build is locally signed and has not been notarized by Apple. macOS may show
 
 ## Play a friend online
 
-Versions 3.4 and 3.4.1 work together online. Both players should use 3.4.1 for the updated pause effect. Choose **Online Versus**. One player creates a room and shares the six-character code privately. The other selects **Join Room** and enters the code. Pick different fighters and press **Ready** on both Macs.
+Both players need version 3.5 for Online Versus. Choose **Online Versus**. One player creates a room and shares the six-character code privately. The other selects **Join Room** and enters the code. Pick different fighters and press **Ready** on both Macs.
 
 ## Controls
 

@@ -285,7 +285,7 @@ test('rewind uses the hidden walk and dispels the active genjutsu', () => {
 });
 test('a planted blade escapes a branched attack before the rear strike can retarget', () => {
   const { a, b, g, tick } = duel();
-  g.anchors.push({ owner: b, life: 360, x: 1300, y: 0, z: 0 });
+  g.plant({ owner: b, x: 1300, z: 0 });
   const taps = ['jab', 'jab', 'jab', 'heavy', 'jab', 'jab', 'jab'];
   let hp;
   for (let t = 0; t < 175; t++) {
@@ -295,7 +295,8 @@ test('a planted blade escapes a branched attack before the rear strike can retar
   }
   assert.ok(hp < 100);
   assert.equal(hp, b.hp);
-  assert.equal(g.anchors.length, 0);
+  assert.equal(g.anchors.length, 1);
+  assert.equal(b.x, 1300);
   assert.ok(Math.abs(a.x - b.x) > 800);
 });
 test('attacks, fire and assists share the same damage ceiling until control returns', () => {
@@ -327,7 +328,7 @@ test('a captured airborne rival stays suspended through a hazard and regains con
   assert.ok(b.y > y);
 });
 
-test('W+U breaks hit stun on either side, locks only the attacker for exactly 48 ticks', () => {
+test('W+U breaks hit stun on either side, locks only the attacker for 0.3 seconds (18 ticks)', () => {
   for (const seat of [0, 1])
     for (const rival of [0, 1, 2]) {
       const { g, tick } = seat ? duel(rival, 3) : duel(3, rival);
@@ -350,8 +351,8 @@ test('W+U breaks hit stun on either side, locks only the attacker for exactly 48
       assert.equal(victim.hp, hp);
       const [x, z] = [victim.x, victim.z],
         start = caster.x;
-      for (let i = 0; i < 48; i++) {
-        assert.equal(victim.mindPause, 48 - i);
+      for (let i = 0; i < 18; i++) {
+        assert.equal(victim.mindPause, 18 - i);
         play(
           { walk: true, depth: 1 },
           { walk: true, dir: 1, guard: true, press: rival === 1 ? 'nova' : 'jab' },
@@ -360,7 +361,7 @@ test('W+U breaks hit stun on either side, locks only the attacker for exactly 48
         assert.equal(victim.z, z);
         assert.ok(!g.rewind && !victim.move && !victim.ttl);
       }
-      assert.ok(Math.abs(caster.x - start) > 150);
+      assert.ok(Math.abs(caster.x - start) > 100);
       assert.equal(victim.mindPause, 0);
       play('', 'jab');
       assert.equal(victim.mode, 'jab');
@@ -386,7 +387,7 @@ test('the pause illusion uses Tsukuyomi range, has its own cost and never queues
     const costBefore = a.energy;
     tick('eyeCounter');
     const active = reason === 'in range';
-    assert.equal(b.mindPause, active ? 48 : 0, reason);
+    assert.equal(b.mindPause, active ? 18 : 0, reason);
     assert.equal(a.energy, costBefore - (active ? 15 : 0), reason);
     wait(40);
     assert.equal(b.tsuku, 0);
@@ -394,23 +395,29 @@ test('the pause illusion uses Tsukuyomi range, has its own cost and never queues
   }
 });
 
-test('CPU takes the same pause stun and Itachi can punish, with no delayed wake-up command', () => {
-  const { a, b, g, tick, wait } = duel();
-  g.kind = 0;
-  g.ai = () => ({ press: 'jab', dir: 0 });
-  for (let i = 0; i < 30 && !a.stun; i++) tick();
-  tick('eyeCounter');
-  for (let i = 0; i < 10 && !b.mindPause; i++) tick();
-  assert.equal(b.mindPause, 48);
-  tick('jab');
-  wait(46);
-  assert.ok(b.hp < 100);
-  assert.equal(b.mindPause, 1);
-  tick();
-  assert.equal(b.mindPause, 0);
-  assert.equal(b.ttl, 0);
-  tick();
-  assert.equal(b.mode, 'jab');
+test('CPU loses 18 ticks of control and a punish can cause independent hit stun', () => {
+  for (const punish of [false, true]) {
+    const { a, b, g, tick, wait } = duel();
+    g.kind = 0;
+    g.ai = () => ({ press: 'jab', dir: 0 });
+    for (let i = 0; i < 30 && !a.stun; i++) tick();
+    tick('eyeCounter');
+    for (let i = 0; i < 10 && !b.mindPause; i++) tick();
+    assert.equal(b.mindPause, 18);
+    tick(punish ? 'jab' : '');
+    wait(16);
+    assert.equal(b.mindPause, 1);
+    assert.equal(b.hp < 100, punish);
+    tick();
+    assert.equal(b.mindPause, 0);
+    assert.equal(b.ttl, 0);
+    if (punish) {
+      assert.ok(b.stun > 0, 'ending the illusion must preserve hit stun');
+      wait(b.stun);
+    }
+    tick();
+    assert.equal(b.mode, 'jab');
+  }
 });
 
 test('a final-tick W+U reaches Itachi over the three-frame online delay only', () => {
@@ -423,7 +430,7 @@ test('a final-tick W+U reaches Itachi over the three-frame online delay only', (
     assert.equal(a.stun, 1);
     wait(delay);
     tick('eyeCounter');
-    assert.equal(b.mindPause, delay === 3 ? 48 : 0);
+    assert.equal(b.mindPause, delay === 3 ? 18 : 0);
     assert.notEqual(a.mode, 'fan');
   }
 });

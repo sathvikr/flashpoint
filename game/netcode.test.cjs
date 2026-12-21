@@ -352,6 +352,26 @@ test('delayed lateral steering through E release and a diagonal crow pass replay
   }
 });
 
+test('rollback keeps early and overlapping spreads usable for repeated warps late in a round', () => {
+  const { battle, warps } = play(
+    0,
+    (b) => {
+      b.intro = 0;
+      b.clock = 790;
+      b.score = [1, 1];
+    },
+    (i, t) => ({
+      walk: true,
+      press: i ? '' : { 0: 'fan', 90: 'fan', 180: 'fan', 670: 'step', 735: 'step' }[t] || '',
+    }),
+    1,
+  );
+  assert.equal(warps, 2);
+  assert.equal(battle.anchors.length, 12);
+  const m = battle.p[0];
+  assert.ok(battle.anchors.some((a) => a.x === m.x && a.z === m.z));
+});
+
 test('both peers replay one planted escape through the middle of a Rinnegan barrage', () => {
   for (const seat of [0, 1]) {
     const { battle, warps } = play(
@@ -363,7 +383,7 @@ test('both peers replay one planted escape through the middle of a Rinnegan barr
         b.p[0].x = -65;
         b.p[1].x = 65;
         b.p[1 - seat].energy = 100;
-        b.anchors.push({ x: 900, z: -420, life: 420, maxLife: 420, owner: b.p[seat] });
+        b.anchors.push({ x: 900, z: -420, born: 0, owner: b.p[seat] });
       },
       (i, t) => ({
         walk: true,
@@ -377,39 +397,36 @@ test('both peers replay one planted escape through the middle of a Rinnegan barr
     assert.equal(warps, 1);
     assert.deepEqual([m.x, m.z], [900, -420]);
     assert.equal(m.hp, 96.64);
+    assert.equal(battle.anchors.length, 1);
   }
 });
 
-test('a delayed W+U counters the barrage on both peers and the victim regains control', () => {
+test('delayed W+U ignores the last locked jab and accepts the first free jab on both peers', () => {
   for (const seat of [0, 1]) {
-    const { battle } = play(
-      seat ? 2 : 3,
-      (b) => {
-        b.intro = 0;
-        b.clock = 210;
-        b.score = [1, 1];
-        b.p[0].x = -65;
-        b.p[1].x = 65;
-        b.p[1 - seat].energy = 100;
-      },
-      (i, t) => ({
-        walk: true,
-        charge: t >= 150 && t % 20 < 12,
-        press:
-          i === seat
-            ? t === 60
-              ? 'eyeCounter'
-              : ''
-            : t === 0
-              ? 'barrage'
-              : t >= 70 && t <= 102
-                ? 'jab'
-                : '',
-      }),
-      seat ? 3 : 2,
-    );
-    assert.equal(battle.p[seat].hp, 96.64);
-    assert.equal(battle.p[1 - seat].mindPause, 0);
-    assert.equal(battle.p[1 - seat].hp, 100);
+    // The counter becomes active at 63 after hit-stop. Inputs 64–81 are locked.
+    for (const jab of [81, 82]) {
+      const counter = { 60: 'eyeCounter' };
+      const attacks = { 0: 'barrage', [jab]: 'jab' };
+      const { battle } = play(
+        seat ? 2 : 3,
+        (b) => {
+          b.intro = 0;
+          b.clock = 210;
+          b.score = [1, 1];
+          b.p[0].x = -65;
+          b.p[1].x = 65;
+          b.p[1 - seat].energy = 100;
+        },
+        (i, t) => ({
+          walk: true,
+          charge: t >= 150 && t % 20 < 12,
+          press: (i === seat ? counter : attacks)[t] || '',
+        }),
+        seat ? 3 : 2,
+      );
+      assert.equal(battle.p[seat].hp, jab === 81 ? 96.64 : 95.32);
+      assert.equal(battle.p[1 - seat].mindPause, 0);
+      assert.equal(battle.p[1 - seat].hp, 100);
+    }
   }
 });

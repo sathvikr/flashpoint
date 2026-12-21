@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
-test('Rasengan Drop renders its ground burst and the strike on a concealed double', () => {
+function effectsRuntime() {
   const runtime = vm.createContext({
     Sound: { play() {} },
     document: { querySelector: () => ({ getContext: () => ({}) }) },
@@ -14,6 +14,50 @@ test('Rasengan Drop renders its ground burst and the strike on a concealed doubl
     const code = readFileSync(join(__dirname, name + '.js'), 'utf8');
     vm.runInContext(code, runtime, { filename: name + '.js' });
   }
+  return runtime;
+}
+
+test('the ground marker settles, stays visible and shares one drawing for stacked blades', () => {
+  const runtime = effectsRuntime();
+  const { THREE, makeEffects3D } = runtime;
+  const b = vm.runInContext('new Battle(1, 0, 1, true, 1)', runtime);
+  b.intro = 0;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 100);
+  camera.position.set(0, 3, 5);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const kunai = new THREE.Group();
+  kunai.name = 'Thunder kunai';
+  const fx = makeEffects3D(scene, camera, [
+    { kunai, root: { visible: false } },
+    { root: { visible: false } },
+  ]);
+  const blades = () => {
+    fx.update(b, b.time);
+    return scene.children.filter((m) => m.name === kunai.name && m.visible);
+  };
+  b.plant({ owner: b.p[0], x: 0, z: 0 });
+  const landing = blades()[0].scale.x;
+  const advance = (n) => {
+    for (let i = 0; i < n; i++) b.tick([{ dir: 0 }, { dir: 0 }]);
+  };
+  advance(30);
+  const settled = blades()[0].scale.x;
+  assert.ok(landing > settled);
+  for (const x of [0, 0, 45, 150]) b.plant({ owner: b.p[0], x, z: 0 });
+  advance(600);
+  assert.equal(b.anchors.length, 5);
+  assert.equal(blades().length, 3);
+  assert.equal(blades()[0].scale.x, settled);
+  b.p[1].energy = 90;
+  b.tick([{ dir: 0 }, { dir: 0, press: 'nova' }]);
+  advance(100);
+  assert.equal(blades().length, 0);
+});
+
+test('Rasengan Drop renders its ground burst and the strike on a concealed double', () => {
+  const runtime = effectsRuntime();
   const { THREE, makeEffects3D } = runtime;
   const b = vm.runInContext('new Battle(3, 3, 1, true, 0)', runtime);
   b.intro = 0;
