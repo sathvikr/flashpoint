@@ -779,12 +779,12 @@ function duelCaptive(f, side) {
 
 // Match the silver star to Whis's halo. Leave the approach to the clock
 // clear for the barrier prompt, even during an opponent's combo.
-function duelInstinct(f, side, pulse) {
+function duelInstinct(b, f, side, pulse) {
   const hits = f.instinctHits || 0;
-  const limit = f.instinctDown ? 3 : 5;
+  const limit = b.instinctLimit(f);
   const active = f.mode === 'riposte';
   const ready = active || hits >= limit - 1;
-  // Holding back can lower the trigger below an already stored hit count.
+  // Older rooms can change the limit mid-combo. False Security can also fill the last pip.
   const label = active ? 'COUNTER!' : hits >= limit ? 'COUNTER  NEXT' : `COUNTER  ${hits}/${limit}`;
   const silver = ready ? '#efffff' : '#aacedf';
   duelInk(137, 84, 131, 22, ready ? '#063050f8' : '#0a1022ed', 14);
@@ -1076,7 +1076,7 @@ function duelSide(b, f, index, pulse) {
   }
   const instinct =
     f.id === 1 && !f.suppressed && b.instinctCounter && !b.ending && !f.tsuku && !f.mindPause;
-  if (instinct) duelInstinct(perceived, side, pulse);
+  if (instinct) duelInstinct(b, perceived, side, pulse);
   if (shown.illusion && !b.ending && !f.tsuku) {
     c.save();
     if (instinct) c.translate(124, 3);

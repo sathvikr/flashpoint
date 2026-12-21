@@ -243,7 +243,10 @@ const Stage = (() => {
     const privateView = captive && b.kind !== 1 && !b.film;
     const itachi = b.p.find((f) => f.id === 3);
     const truth = itachi?.veil && b.showTruth(itachi) && !b.cut && !privateView;
+    // The hidden body owns the spare Itachi rig during genjutsu. A
+    // combo from the public double must never move or expose that rig.
     const clone =
+      !itachi?.veil &&
       !privateView &&
       !b.cut &&
       itachi?.mode === 'chain' &&

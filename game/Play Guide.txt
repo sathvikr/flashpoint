@@ -33,7 +33,7 @@ energy. The bottom row shows the current setting.
 
 TRAINING TOOLS
 
-C                Cycle Whis dummy counters through 5 attacks, 3 attacks and off.
+C                Toggle the Whis dummy's fifth-hit counter on or off.
 V                Reset positions and health. Keep meter and speed settings.
 G                Cycle through half speed, quarter speed and normal speed.
 Space            Freeze or resume the action.
@@ -47,17 +47,18 @@ T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
 
-Both players need version 3.5 for online play. Use the latest playtest
-on both computers for timed kunai. If either player uses an earlier
-3.5 build, planted kunai remain reusable until a rewind or round end.
-A room with an older playtest uses the combat rules both players
-support. Update both copies for Rinnegan sight, diagonal movement
-and the latest moves for Sasuke and Whis. With an older Sasuke, S+U
-still costs 20 Ki, W+U throws a spread or calls Kirin, and object
-swaps are unavailable. Both players need this build for Whis to
-count dodges and near misses toward his counter. Both players also
-need the Genjutsu update for Sasuke's three follow-ups. Older rooms
-keep his original three-second visual distortion.
+Both players need version 3.5 for online play. Update both copies
+for 30-second kunai, Whis's fifth-hit counter and Itachi's attacking
+double. Mixed rooms use the rules both players support. Earlier
+playtests may have a stationary double, seven-second kunai or a
+faster Whis counter. The original 3.5 release keeps reusable kunai
+until a rewind or round end.
+
+Update both copies for Rinnegan sight, diagonal movement and
+Sasuke's latest techniques. With an older Sasuke, S+U still costs
+20 Ki, W+U throws a spread or calls Kirin, and object swaps are
+unavailable. Rooms without the Genjutsu update keep the original
+three-second visual distortion.
 
 In Online Versus, press Left or Right to choose a fighter and select
 Create Room. Send your friend the six-character code. They choose
@@ -176,7 +177,7 @@ warps to a marked rival at any distance. Without a mark it lunges a
 short way. Each of Minato's specials costs 50 Ki.
 
 Outside combos, the counter includes flying and planted blades.
-Plant as many kunai as you like. Each lasts seven seconds of combat
+Plant as many kunai as you like. Each lasts 30 seconds of combat
 from landing and fades just before it expires. Warping uses up only
 the blade you chose, even when several land together. Whis can clear
 them all with Temporal Do-Over. Echo shots and reflected kunai cannot
@@ -192,7 +193,6 @@ WHIS    /    ULTRA INSTINCT
 
                          Player 1          Player 2
 Ultra Instinct           Hold E            Hold 0
-Faster auto-counter      Hold S            Hold Down
 Light orb                U                 4
 Three-orb spread         W+U               Up+4
 Angel Barrier            S+U               Down+4
@@ -200,26 +200,21 @@ Divine Light             I                 5
 Pillar of Light          W+I               Up+5
 Temporal Do-Over (90 Ki) S+I               Down+5
 
-Whis slips past every fifth attack and strikes back for free. Hold
-S (Player 2 holds Down) or tilt the left stick down to counter on
-the third attack, even mid-combo. S still moves you backward.
+Whis takes four clean hits, then dodges the fifth and strikes back
+automatically at no Ki cost. Watch COUNTER below the barrier meter.
+The silver star lights up when the next hit can trigger the counter.
+S still moves you backward. It has no effect on the count.
 
-Hits, Ultra Instinct dodges and near misses all build the same
-counter. A punch just out of reach or a kunai passing your shoulder
-can trigger it. Each swing counts once, as does a spread of blades.
-Distant swings, barrier absorbs, marks and lingering burns don't count.
-
-Watch COUNTER below the barrier meter. When the silver star lights
-up, the next attack can trigger a counter. Progress carries between
-combos and when you press or release S. A counter or a new round
-resets it. Tsukuyomi and false pause temporarily prevent counters.
+A spread counts once even if several blades hit. The count carries
+over between combos and resets after a counter or a new round.
+Dodges, missed attacks, barrier absorbs, marks and lingering burns
+leave it unchanged. Tsukuyomi, false pause and Absolute Suppression
+temporarily prevent counters.
 
 Hold E to move and dodge without taking damage or risking a guard
-break. Hold E and S together to strike back on the third attack.
-Keep holding E through the counter to resume dodging. Release E
-to attack manually. The stance costs 1.2 Ki per second. An attack
-already in progress or a hit stun must end before the stance can
-start. At zero Ki, charge up and press the defense key again.
+break. Release E to attack. The stance costs 1.2 Ki per second. An
+attack already in progress or a hit stun must end before the stance
+can start. At zero Ki, charge up and press the defense key again.
 
 Whis runs and sidesteps 20% faster than Minato and Sasuke. His dash
 and retreat cover more ground in the same time. W+L or Up+3 also
@@ -390,11 +385,14 @@ through your double, false pause and Tsukuyomi. Failed illusions cost
 no chakra. Use S+U to escape his combos. W+U outside a combo still
 throws shuriken.
 
-Against other fighters, hold E before a strike lands. They see a
-double and can hit, launch or mark it. Hold E+S to back away behind the
-illusion. S alone is a visible backstep. Hold E+W to pass
-through them. S+U shatters the double and reveals you as a flock.
-To attack, release E first, then tap your move. A fresh press of E
+Against other fighters, hold E before a strike lands. Your double
+dashes toward your rival and attacks on its own. Its hits deal real
+damage that stays after you reveal yourself. Your rival can hit,
+launch or mark the double while you steer the hidden Itachi.
+
+Hold E+S to back away or E+W to pass through your rival. S alone
+is a visible backstep. Release E to attack in person, or press S+U
+to shatter the double and escape as a flock. A fresh press of E
 creates another double. You cannot hide while being hit.
 
 Genjutsu costs 1.5 chakra per second. Release E or run out of chakra

@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
-function training(fighter = 0) {
+function training(fighter = 0, dummy = fighter === 3 ? 0 : 3) {
   const source = (name) => readFileSync(join(__dirname, name + '.js'), 'utf8');
   const script = source('game');
   const runtime = vm.createContext({
@@ -17,6 +17,7 @@ function training(fighter = 0) {
     Sound: { music() {}, play() {} },
     Stage: { strafeSign: () => 1 },
     fighter,
+    dummy,
   });
   for (const name of ['battle', 'controls', 'training']) {
     vm.runInContext(source(name), runtime, { filename: name + '.js' });
@@ -39,7 +40,7 @@ function training(fighter = 0) {
     const black='', gold='', plain='', paper='';
     ready=true;
     choice=fighter;
-    rival=fighter===3?0:3;
+    rival=dummy;
     kind=2;
     begin();
     let now=100;
@@ -123,6 +124,24 @@ test('a frozen illusion can be stepped or resumed, with no actionable pause menu
   assert.equal(battle.p[0].mindPause, 0);
   tap('KeyP');
   assert.equal(state().screenName, 'pause');
+});
+
+test('Whis training shows only the fifth-hit counter and off, including after a reset', () => {
+  const { practice, labels, battle, tap } = training(0, 1);
+  const label = () => {
+    labels.length = 0;
+    practice.draw();
+    return labels.find((text) => text.startsWith('Counter '));
+  };
+  assert.equal(label(), 'Counter 5');
+  battle.p[1].instinctHits = 4;
+  tap('KeyC');
+  assert.equal(label(), 'Counter off');
+  assert.equal(battle.p[1].instinctHits, 0);
+  tap('KeyV');
+  assert.equal(label(), 'Counter off');
+  tap('KeyC');
+  assert.equal(label(), 'Counter 5');
 });
 
 test('training names Itachi’s meter consistently with the fight HUD', () => {

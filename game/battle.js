@@ -56,6 +56,7 @@ const GENJUTSU_TICKS = 6 * 60,
 const genjutsuChoices = ['jab', 'nova', 'shot'];
 const genjutsuStates = ['genjutsu', 'phantom', 'falseSecurity', 'suppressed'];
 const ANCHOR_TICKS = 7 * 60;
+const KUNAI_TICKS = 30 * 60;
 const PILLAR_RADIUS = 147;
 const INSTINCT_MARGIN = 80; // Extra reach for sensing a miss, never for dealing damage.
 const SHOT_RADIUS = 55,
@@ -447,6 +448,7 @@ class Battle {
     this.instinctCounter = true;
     this.instinctEvades = true;
     this.genjutsuKit = true;
+    this.duelUpdate = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -798,7 +800,8 @@ class Battle {
         r < 0.17 + 0.09 * lv
       )
         press = 'step';
-      else if (pressure && r < 0.19 + 0.23 * lv) a.defend = (a.id === 3 ? 28 : 14) + random(10);
+      else if (pressure && r < 0.19 + 0.23 * lv)
+        a.defend = (a.id === 3 ? (this.duelUpdate && canFool ? 72 : 28) : 14) + random(10);
       else if (a.id === 2 && a.storm && a.energy >= 50 && b.mode !== 'down' && r < 0.56)
         press = this.gravityKit ? 'kirin' : 'fan';
       else if (
@@ -958,6 +961,9 @@ class Battle {
         return;
       }
     }
+    this.queueMove(a, input);
+  }
+  queueMove(a, input) {
     // Keep quick taps ordered across hit-stop. Movement and defense can replace a pending route.
     const linking =
       ['chain', 'finish', 'air', 'pull', 'riposte'].includes(a.mode) ||
@@ -1113,7 +1119,8 @@ class Battle {
     };
     // Each landing gets its own lifetime, even at the same spot.
     if (s.shuriken) blade.shuriken = true;
-    if (s.shuriken || this.timedKunai) blade.life = ANCHOR_TICKS;
+    if (s.shuriken || this.timedKunai)
+      blade.life = this.duelUpdate && !s.shuriken ? KUNAI_TICKS : ANCHOR_TICKS;
     this.anchors.push(blade);
     this.effect('dust', blade.x, 4, 1, colors[s.id], 0.36, 12, blade.z);
   }
@@ -1162,7 +1169,7 @@ class Battle {
         }
         s.evaded = true;
       } else if (
-        this.instinctEvades &&
+        this.countEvades &&
         b.id === 1 &&
         !s.evaded &&
         !s.instinctPassed &&
@@ -1242,7 +1249,8 @@ class Battle {
       return;
     }
     a.cd = 28;
-    a.inv = 8;
+    // The charging copy still needs to catch a blade or take a hit.
+    a.inv = a.veil && this.duelUpdate ? 0 : 8;
     const retreat = key === 'evade';
     if (walking && dir && !retreat) a.steering = this.moveAxis;
     const heading = retreat ? -a.face : dir || a.face;
@@ -1698,7 +1706,7 @@ class Battle {
         // A fresh flame or the last frame of an unspent rift is one attack.
         // Walking along the edge of a lingering fire cannot build the counter.
         if (
-          this.instinctEvades &&
+          this.countEvades &&
           !a.tsuku &&
           zone.age === (rift ? zone.life : 1) &&
           gap <= INSTINCT_MARGIN &&
@@ -1991,6 +1999,35 @@ class Battle {
     a.followUps.length = 0;
     a.backpedal = false;
   }
+  // Drive the visible actor through ordinary attacks and collisions. This
+  // policy reads only the public fight and the time since the split, so
+  // moving the hidden body cannot change what an opponent sees online.
+  doubleInput(a, b) {
+    const cmd = { dir: 0, depth: 0, press: '' };
+    if (a.stun || a.broken || !b.hp) return cmd;
+    const gap = separation(a, b);
+    if (a.move) {
+      // Confirm each light hit before committing to the next. Stop after
+      // the first two-hit link so the rival gets a chance to respond.
+      if (
+        a.connected &&
+        !a.ttl &&
+        a.t === a.move[1] &&
+        ['jab', 'kick', 'cross'].includes(a.mode) &&
+        b.mode === 'hit' &&
+        gap <= 245
+      )
+        cmd.press = 'jab';
+      return cmd;
+    }
+    if (gap > 160) {
+      cmd.dir = this.direction(a, b);
+      if (gap >= 280 && !a.cd && a.mode !== 'dash' && !a.airborne) cmd.press = 'dash';
+    } else if (a.veil.t >= 8 && !b.inv && b.mode !== 'down' && Math.abs(a.y - b.y) < 114) {
+      cmd.press = (a.link && a.combo >= 3) || (b.mode === 'guard' && b.id !== 1) ? 'heavy' : 'jab';
+    }
+    return cmd;
+  }
   faceHidden(real, b) {
     const gap = separation(real, b);
     if (gap < 1) return;
@@ -2019,6 +2056,14 @@ class Battle {
     if (separation(real, a) > 2 || a.hp !== real.hp || a.mark !== real.mark || a.stun) {
       this.effect('reveal', a.x, a.y + 105, a.face, colors[3], 1, 28, a.z);
       Sound.play('reveal', this.pan(a.x));
+    }
+    // The opponent really took these hits. Keep the active combo and
+    // its gain cap across the handoff, never a pre-cast combo snapshot.
+    if (this.duelUpdate) {
+      real.combo = a.combo;
+      real.link = a.link;
+      real.gained = a.gained;
+      real.defend = a.defend;
     }
     Object.assign(a, real, {
       // Only the private rig needs its own facing. The public fighter must
@@ -2157,13 +2202,13 @@ class Battle {
   }
   control(a, b, input, combo) {
     if (this.instinctCounter && a.id === 1) {
-      // Read the held direction even in hit stun. CPU depth is a strafe,
-      // whereas both human seats send S / Down as positive depth.
       a.instinctHits ??= 0;
+      // Only earlier rooms give S / Down a second role during an attack.
       a.instinctDown =
-        this.kind === 2 && a === this.p[1]
+        !this.duelUpdate &&
+        (this.kind === 2 && a === this.p[1]
           ? !!this.dummyInstinctDown
-          : !(this.kind === 0 && a === this.p[1]) && input.depth === 1;
+          : !(this.kind === 0 && a === this.p[1]) && input.depth === 1);
     }
     if (a.tsuku || a.phantom) return;
     if (this.blockedPower(a, input.press)) {
@@ -2222,10 +2267,13 @@ class Battle {
       if (a.energy >= 0.025) this.conceal(a);
       else a.guardLatch = true;
     }
+    const drivingDouble = this.duelUpdate && !!a.veil;
     if (a.veil) {
       this.spend(a.veil, 1.5);
       this.walkHidden(a, b, input);
-      input = { dir: 0, depth: 0, press: '', walk: true, guard: true };
+      input = drivingDouble
+        ? this.doubleInput(a, b)
+        : { dir: 0, depth: 0, press: '', walk: true, guard: true };
     }
     const m = a.mode,
       move = a.move;
@@ -2249,7 +2297,10 @@ class Battle {
       if (a[k] > 0) a[k]--;
     if (!a.lastHit) a.red = lerp(a.red, a.hp, 0.08);
     if (!a.link) a.combo = 0;
-    this.buffer(a, input, combo);
+    // A CPU attack is not the player's release of E. Only human inputs
+    // (including releases buffered during hit-stop) control the reveal.
+    if (drivingDouble) this.queueMove(a, input);
+    else this.buffer(a, input, combo);
     a.t++;
     // Recheck commands buffered before contact, too. No failed ground
     // warp can turn into a marked chase on the first frame out of stun.
@@ -2310,7 +2361,8 @@ class Battle {
       // Buffer the next warp even mid-flash, then execute it on arrival.
       const nextWarp = key === 'chase' || key === 'step';
       const duration = a.tagged ? (nextWarp ? BLINK_TICKS : key ? 5 : 7) : 11;
-      if (a.t < duration) return;
+      const inReach = drivingDouble && separation(a, b) <= 160;
+      if (a.t < duration && !inReach) return;
       a.vx = 0;
       a.set(a.airborne ? 'jump' : 'idle');
     }
@@ -2702,8 +2754,12 @@ class Battle {
     this.effect('dodge', b.x, b.y + 125, side, colors[1], 1, 15, b.z);
     Sound.play('dash', this.pan(b.x));
   }
-  // Count each attack once, whether it hits, gets dodged or narrowly misses.
-  // Barrier absorbs, lingering burns and non-damaging techniques earn nothing.
+  // Previous online builds counted close passes and dodges. Only simulate
+  // those extra contact windows when both clients negotiated that rule.
+  get countEvades() {
+    return !this.duelUpdate && this.instinctEvades;
+  }
+  // The fifth damaging contact is intercepted before any damage is applied.
   instinctContact(attacker, whis, damage) {
     return (
       this.instinctCounter &&
@@ -2714,8 +2770,8 @@ class Battle {
       !whis.tsuku &&
       !whis.mindPause &&
       !whis.suppressed &&
-      (whis.mode === 'guard' ? this.instinctEvades : !whis.barrier) &&
-      (!whis.inv || (this.instinctEvades && whis.mode === 'dash')) &&
+      (whis.mode === 'guard' ? this.countEvades : !whis.barrier) &&
+      (!whis.inv || (this.countEvades && whis.mode === 'dash')) &&
       whis.mode !== 'down' &&
       whis.exposure < 22 &&
       damage > 0
@@ -2732,7 +2788,7 @@ class Battle {
       }
     }
     if (!this.instinctReady(whis)) {
-      if (whis.falseSecurity && (whis.instinctHits ?? 0) === (whis.instinctDown ? 1 : 3))
+      if (whis.falseSecurity && (whis.instinctHits ?? 0) === this.instinctLimit(whis) - 2)
         this.releaseSecurity(whis);
       whis.instinctHits = (whis.instinctHits ?? 0) + 1;
       return false;
@@ -2762,8 +2818,11 @@ class Battle {
       this.recordInstinct(a, b, m[4], true);
     }
   }
+  instinctLimit(whis) {
+    return !this.duelUpdate && whis.instinctDown ? 3 : 5;
+  }
   instinctReady(whis) {
-    return (whis.instinctHits ?? 0) >= (whis.instinctDown ? 2 : 4);
+    return (whis.instinctHits ?? 0) >= this.instinctLimit(whis) - 1;
   }
   autoCounter(whis, attacker) {
     this.breakCombo(attacker);
@@ -2957,7 +3016,7 @@ class Battle {
     b.hp = Math.max(b.veil ? Math.min(1, b.hp) : 0, +(b.hp - damage).toFixed(2));
     b.lastHit = 24;
     const gain =
-      zone || superHit || flurry || b.tsuku || a.veil
+      zone || superHit || flurry || b.tsuku || (a.veil && !this.duelUpdate)
         ? 0
         : Math.min(15 - a.gained, guard || shot ? 1.5 : 3.5);
     a.gained += gain;
@@ -3176,6 +3235,9 @@ class Battle {
       }
       const combo = inCombo(...this.p);
       inputs.forEach((input, i) => {
+        // The unused second keyboard must not release CPU Itachi's E
+        // during his own hit-stop. His AI resumes on the next live tick.
+        if (this.kind === 0 && i === 1 && this.p[i].veil) return;
         this.buffer(this.p[i], input, combo);
       });
       this.frameFighters();
@@ -3393,7 +3455,7 @@ class Battle {
       const outcome = this.strike(...pair);
       if (outcome === 'pull' || outcome === 'counter') break;
     }
-    if (this.instinctEvades && this.instinctCounter && whis) this.instinctMiss(opponent, whis);
+    if (this.countEvades && this.instinctCounter && whis) this.instinctMiss(opponent, whis);
     this.projectiles();
     this.hazards();
     if (state) this.advanceGenjutsu(rival, state);

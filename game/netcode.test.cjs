@@ -405,6 +405,45 @@ test('rollback reproduces Itachi walking unseen, a false hit, crow escape, charg
   }
 });
 
+test('E drives an attacking double while the concealed player moves independently through rollback', () => {
+  for (const seat of [0, 1]) {
+    let dash = false,
+      hit = false,
+      walked = false,
+      released = false;
+    const { battle } = play(
+      seat ? 0 : 3,
+      (b) => {
+        b.intro = 0;
+        b.score = [1, 1];
+        b.clock = 245;
+        b.p[1 - seat].hp = 99;
+      },
+      (i, t) =>
+        i === seat
+          ? {
+              walk: true,
+              guard: t < 130,
+              dir: t < 45 ? 1 : t < 90 ? -1 : 0,
+            }
+          : { walk: true, dir: t >= 50 && t < 55 ? 1 : 0 },
+      seat ? 3 : 0,
+      (b) => {
+        const double = b.p[seat],
+          victim = b.p[1 - seat];
+        if (double.veil) {
+          dash ||= double.mode === 'dash';
+          walked ||= Math.abs(double.veil.z - double.z) > 100;
+          hit ||= victim.hp < 99;
+        } else if (hit && !b.ending) released = true;
+      },
+    );
+    assert.ok(dash && walked && hit && released);
+    assert.ok(!battle.p[seat].veil);
+    assert.ok(battle.p[1 - seat].hp < 99, 'damage from the double survives release');
+  }
+});
+
 test('delayed lateral steering through E release and a diagonal crow pass replays identically', () => {
   for (const seat of [0, 1]) {
     const result = play(
@@ -431,12 +470,18 @@ test('delayed lateral steering through E release and a diagonal crow pass replay
   }
 });
 
-test('rollback restores the remaining lifetime of planted blades', () => {
-  const { battle, NetMatch } = page(0, 1);
+test('rollback restores thirty-second kunai independently of seven-second shuriken', () => {
+  const { battle, NetMatch } = page(0, 2);
   const match = new NetMatch({ battle, seed, seat: 0 });
   battle.intro = 0;
-  battle.plant({ owner: battle.p[0], x: 350, z: 100 });
-  for (let i = 0; i < 419; ++i) battle.tick([idle(), idle()]);
+  battle.plant({ id: 0, owner: battle.p[0], x: 350, z: 100 });
+  battle.plant({ id: 2, owner: battle.p[1], shuriken: true, x: -300, z: 40 });
+  assert.equal(battle.anchors[0].life, 1800);
+  assert.equal(battle.anchors[1].life, 420);
+  for (let i = 0; i < 420; i++) battle.tick([idle(), idle()]);
+  assert.equal(battle.anchors.length, 1);
+  assert.equal(battle.anchors[0].life, 1380);
+  for (let i = 420; i < 1799; ++i) battle.tick([idle(), idle()]);
   const saved = match.snapshot();
   battle.tick([idle(), idle()]);
   assert.equal(battle.anchors.length, 0);
@@ -453,14 +498,15 @@ test('peers agree on overlapping spreads, two warps and a failed warp after expi
     0,
     (b) => {
       b.intro = 0;
-      b.clock = 790;
+      b.clock = 2170;
       b.score = [1, 1];
     },
     (i, t) => ({
       walk: true,
+      // The second warp falls well past the old seven-second cutoff.
       press: i
         ? ''
-        : { 0: 'fan', 90: 'fan', 180: 'fan', 270: 'step', 335: 'step', 735: 'step' }[t] || '',
+        : { 0: 'fan', 90: 'fan', 180: 'fan', 270: 'step', 835: 'step', 2115: 'step' }[t] || '',
     }),
     1,
   );
@@ -594,12 +640,13 @@ test('Sasuke replays a hit-stop swap, Pull, pursuit and planted blade under late
   }
 });
 
-test('Whis replays a fifth-hit counter or a late Down on the third contact in either seat', () => {
+test('Whis replays late Down on the third hit under current and legacy rules in either seat', () => {
   for (const seat of [0, 1]) {
-    for (const down of [false, true]) {
+    for (const duelUpdate of [false, true]) {
       const { battle } = play(
         seat ? 0 : 1,
         (b) => {
+          b.duelUpdate = duelUpdate;
           b.intro = 0;
           b.clock = 150;
           b.score = [1, 1];
@@ -608,19 +655,18 @@ test('Whis replays a fifth-hit counter or a late Down on the third contact in ei
         },
         (i, t) => {
           if (i !== seat) {
-            const taps = down ? [0, 12, 24] : [0, 12, 24, 36, 48];
+            const taps = duelUpdate ? [0, 12, 24, 36, 48] : [0, 12, 24];
             return { walk: true, press: taps.includes(t) ? 'jab' : '' };
           }
-          // Minato's third hit connects at 36. A late packet must correct
-          // the often-predicted normal hit, including the sound and stun.
-          const held = t >= 36 && t < 42;
-          return { walk: true, dir: held && !down ? 1 : 0, depth: held && down ? 1 : 0 };
+          // A late Down used to trigger a counter on Minato's third strike.
+          // With the new rules the same input is ordinary movement.
+          return { walk: true, depth: t >= 36 && t < 42 ? 1 : 0 };
         },
         seat ? 1 : 0,
       );
       const whis = battle.p[seat],
         minato = battle.p[1 - seat];
-      assert.equal(whis.hp, down ? 96.92 : 93.4);
+      assert.equal(whis.hp, duelUpdate ? 93.4 : 96.92);
       assert.equal(whis.instinctHits, 0);
       assert.ok(minato.hp < 100);
     }
@@ -629,34 +675,35 @@ test('Whis replays a fifth-hit counter or a late Down on the third contact in ei
 
 test('Whis replays a close miss then guarded dodges with late Down in either seat', () => {
   for (const seat of [0, 1]) {
-    for (const down of [false, true]) {
+    for (const duelUpdate of [false, true]) {
       const { battle } = play(
         seat ? 0 : 1,
         (b) => {
+          b.duelUpdate = duelUpdate;
           b.intro = 0;
           b.clock = 160;
           b.score = [1, 1];
+          b.p[1 - seat].hp = 99; // Give a no-damage round a winner.
           // Minato's first jab falls just short. Later jabs reach Whis.
           b.p[0].x = -110;
           b.p[1].x = 110;
         },
         (i, t) => {
           if (i !== seat) {
-            // Space the jabs far enough apart to start a fresh swing each time.
-            const jab = t % 28 === 0 && t <= (down ? 56 : 112);
+            const jab = t % 28 === 0 && t <= 112;
             return { walk: true, press: jab ? 'jab' : '' };
           }
-          // The third jab reaches Whis at 61. A late S must turn that
-          // predicted slip into an attack without replaying sound twice.
-          return { walk: true, guard: t >= 25, depth: down && t >= 61 && t < 67 ? 1 : 0 };
+          return { walk: true, guard: t >= 25, depth: t >= 61 && t < 67 ? 1 : 0 };
         },
         seat ? 1 : 0,
       );
       const whis = battle.p[seat],
         minato = battle.p[1 - seat];
       assert.equal(whis.hp, 100);
-      assert.equal(whis.instinctHits, 0);
-      assert.ok(minato.hp < 100);
+      if (duelUpdate) {
+        assert.equal(whis.instinctHits, 0);
+        assert.equal(minato.hp, 99);
+      } else assert.ok(minato.hp < 99);
     }
   }
 });

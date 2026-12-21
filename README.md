@@ -8,13 +8,17 @@ A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke and Itachi. 
 
 The [source build](#build-from-source) adds Cypress Falls and keeps Fire Court available in the Arena row. It includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD. The download above and ZIP at the repository root are the published 3.5 release.
 
-Minato can plant any number of kunai with **W+U**. Each lasts seven seconds from landing. **S+U** uses up the selected blade, including during a combo escape. Whis can still clear the field with Temporal Do-Over. Online, both players need the updated playtest for timed kunai. Matches with an older 3.5 build keep reusable blades.
+Minato can plant any number of kunai with **W+U**. Each lasts 30 seconds from landing. **S+U** uses up the selected blade, including during a combo escape. Whis can still clear the field with Temporal Do-Over.
 
 A/D and lateral dashes follow the camera through crossovers. W/S still close the gap or retreat. New diagonals use the opponent’s current position. Sasuke’s Rinnegan sees through Itachi’s double, false pause and Tsukuyomi. Against Sasuke, Itachi can guard with **E** or escape a combo with **S+U**. Both players need this playtest for the new matchup and diagonal rules.
 
 Sasuke’s **W+U** spends 15 Ki on Universal Pull. Release **W** and tap **J** as the rival slides into reach. **U** leaves a shuriken on the ground for seven seconds. Hold **E** to preview targets, including enemy projectiles. **E+U** swaps you with an object and **E+I** swaps your rival with one. Try **E+I** to send an attacker away mid-combo or bring a distant rival closer. These moves and the direct **S+U** swap cost 5 Ki each and share a 1.5-second recharge. Kirin moves to **E+O** after Great Fire Assault. Online, both players need this update for these moves.
 
-Whis counters every fifth attack. Hits, Ultra Instinct dodges and near misses all count. Hold **S** (Player 2 uses **Down**) to counter every third attack, even mid-combo. Try **E+S** to dodge and strike back in one motion. The silver star below the barrier meter lights up when the next attack can trigger a counter. Both players need this playtest for dodges and near misses to count online.
+Whis automatically dodges and counters the fifth clean hit. Misses, dodges and barrier absorbs leave the count unchanged. Hold **E** for Ultra Instinct or **S** to back away. In Training, press **C** to toggle the Whis dummy’s counter.
+
+Hold **E** as Itachi to steer his hidden body while a CPU-controlled double dashes in and attacks. Damage your double deals is real. Damage it takes disappears when you release **E**.
+
+Online, update both copies for the longer kunai timer, Whis’s revised counter and Itachi’s attacking double. Mixed rooms use the rules both players support.
 
 Sasuke’s **S+I** costs 50 Ki. Land it, then choose one follow-up within six seconds. **J** shows the victim a phantom Chidori and locks them for up to 1.2 seconds. **S+I** again fakes available energy, expired kunai and Whis’s counter readiness. **U** suppresses signature abilities for four seconds. The [playtest guide](game/Play%20Guide.txt) covers matchups and controls. Both players need this update for the new choices online.
 

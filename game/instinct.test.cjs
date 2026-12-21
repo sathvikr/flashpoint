@@ -36,29 +36,42 @@ function duel(seat = 0, rival = 0, gap = 130, kind = 1) {
   return { game, w, attacker, tick, wait, control, practice: page.practice };
 }
 
+// The previous playtest counted evades and used a shorter threshold on retreat.
+function previousDuel(...args) {
+  const d = duel(...args);
+  d.game.duelUpdate = false;
+  d.game.instinctEvades = true;
+  return d;
+}
+
 for (const seat of [0, 1]) {
   const who = 'P' + (seat + 1) + ' Whis ';
   const back = seat ? 'ArrowDown' : 'KeyS';
-  for (const quick of [false, true]) {
+  for (const [hold, setup] of [
+    [false, duel],
+    [true, duel],
+    [true, previousDuel],
+  ]) {
+    const legacy = setup === previousDuel;
     test(
       who +
-        'slips hit ' +
-        (quick ? 3 : 5) +
+        (legacy ? 'in a legacy room slips hit 3' : 'slips hit 5') +
+        (hold ? ' while holding back' : '') +
         ' during Minato’s combo, then links the counter into J',
       () => {
-        const { game, w, attacker, tick, wait, control } = duel(seat);
+        const { game, w, attacker, tick, wait, control } = setup(seat);
         const taps = [0, 12, 24, 36, 48];
         for (let t = 0; t < 95 && w.mode !== 'riposte'; t++) {
-          if (quick && t === 25) {
+          if (hold && t === 25) {
             assert.equal(w.mode, 'hit');
             control.down(back, w);
           }
           tick(taps.includes(t) ? 'jab' : '');
         }
         assert.equal(w.mode, 'riposte');
-        assert.equal(w.hp, quick ? 96.92 : 93.4);
+        assert.equal(w.hp, legacy ? 96.92 : 93.4);
         assert.equal(w.instinctHits, 0);
-        assert.equal(w.instinctDown, quick);
+        assert.equal(!!w.instinctDown, legacy);
         assert.equal(w.stun, 0);
         assert.ok(w.dodge && w.inv && attacker.broken && !attacker.combo);
         assert.ok(game.fx.some((e) => e.type === 'dodge'));
@@ -73,14 +86,16 @@ for (const seat of [0, 1]) {
         assert.equal(game.beat.attack, 'jab');
       },
     );
+  }
 
+  for (const quick of [false, true]) {
     test(
       who +
-        'counts hits and dodges together, counters on attack ' +
+        'in a legacy room counts hits and dodges together, counters on attack ' +
         (quick ? '3 with E + S' : '5 with E') +
         ' and resumes guard',
       () => {
-        const { w, attacker, tick, wait, control } = duel(seat);
+        const { w, attacker, tick, wait, control } = previousDuel(seat);
         tick('jab');
         wait(() => w.hp < 100);
         const hp = w.hp;
@@ -104,7 +119,7 @@ for (const seat of [0, 1]) {
   }
 
   test(
-    who + 'keeps progress between exchanges, checks S on contact, then resets for the new round',
+    who + 'keeps progress between exchanges and during a retreat, then resets for the new round',
     () => {
       const { game, w, tick, control, wait, attacker } = duel(seat, 0, 880);
       for (let n = 1; n <= 5; n++) {
@@ -136,7 +151,7 @@ for (const seat of [0, 1]) {
   );
 
   test(
-    who + 'can lower the threshold with four hits saved but never attacks on a key press alone',
+    who + 'waits for the fifth contact at zero Ki without firing on the retreat key alone',
     () => {
       const { w, control, tick, wait } = duel(seat, 2, 520);
       w.instinctHits = 4;
@@ -181,8 +196,8 @@ for (const seat of [0, 1]) {
   });
 }
 
-test('A close whiff counts only on the final active frame and can trigger a counter', () => {
-  const { w, attacker, tick, wait } = duel(0, 0, 220);
+test('Legacy rooms count a close whiff only on the final active frame', () => {
+  const { w, attacker, tick, wait } = previousDuel(0, 0, 220);
   w.instinctHits = 4;
   tick('jab');
   wait(() => attacker.t === attacker.move[1] - 1);
@@ -203,24 +218,35 @@ test('A jab that connects on its final frame counts once as a hit', () => {
   assert.equal(w.instinctHits, 1);
 });
 
-test('Older rooms keep hit-only counters even with E held or a close miss', () => {
-  const { game, w, attacker, control, tick, wait } = duel();
-  game.instinctEvades = false;
-  w.instinctHits = 4;
-  control.down('KeyE', w);
-  tick('jab');
-  wait(() => w.dodge);
-  wait(() => attacker.mode === 'idle');
-  control.up('KeyE');
-  attacker.x = w.x + 220;
-  tick('jab');
-  wait(() => attacker.mode === 'idle');
-  assert.equal(w.instinctHits, 4);
-  assert.equal(w.hp, 100);
-  attacker.x = w.x + 130;
-  tick('jab');
-  wait(() => w.mode === 'riposte');
-});
+for (const legacy of [false, true]) {
+  test(
+    (legacy ? 'Original rooms' : 'Current rules') +
+      ' preserve a ready fifth counter through E and a close miss',
+    () => {
+      const { game, w, attacker, control, tick, wait } = duel();
+      if (legacy) {
+        game.duelUpdate = false;
+        game.instinctEvades = false;
+      }
+      w.instinctHits = 4;
+      control.down('KeyE', w);
+      tick('jab');
+      wait(() => w.dodge);
+      wait(() => attacker.mode === 'idle');
+      control.up('KeyE');
+      attacker.x = w.x + 220;
+      tick('jab');
+      wait(() => attacker.mode === 'idle');
+      assert.equal(w.instinctHits, 4);
+      assert.equal(w.hp, 100);
+      attacker.x = w.x + 130;
+      tick('jab');
+      wait(() => w.mode === 'riposte');
+      wait(() => attacker.hp < 100);
+      assert.equal(w.instinctHits, 0);
+    },
+  );
+}
 
 test('Absorbing, missing at a distance and marking cannot fill or spend the counter', () => {
   const { game, w, attacker, tick, wait } = duel();
@@ -266,13 +292,8 @@ test('The passive respects Tsukuyomi and false pause, and cannot rescue a KO', (
   assert.ok(game.ending && w.hp === 0 && w.mode !== 'riposte');
 });
 
-test('Training can switch the Whis dummy between five hits, three hits and passive', () => {
-  for (const [cycles, peak] of [
-    [0, 4],
-    [1, 2],
-    [2, 7],
-    [3, 4],
-  ]) {
+test('Training switches the Whis dummy directly between fifth-hit counters and passive', () => {
+  for (const cycles of [0, 1, 2]) {
     const { game, w, tick, attacker, practice } = duel(1, 0, 130, 2);
     for (let i = 0; i < cycles; i++) assert.ok(practice.input('KeyC'));
     let best = 0;
@@ -280,15 +301,30 @@ test('Training can switch the Whis dummy between five hits, three hits and passi
       tick(t % 12 === 0 && t < 96 ? 'jab' : '');
       best = Math.max(best, attacker.combo);
     }
-    if (cycles === 2) assert.ok(best >= peak && !game.instinctCounter);
-    else assert.ok(best === peak && game.instinctCounter && attacker.hp < 100);
-    assert.equal(w.instinctDown ?? false, cycles === 1);
+    if (cycles === 1) assert.ok(best >= 7 && !game.instinctCounter);
+    else assert.ok(best === 4 && game.instinctCounter && attacker.hp < 100);
+    assert.ok(!w.instinctDown);
   }
 });
 
-test('A narrowly missed kunai can trigger the fifth counter and still plant', () => {
+test('A narrowly missed kunai plants without triggering a ready counter', () => {
   for (const seat of [0, 1]) {
     const { game, w, attacker, tick, wait } = duel(seat, 0, 640);
+    w.instinctHits = 4;
+    tick('shot');
+    wait(() => game.shots.length);
+    w.z = 94;
+    wait(() => game.anchors.length);
+    assert.equal(game.anchors[0].owner, attacker);
+    assert.equal(w.hp, 100);
+    assert.equal(attacker.hp, 100);
+    assert.equal(w.instinctHits, 4);
+  }
+});
+
+test('In legacy rooms a narrowly missed kunai can trigger the fifth counter and still plant', () => {
+  for (const seat of [0, 1]) {
+    const { game, w, attacker, tick, wait } = previousDuel(seat, 0, 640);
     w.instinctHits = 4;
     tick('shot');
     wait(() => game.shots.length);
@@ -303,14 +339,13 @@ test('A narrowly missed kunai can trigger the fifth counter and still plant', ()
   }
 });
 
-test('A passing blade only counts once and distant projectiles leave the meter alone', () => {
-  for (const [offset, enabled, expected] of [
-    [94, true, 1],
-    [320, true, 0],
-    [94, false, 0],
+test('Only legacy rules award meter for a close passing blade', () => {
+  for (const [offset, setup, expected] of [
+    [94, previousDuel, 1],
+    [320, previousDuel, 0],
+    [94, duel, 0],
   ]) {
-    const { game, w, tick, wait } = duel(0, 2, 620);
-    game.instinctEvades = enabled;
+    const { game, w, tick, wait } = setup(0, 2, 620);
     tick('shot');
     wait(() => game.shots.length);
     w.z = offset;
@@ -320,17 +355,24 @@ test('A passing blade only counts once and distant projectiles leave the meter a
   }
 });
 
-test('A five-blade spread through E advances one attack and leaves five warp points', () => {
-  const { game, w, tick, wait, control } = duel(0, 0, 260);
-  control.down('KeyE', w);
-  tick('fan');
-  wait(() => game.anchors.length === 5);
-  assert.equal(w.hp, 100);
-  assert.equal(w.instinctHits, 1);
-});
+for (const legacy of [false, true]) {
+  test(
+    legacy
+      ? 'Legacy rooms count a spread through E once and leave five warp points'
+      : 'E dodges the full spread, preserving all five warp points without filling the meter',
+    () => {
+      const { game, w, tick, wait, control } = legacy ? previousDuel(0, 0, 260) : duel(0, 0, 260);
+      control.down('KeyE', w);
+      tick('fan');
+      wait(() => game.anchors.length === 5);
+      assert.equal(w.hp, 100);
+      assert.equal(w.instinctHits, legacy ? 1 : 0);
+    },
+  );
+}
 
-test('Keeping E held through the counter protects Whis immediately after its slip', () => {
-  const { w, attacker, tick, wait, control, game } = duel();
+test('In legacy rooms keeping E held through the counter protects Whis immediately after its slip', () => {
+  const { w, attacker, tick, wait, control, game } = previousDuel();
   control.down('KeyE', w);
   w.instinctHits = 4;
   tick('jab');
@@ -343,24 +385,41 @@ test('Keeping E held through the counter protects Whis immediately after its sli
   assert.equal(w.instinctHits, 1);
 });
 
-test('A dash through a live swing can trigger a counter even after moving out of reach', () => {
-  const { w, attacker, tick, wait } = duel(0, 0, 130);
-  w.instinctHits = 4;
-  tick('jab');
-  wait(() => attacker.t === 4);
-  tick('', { dir: -1, depth: 0, walk: true, press: 'dash' });
-  assert.equal(w.mode, 'dash');
-  wait(() => w.mode === 'riposte');
-  wait(() => attacker.hp < 100);
-  assert.equal(w.hp, 100);
-  assert.equal(w.instinctHits, 0);
-});
+for (const legacy of [false, true]) {
+  test(
+    legacy
+      ? 'Legacy dash evades can trigger a counter'
+      : 'Dashing through a live swing preserves the fifth counter',
+    () => {
+      const { w, attacker, tick, wait } = legacy ? previousDuel(0, 0, 130) : duel(0, 0, 130);
+      w.instinctHits = 4;
+      tick('jab');
+      wait(() => attacker.t === 4);
+      tick('', { dir: -1, depth: 0, walk: true, press: 'dash' });
+      assert.equal(w.mode, 'dash');
+      if (legacy) {
+        wait(() => w.mode === 'riposte');
+        wait(() => attacker.hp < 100);
+      } else {
+        wait(() => attacker.mode === 'idle');
+        assert.equal(attacker.hp, 100);
+      }
+      assert.equal(w.hp, 100);
+      assert.equal(w.instinctHits, legacy ? 0 : 4);
+    },
+  );
 
-test('Skirting a new Amaterasu counts once even while the flame stays on the field', () => {
-  const { game, w, tick } = duel(1, 2, 590);
-  game.blackFire({ x: w.x - 170, z: w.z });
-  for (let n = 0; n < 100; n++) tick();
-  assert.equal(w.hp, 100);
-  assert.equal(w.instinctHits, 1);
-  assert.equal(game.zones.length, 1);
-});
+  test(
+    legacy
+      ? 'Legacy rooms count skirting Amaterasu once'
+      : 'Skirting Amaterasu never fills the meter',
+    () => {
+      const { game, w, tick } = legacy ? previousDuel(1, 2, 590) : duel(1, 2, 590);
+      game.blackFire({ x: w.x - 170, z: w.z });
+      for (let n = 0; n < 100; n++) tick();
+      assert.equal(w.hp, 100);
+      assert.equal(w.instinctHits, legacy ? 1 : 0);
+      assert.equal(game.zones.length, 1);
+    },
+  );
+}

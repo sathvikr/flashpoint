@@ -429,26 +429,40 @@ for (const seat of [0, 1]) {
         anchors.filter((p) => p !== used),
       );
       assert.equal(w.mark, false);
-      run(421);
+      run(7 * 60);
+      assert.equal(game.anchors.length, 3);
+      run(23 * 60);
       assert.equal(game.anchors.length, 0);
       assert.equal(w.mark, false);
     }
   });
-  test(player + ' • a missed throw lasts 420 active ticks from landing', () => {
-    const { game, m, tick, run } = duel(seat);
-    tick('shot', '', true);
-    for (let i = 0; i < 60 && !game.anchors.length; i++) tick('', '', true);
-    assert.equal(game.anchors.length, 1);
-    const blade = game.anchors[0];
-    game.stop = 5;
-    game.cut = 8;
-    run(13);
-    run(419);
-    assert.equal(game.bladeTarget(m, true), blade);
-    tick();
-    assert.equal(game.anchors.length, 0);
-    assert.equal(game.bladeTarget(m, true), null);
-  });
+  for (const legacy of [false, true]) {
+    const seconds = legacy ? 7 : 30;
+    test(
+      player +
+        ' • a missed throw lasts ' +
+        seconds +
+        ' active seconds from landing' +
+        (legacy ? ' in legacy rooms' : ''),
+      () => {
+        const { game, m, tick, run } = duel(seat);
+        if (legacy) game.duelUpdate = false;
+        tick('shot', '', true);
+        for (let i = 0; i < 60 && !game.anchors.length; i++) tick('', '', true);
+        assert.equal(game.anchors.length, 1);
+        const blade = game.anchors[0];
+        game.stop = 5;
+        game.cut = 8;
+        run(13);
+        assert.equal(blade.life, seconds * 60);
+        run(seconds * 60 - 1);
+        assert.equal(game.bladeTarget(m, true), blade);
+        tick();
+        assert.equal(game.anchors.length, 0);
+        assert.equal(game.bladeTarget(m, true), null);
+      },
+    );
+  }
   test(player + ' • fresh blades cannot carry over to the next round', () => {
     const { game, m, tick, run } = duel(seat);
     game.plant({ owner: m, x: 810, z: 130 });
@@ -491,7 +505,7 @@ for (const seat of [0, 1]) {
     for (let i = 0; i < 400; i++) {
       game.plant({ owner: m, x: (i % 20) * 75 - 750, z: Math.floor(i / 20) * 75 - 750 });
     }
-    run(25);
+    run(10 * 60);
     assert.equal(game.anchors.length, 400);
     w.energy = 90;
     tick('', 'nova');
@@ -510,7 +524,7 @@ for (const seat of [0, 1]) {
     game.plant(landing);
     assert.equal(game.anchors.length, 3);
     const first = game.anchors[0];
-    run(390);
+    run(30 * 60 - 30);
     assert.equal(game.anchors.length, 2);
     assert.ok(!game.anchors.includes(first));
     tick('step');

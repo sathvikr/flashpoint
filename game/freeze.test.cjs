@@ -46,7 +46,7 @@ test('stacked kunai share a marker until the last blade fades or Whis rewinds', 
   const settled = blades()[0].scale.x;
   assert.ok(landing > settled);
   for (const x of [0, 0, 45, 150]) b.plant({ owner: b.p[0], x, z: 0 });
-  advance(330);
+  advance(30 * 60 - 30 - 60);
   assert.equal(b.anchors.length, 5);
   assert.equal(blades().length, 3);
   assert.equal(blades()[0].scale.x, settled);
@@ -75,10 +75,11 @@ test('Rasengan Drop renders its ground burst and the strike on a concealed doubl
   b.p[1].x = 68;
   const rigs = [0, 1, 2, 3, 3].map(() => ({ root: { visible: false } }));
   const fx = makeEffects3D(new THREE.Scene(), new THREE.PerspectiveCamera(), rigs);
-  for (let i = 0; i < 93; i++) {
+  b.p[0].mark = true;
+  for (let i = 0; i < 120 && !(b.p[1].mode === 'nova' && b.p[1].t === 20); i++) {
     b.tick([
       { dir: 1, depth: 0, guard: true, walk: true },
-      { dir: 0, depth: 0, walk: true, press: i === 0 ? 'shot' : i === 34 ? 'nova' : '' },
+      { dir: 0, depth: 0, walk: true, press: i === 0 ? 'nova' : '' },
     ]);
   }
   assert.equal(b.p[1].mode, 'nova');

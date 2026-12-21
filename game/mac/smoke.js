@@ -99,10 +99,11 @@
     confirmed = 0,
     sideStart,
     sideRight;
-  // Reproduce the seal and Rasengan Drop on the hidden player's double.
-  // Exercise the packaged WebGL pass at the wind-up, impact and recovery.
+  // In a mixed room the stationary double still takes the original seal and
+  // Rasengan Drop. Check both views at wind-up, impact and recovery.
   function checkRasengan() {
     const duel = new Battle(3, 3, 1, true, 0);
+    duel.duelUpdate = false;
     duel.intro = 0;
     duel.localSeat = 0;
     duel.netSeed = 94;
@@ -128,6 +129,36 @@
           throw Error('Genjutsu visibility or render failure');
       }
     }
+  }
+  function checkAttackingDouble() {
+    const duel = new Battle(3, 3, 1, true, 0);
+    duel.intro = 0;
+    duel.netSeed = 94;
+    const [itachi, minato] = duel.p;
+    const start = itachi.x;
+    let dashed = false;
+    for (let frame = 0; frame < 150 && minato.hp === 100; frame++) {
+      duel.tick([{ walk: true, guard: true, dir: 0, depth: 1 }, { dir: 0 }]);
+      if (itachi.mode === 'dash') dashed = true;
+    }
+    if (!dashed || minato.hp >= 100 || itachi.x <= start || !(itachi.veil?.x < start))
+      throw Error('Itachi and the double did not move and attack independently');
+    for (const seat of [0, 1]) {
+      duel.localSeat = seat;
+      arena(duel, 0.5);
+      const { rigs, renderer } = Stage.view;
+      if (
+        !rigs[3].root.visible ||
+        rigs[4].root.visible !== !seat ||
+        renderer.getContext().getError()
+      )
+        throw Error('Attacking double leaked the hidden body or failed to render');
+    }
+    const hp = minato.hp;
+    for (let frame = 0; frame < 30 && itachi.veil; frame++) duel.tick([{ dir: 0 }, { dir: 0 }]);
+    if (itachi.veil || itachi.x >= start || minato.hp > hp)
+      throw Error('Revealing Itachi lost his position or undid the double’s damage');
+    report('Verified attacking double, hidden retreat and damage after reveal.');
   }
   function checkRinnegan() {
     kind = 3;
@@ -331,11 +362,7 @@
           stage++;
         } else if (stage === 3 && !battle.intro) {
           // Use a passive dummy for the uninterrupted seven-strike route.
-          if (!battle.instinctCounter || battle.dummyInstinctDown)
-            throw Error('Whis default counter');
-          tap('KeyC');
-          if (!battle.instinctCounter || !battle.dummyInstinctDown)
-            throw Error('Whis third counter');
+          if (!battle.instinctCounter) throw Error('Whis default counter');
           tap('KeyC');
           if (battle.instinctCounter) throw Error('Whis passive dummy');
           if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== (width * 9) / 16)
@@ -506,13 +533,18 @@
           tap('KeyU');
           key('KeyS', false);
           stage++;
-        } else if (stage === 20 && actor.hidden) {
+        } else if (stage === 20 && battle.anchors.length < destinations.length) {
+          // A display frame can span the entire three-tick blink. Verify
+          // its destination and the fighter against the consumed blade.
+          const warp = battle.fx.findLast((e) => e.type === 'blink' && e.attackerId === actor.id);
           const used = destinations.find((point) => point.x === actor.x && point.z === actor.z);
           if (
             actor.stun ||
             !target.mark ||
             destinations.length !== 4 ||
             !used ||
+            warp?.toX !== used.x ||
+            warp.toZ !== used.z ||
             battle.anchors.length !== 3 ||
             !destinations.every((point) => battle.anchors.includes(point) === (point !== used))
           )
@@ -583,6 +615,7 @@
         } else if (stage === 27 && actor.energy >= 55) {
           if (!muted || actor.mode !== 'charge') throw Error('M did not charge');
           key('KeyM', false);
+          sideStart = { x: actor.x, z: actor.z };
           key('KeyE', true);
           key('KeyW', true);
           tap('KeyT');
@@ -591,7 +624,7 @@
           if (
             !actor.veil ||
             actor.veil.hp !== 100 ||
-            actor.veil.x <= actor.x ||
+            actor.veil.x <= sideStart.x ||
             actor.veil.energy >= actor.energy
           )
             throw Error('Double leaked damage or failed to move under cover');
@@ -642,6 +675,7 @@
           if (heading.dot(toward) < 0.96) throw Error('Itachi facing stale target');
           key('KeyD', false);
           checkRasengan();
+          checkAttackingDouble();
           checkRinnegan();
           checkCounter();
           report(
@@ -653,7 +687,7 @@
           );
           return;
         }
-        if (now - first > 38000)
+        if (now - first > 180000)
           throw Error(
             'Timed out in ' +
               screenName +

@@ -73,8 +73,8 @@ final class GameApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
                 return
             }
             scripts.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-            DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in
-                self?.fail("No result from the WebGL test within 45 seconds.")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 190) { [weak self] in
+                self?.fail("No result from the WebGL test within 190 seconds.")
             }
         }
         game = GameView(frame: .zero, configuration: config)

@@ -126,6 +126,7 @@ class DuelSession {
       instinctCounter: true,
       instinctEvades: true,
       genjutsuKit: true,
+      duelUpdate: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -177,6 +178,8 @@ class DuelSession {
         this.instinctCounter = m.instinctCounter === true;
         this.instinctEvades = this.instinctCounter && m.instinctEvades === true;
         this.genjutsuKit = m.genjutsuKit === true;
+        // An older peer keeps its own kunai and counter rules and a passive double.
+        this.duelUpdate = m.duelUpdate === true;
         this.connected = true;
         this.onStatus('ready');
         return;
@@ -218,6 +221,7 @@ class DuelSession {
     game.instinctCounter = this.instinctCounter;
     game.instinctEvades = this.instinctEvades;
     game.genjutsuKit = this.genjutsuKit;
+    game.duelUpdate = this.duelUpdate;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

@@ -21,12 +21,19 @@ const duel = (id = 3, rival = 0, d = 135) => {
   const wait = (n, p, q) => {
     while (n--) tick(p, q);
   };
-  return { g, a, b, tick, wait };
+  // Hit-stop freezes both movement and chakra drain during the double's combos.
+  const live = (n, p, q) => {
+    const end = g.clock - n;
+    for (let i = 0; i < n * 3 + 120 && g.clock > end; i++) tick(p, q);
+    assert.equal(g.clock, end);
+    for (let i = 0; i < 60 && g.stop; i++) tick(p, q);
+  };
+  return { g, a, b, tick, wait, live };
 };
 test('guarded backsteps and defensive costs', () => {
   for (let id = 0; id < 4; id++) {
-    const { a, wait } = duel(id, id === 0 ? 1 : 0);
-    wait(60, { guard: true, walk: true, depth: 1 });
+    const { a, live } = duel(id, id === 0 ? 1 : 0);
+    live(60, { guard: true, walk: true, depth: 1 });
     const f = a.veil || a;
     assert.ok(f.x < -250 && f.stride > 0 && f.backpedal);
     assert.ok(Math.abs(f.energy - [50, 48.8, 50, 48.5][id]) < 0.0001);
@@ -46,13 +53,13 @@ test('charge starts after 15 ticks, stops on movement, caps, and cannot stack wi
   assert.ok(Math.abs(a.energy - 98.8) < 1e-5);
 });
 test('false hits, palm mark and knockback stay on the double', () => {
-  const { a, b, g, wait, tick } = duel();
+  const { a, b, wait, tick } = duel(3, 0, 105);
   const cover = { guard: true, walk: true, depth: -1 };
-  tick(cover, 'shot');
-  wait(23, cover);
-  assert.equal(a.mark, true);
   tick(cover, 'jab');
   wait(11, cover);
+  tick(cover, 'shot');
+  wait(20, cover);
+  assert.equal(a.mark, true);
   assert.ok(a.hp < 100);
   assert.equal(a.veil.hp, 100);
   assert.ok(a.veil.x > b.x);
@@ -136,9 +143,9 @@ for (let id = 0; id < 4; id++)
   }
 
 test('new casts reset steering after a crossing and E can be re-pressed after a single release', () => {
-  const { a, b, tick, wait } = duel();
+  const { a, b, tick, wait, live } = duel();
   const cover = { walk: true, depth: -1, guard: true };
-  wait(32, cover);
+  live(32, cover);
   tick();
   const start = a.x;
   assert.ok(start > b.x);
@@ -216,11 +223,11 @@ test('zero chakra ends a stance and paid flight needs exactly 20 even during hit
     }
   }
   for (const id of [1, 3]) {
-    const { a, wait, tick } = duel(id);
+    const { a, live } = duel(id);
     a.energy = id === 1 ? 12 : 15;
-    wait(600, { guard: true, walk: true });
+    live(600, { guard: true, walk: true });
     assert.equal((a.veil || a).energy, 0);
-    tick({ guard: true, walk: true });
+    live(1, { guard: true, walk: true });
     assert.ok(!a.veil && a.mode !== 'guard');
   }
 });
@@ -273,11 +280,11 @@ test('legacy rooms let a swap, rift and fire hit the double without moving Itach
   assert.equal(b.energy, 30);
 });
 test('rewind uses the hidden walk and dispels the active genjutsu', () => {
-  const { a, b, g, tick, wait } = duel(3, 1);
+  const { a, b, g, tick, wait, live } = duel(3, 1);
   const cover = { walk: true, depth: -1, guard: true };
-  wait(41, cover);
+  live(41, cover);
   const hiddenX = a.veil.x;
-  wait(180, { guard: true, walk: true, dir: 1 });
+  live(180, { guard: true, walk: true, dir: 1 });
   b.energy = 90;
   tick(cover, 'nova');
   assert.ok(g.rewind && !a.veil);

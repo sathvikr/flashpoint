@@ -58,7 +58,11 @@ test('holding one lateral direction produces a straight sidestep and stops at th
 test('D stays right through concealment, a crossing, E release and immediate reversal', () => {
   for (const seat of [1, 0])
     for (const cross of [false, true]) {
-      const { tick, player, rival } = match(seat);
+      const { b, tick: step, player, rival } = match(seat);
+      const tick = (input) => {
+        for (let i = 0; i < 60 && b.stop; i++) step(input);
+        return step(input);
+      };
       if (cross) for (let i = 0; i < 39; i++) tick({ guard: true, depth: -1 });
       let z = 0;
       for (let i = 0; i < 58; i++) {

@@ -39,10 +39,7 @@ const practice = {
       case 'KeyC': {
         const dummy = battle.p[1];
         if (dummy.id !== 1) return false;
-        // Cycle the two counter timings and a passive dummy for long routes.
-        const down = battle.instinctCounter && !battle.dummyInstinctDown;
-        battle.instinctCounter = !battle.dummyInstinctDown;
-        battle.dummyInstinctDown = dummy.instinctDown = down;
+        battle.instinctCounter = !battle.instinctCounter;
         if (!battle.instinctCounter) dummy.instinctHits = 0;
         break;
       }
@@ -68,8 +65,7 @@ const practice = {
         ['KeyH', 'H', 'Hide HUD'],
       ];
       if (battle.p[1].id === 1) {
-        const timing = !battle.instinctCounter ? 'off' : battle.dummyInstinctDown ? '3' : '5';
-        controls.push(['KeyC', 'C', 'Counter ' + timing]);
+        controls.push(['KeyC', 'C', battle.instinctCounter ? 'Counter 5' : 'Counter off']);
       }
       const row = 682;
       let x = 42;

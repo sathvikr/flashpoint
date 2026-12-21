@@ -117,8 +117,10 @@ for (const caster of [0, 1]) {
       victim.instinctDown = true;
       victim.instinctHits = 1;
       victim.energy = 97;
-      assert.match(view(opponent).text, /COUNTER +2\/3 .*KI 100/);
+      assert.match(view(opponent).text, /COUNTER +2\/5 .*KI 100/);
       b.clearGenjutsu(victim);
+      assert.match(view(opponent).text, /COUNTER +1\/5 .*KI 97/);
+      b.duelUpdate = false;
       assert.match(view(opponent).text, /COUNTER +1\/3 .*KI 97/);
     },
   );

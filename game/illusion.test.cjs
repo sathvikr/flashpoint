@@ -84,10 +84,10 @@ for (const owner of [0, 1]) {
       const normal = match(owner);
       const { advance, hud, itachi } = match(owner);
       for (let i = 0; i < 48; i++) {
-        const jab = i === 14 ? 'jab' : '';
+        const jab = i === 0 ? 'jab' : '';
         assert.deepEqual(
           advance({ guard: true, ...direction }, jab),
-          normal.advance({}, jab),
+          normal.advance({ guard: true }, jab),
           'tick ' + i,
         );
         if ([0, 23, 47].includes(i)) {
@@ -269,6 +269,8 @@ test('Whis shows both players the next automatic counter without hiding his othe
     rival.energy = 95;
     assert.match(labels(), /COUNTER +2\/5/);
     rival.instinctDown = true;
+    for (const viewer of [seat, owner]) assert.match(labels(viewer), /COUNTER +2\/5/);
+    b.duelUpdate = false;
     assert.match(labels(), /COUNTER +2\/3/);
     assert.match(labels(owner), /COUNTER +2\/3/);
     assert.match(labels(seat, 1), /COUNTER +2\/3/);
@@ -278,6 +280,7 @@ test('Whis shows both players the next automatic counter without hiding his othe
     rival.instinctHits = 4;
     assert.match(labels(), /COUNTER +NEXT/);
     assert.doesNotMatch(labels(), /4\/3/);
+    b.duelUpdate = true;
     rival.instinctDown = false;
     assert.match(labels(), /COUNTER +4\/5/);
     rival.mindPause = 8;

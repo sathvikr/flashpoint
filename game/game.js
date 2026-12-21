@@ -546,7 +546,7 @@ const guides = [
       ['Palm seal  ·  close', 'U', '4', 'Mark a rival without damage. Temporal Do-Over clears it.'],
       ['Warp slash  ·  close', 'U', '4', 'Tap twice to seal and slash. Once marked, tap once.'],
       ['Throw kunai  ·  far', 'U', '4', 'A hit deals damage. A miss leaves a warp point.'],
-      ['Kunai spread', 'W+U', '↑+4', 'Throw five blades. Each landing lasts 7 seconds.'],
+      ['Kunai spread', 'W+U', '↑+4', 'Throw five blades. Each stays planted for 30 seconds.'],
       ['Warp to a blade', 'S+U', '↓+4', 'Aim left or right. With no blade, slash a marked rival.'],
       ['Warp behind a mark', 'W+L', '↑+3', 'Mark a rival, then warp behind them at any range.'],
       ['Rasengan', 'I', '5', 'Lunge a short distance or warp straight to the mark.'],
@@ -558,12 +558,12 @@ const guides = [
   {
     heading: 'Whis',
     rows: [
-      ['Ultra Instinct', 'E', '0', 'Dodge for 1.2 Ki per second. Keep holding to counter.'],
+      ['Ultra Instinct', 'E', '0', 'Hold to dodge for 1.2 Ki per second. Release to attack.'],
       [
-        'Auto-counter  ·  hold back to trigger sooner',
-        'S',
-        '↓',
-        'Every 5th attack, or 3rd while held. Dodges and near misses count.',
+        'Fifth-hit counter',
+        'Auto',
+        'Auto',
+        'Take four hits to counter the fifth. Dodges and misses don’t count.',
       ],
       ['Light orb', 'U', '4', 'Send a single orb at your rival.'],
       ['Orb spread', 'W+U', '↑+4', 'Fire three orbs to cover a sidestep.'],
@@ -628,7 +628,12 @@ const guides = [
   {
     heading: 'Itachi Uchiha',
     rows: [
-      ['Genjutsu  ·  hold', 'E', '0', 'Walk unseen for 1.5 chakra per second. Release to reveal.'],
+      [
+        'Genjutsu  ·  hold  ·  1.5 chakra per second',
+        'E',
+        '0',
+        'Move unseen while your double dashes in and deals real damage.',
+      ],
       ['Shuriken', 'U', '4', 'Throw a single blade.'],
       ['Shuriken spread', 'W+U', '↑+4', 'Cover a sidestep with ricocheting blades.'],
       [
