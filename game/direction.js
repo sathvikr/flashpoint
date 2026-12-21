@@ -185,6 +185,12 @@ window.makeDirector = function (camera) {
             : a;
     const whis = ninja === a ? b2 : a;
     const launching = !ninja.id && ninja.mode === 'nova' && ninja.t > 7 && ninja.t <= 20;
+    // Open the frame as the forest rises without turning the travel axis.
+    const wood = a.id === 4 ? a : b2.id === 4 ? b2 : null;
+    const eruption =
+      wood?.mode === 'nova' && wood.focusPoint?.line && !wood.broken
+        ? curve(0, 9, wood.t) * (1 - curve(15, 29, wood.t))
+        : 0;
     const pillar =
       whis.mode === 'barrage' && !b.cut && whis.focusPoint ? 1 - curve(39, 57, whis.t) : 0;
     const rewind = b.rewind && !b.cut ? 1 - curve(18, b.rewind.duration, whis.t) : 0;
@@ -380,7 +386,7 @@ window.makeDirector = function (camera) {
         ? curve(0, 6, launchAge) * (1 - curve(10, 22, launchAge))
         : 0;
     margin -= 0.52 * slamWeight;
-    margin += 0.57 * pillar + 0.48 * rewind - 0.37 * dodge + 0.34 * reveal;
+    margin += 0.57 * pillar + 0.48 * rewind - 0.37 * dodge + 0.34 * reveal + 1.96 * eruption;
     const blast = boom ? curve(3, 17, clock - boom.born) * (1 - curve(19, 36, boom.t)) : 0;
     const framing =
       abs(depth) + max(margin, 1.22 * abs(parallel) + 0.92) + blast * 1.95 + 0.7 * fadeIntro;
@@ -401,6 +407,7 @@ window.makeDirector = function (camera) {
       ) -
         0.055 * chase +
         0.124 * pillar +
+        0.14 * eruption +
         0.21 * rewind +
         0.19 * reveal,
       approach(launching || sweeping ? 0.18 : 0.09 + 0.078 * fightWeight),
@@ -408,7 +415,7 @@ window.makeDirector = function (camera) {
     front.set(sin(yaw), 0, cos(yaw));
     side.set(front.z, 0, -front.x);
     look.copy(p).lerp(other, 0.5);
-    look.y = 1.004 + 0.54 * up + 0.04 * range + 0.16 * rewind;
+    look.y = 1.004 + 0.54 * up + 0.04 * range + 0.16 * rewind + 0.64 * eruption;
     look.addScaledVector(side, ((depth * parallel) / distance) * 0.81);
     // The defender is the visual anchor while Minato is gone. Follow the
     // incoming wrist/heel through contact, then hand off to the launched body.

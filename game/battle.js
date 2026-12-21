@@ -154,6 +154,13 @@ const canCounter = (f) =>
 const counterRange = (a, b) => b.hp > 0 && b.mode !== 'down' && separation(a, b) <= EYE_RANGE;
 const KAMUI_SHARED = 15 * 60,
   KAMUI_SOLO = 5 * 60;
+// Forest Eruption uses half-width in place of forward reach. The line
+// spans the entire playable floor, including the space behind the caster.
+const forestMove = [9, 15, 30, 112, 15, 0];
+function inForest(point, body, margin = 0) {
+  const cross = (body.x - point.x) * point.line.z - (body.z - point.z) * point.line.x;
+  return Math.abs(cross) <= forestMove[3] + margin && body.y < 640 + margin;
+}
 const RIFT_COST = { fan: 15, step: 20, super: 25, absorb: 50, barrage: 50, nova: 75 };
 const riftCost = (f, key, realm) =>
   realm && (key === 'absorb' || key === 'barrage')
@@ -371,6 +378,7 @@ class Actor {
   }
   get move() {
     if (this.mode === 'chain') return this.finisher ? endTiming : chainTiming;
+    if (this.id === 4 && this.mode === 'nova' && this.focusPoint?.line) return forestMove;
     return kits[this.id][this.mode];
   }
   get contactTick() {
@@ -500,6 +508,7 @@ class Battle {
     this.kamuiUpdate = true;
     this.smartRaijin = true;
     this.raijinRoutes = true;
+    this.forestLine = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -956,7 +965,12 @@ class Battle {
         r < 0.24
       )
         press = 'barrage';
-      else if (a.id === 4 && d < 500 && a.energy >= riftCost(a, 'nova', this.realm) && r < 0.34)
+      else if (
+        a.id === 4 &&
+        (d < 500 || (this.forestLine && r >= 0.24)) &&
+        a.energy >= riftCost(a, 'nova', this.realm) &&
+        r < 0.34
+      )
         press = 'nova';
       else if (a.id === 4 && d > 370 && a.energy >= riftCost(a, 'fan', this.realm) && r < 0.24)
         press = 'fan';
@@ -1403,6 +1417,13 @@ class Battle {
         return true;
     }
     if (rival.focusPoint && !rival.broken) {
+      if (
+        rival.move === forestMove &&
+        !rival.used &&
+        rival.t <= forestMove[1] &&
+        inForest(rival.focusPoint, { x: p.x, z: p.z, y: height })
+      )
+        return true;
       const radius =
         rival.id === 1 && rival.mode === 'barrage' && rival.t < 39
           ? PILLAR_RADIUS
@@ -3356,15 +3377,20 @@ class Battle {
       if (a.id === 4) {
         a.energy -= riftCost(a, follow, this.realm);
         if (follow === 'nova') {
-          if (!this.mirror && !b.tsuku && !b.phantom && !move && !a.link) {
-            this.cut = 38;
-            this.action = a;
+          if (this.forestLine) {
+            a.focusPoint = { x: b.x, y: 0, z: b.z, line: a.aim };
+          } else {
+            // Older rooms still resolve the short, stationary thicket.
+            if (!this.mirror && !b.tsuku && !b.phantom && !move && !a.link) {
+              this.cut = 38;
+              this.action = a;
+            }
+            a.focusPoint = {
+              x: onStage(a.x + 255 * a.face * a.aim.x),
+              y: 0,
+              z: depthLimit(a.z + 255 * a.face * a.aim.z),
+            };
           }
-          a.focusPoint = {
-            x: onStage(a.x + 255 * a.face * a.aim.x),
-            y: 0,
-            z: depthLimit(a.z + 255 * a.face * a.aim.z),
-          };
           Sound.play('charge', this.pan(a.x));
         }
       } else if (specials.includes(follow)) {
@@ -3521,6 +3547,7 @@ class Battle {
     if (a.id === 3 && (a.mode === 'super' || (a.mode === 'nova' && a.t > 20 && a.t < 31)))
       return false;
     if (a.id === 4 && a.mode === 'super') return false;
+    if (m === forestMove) return inForest(a.focusPoint, b, margin);
     if (a.id === 4 && a.mode === 'nova')
       return separation(a.focusPoint, b) <= 295 + margin && b.y < 265 + margin;
     if (a.mode === 'chain' && !a.finisher && a.t > 7 && !a.slice) return false;
@@ -3891,7 +3918,10 @@ class Battle {
         : superHit || flurry
           ? 0.28
           : 0.22;
-    const scaled = power * scale * (a.combo >= 10 ? 0.75 : a.combo >= 6 ? 0.92 : 1);
+    // The line's listed 15 is already in HP. Guard chip and the shared
+    // limits on extended combos still apply.
+    const base = move === forestMove && !guard ? power : power * scale;
+    const scaled = base * (a.combo >= 10 ? 0.75 : a.combo >= 6 ? 0.92 : 1);
     const extra = projected ? b.illusionExposure || 0 : 0;
     const limit = Math.min(22 - b.exposure - extra, b.tsuku ? 18 - b.captiveDamage - extra : 22);
     const damage = Math.max(0, Math.min(+scaled.toFixed(2), +limit.toFixed(2)));
@@ -4428,6 +4458,14 @@ class Battle {
         const z = f.z + front * Math.cos(gait.yaw) - side * 15 * Math.sin(gait.yaw);
         this.effect('dust', x, 0, sign(f.vx), '#ceb596', 0.36, 13, z).actorId = f.id;
       }
+    }
+    // Aim after both seats have moved, including same-tick warps. Replace
+    // the point for rollback, then leave the roots fixed once they erupt.
+    if (obito?.move === forestMove && !obito.broken && obito.t <= forestMove[0]) {
+      const victim = this.targetFor(obito, obito === a ? b : a);
+      obito.face = this.direction(obito, victim);
+      obito.aim = this.attackAxis(obito);
+      obito.focusPoint = { x: victim.x, y: 0, z: victim.z, line: obito.aim };
     }
     // Resolve simultaneous contacts from one snapshot. Heavy trades keep their knockback.
     const hits = this.p.map((f, i) => {

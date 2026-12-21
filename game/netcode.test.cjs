@@ -1220,3 +1220,30 @@ test('late inputs preserve full visits, Obito-only fast charge and continuous ph
     assert.equal(returned - entered, duration);
   }
 });
+
+test('Forest Eruption tracks a late sidestep in either seat and charges once on rollback', () => {
+  for (const seat of [0, 1]) {
+    const { battle } = play(
+      seat ? 0 : 4,
+      (b) => {
+        b.intro = 0;
+        b.clock = 140;
+        b.score = [1, 1];
+        b.p[seat].energy = 75;
+        b.p[seat].hp = 99;
+        b.p[0].x = -1200;
+        b.p[1].x = 1200;
+      },
+      (i, t) => ({
+        walk: true,
+        // Both inputs arrive during the network stall. The dash carries
+        // Minato well outside the original line before the spikes erupt.
+        dir: i !== seat && t === 38 ? 1 : 0,
+        press: t === 38 ? (i === seat ? 'nova' : 'dash') : '',
+      }),
+      seat ? 4 : 0,
+    );
+    assert.equal(battle.p[seat].energy, 0);
+    assert.equal(battle.p[1 - seat].hp, 85);
+  }
+});

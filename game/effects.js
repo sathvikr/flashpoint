@@ -2705,21 +2705,137 @@ window.makeEffects3D = function (scene, camera, rigs) {
       }
     }
   }
+  // Clip the same line used for collision against all four walls. The
+  // endpoints stay on the arena perimeter even when the aim is diagonal.
+  function forestEdge(x, z, dx, dz) {
+    const alongX = dx ? (sign(dx) * STAGE_HALF - x) / dx : Infinity;
+    const alongZ = dz ? (sign(dz) * STAGE_DEPTH - z) / dz : Infinity;
+    return min(alongX, alongZ) / meter;
+  }
+  const splitBark = new T.Color(0x35151a);
+  const rootSpacing = 0.56;
+  // Leave a window through the foreground roots for each silhouette.
+  // Only the local camera changes the visible height, never the hit area.
+  function rootClearance(p, body) {
+    const dx = camera.position.x - body.x,
+      dz = camera.position.z - body.z;
+    const distance = max(0.001, Math.hypot(dx, dz));
+    const x = p.x - body.x,
+      z = p.z - body.z;
+    const front = (dx * x + dz * z) / distance;
+    const side = abs(dx * z - dz * x) / distance;
+    return 1 - 0.98 * ease(-0.68, -0.06, front) * (1 - ease(0.59, 1.15, side));
+  }
+  function forestLine(f, b, t, trees) {
+    const caster = rigs[f.id].root.position,
+      target = opposingBody(b, f.id).position;
+    const { x, z, line } = f.focusPoint;
+    centre.set(x / meter, 0.025, z / meter);
+    forward.set(line.x, 0, line.z);
+    lateral.crossVectors(forward, up);
+    const lo = -forestEdge(x, z, -line.x, -line.z);
+    const hi = forestEdge(x, z, line.x, line.z);
+    const [hit, end, recovery, width] = f.move;
+    const fade = 1 - ease(end + 1, recovery - 3, t);
+    // A split in the floor shows the aim before the palm lands.
+    const windup = ease(0, hit - 3, t) * fade;
+    const segments = max(4, Math.ceil((hi - lo) / 0.28));
+    for (let i = 0; i <= segments; i++) {
+      point
+        .copy(centre)
+        .addScaledVector(forward, lerp(lo, hi, i / segments))
+        .addScaledVector(lateral, (noise(i + 32) - 0.5) * 0.23);
+      const w = windup * (0.057 + noise(i + 137) * 0.115);
+      pair(!i, point, lateral, -w, w, splitBark, windup, brass, windup);
+    }
+
+    // Two staggered rows share one draw call. The first row punches up
+    // through the seam, the second splits away in shorter angled roots.
+    const n = max(3, Math.ceil((hi - lo) / rootSpacing));
+    for (let j = 0; j < 2 * n; j++) {
+      const main = j < n;
+      const side = (j % n) % 2 === (main ? 1 : 0) ? -1 : 1;
+      const along = lerp(
+        lo,
+        hi,
+        ((j % n) + (main ? 0.24 : 0.76) + 0.34 * (noise(j + 7) - 0.5)) / n,
+      );
+      const cross =
+        (side * (main ? 0.13 + 0.28 * noise(j + 45) : 0.54 + 0.36 * noise(j + 101)) * width) /
+        meter;
+      const pose = stakePose;
+      pose.position.copy(centre).addScaledVector(forward, along).addScaledVector(lateral, cross);
+      pose.position.x = clamp(pose.position.x, -STAGE_HALF / meter, STAGE_HALF / meter);
+      pose.position.z = clamp(pose.position.z, -STAGE_DEPTH / meter, STAGE_DEPTH / meter);
+      const peak = hit + (main ? 0 : 1.2) + 1.1 * noise(j + 21);
+      const rise = ease(peak - 3.8, peak + 0.6, t);
+      const fall = 1 - ease(end + 3.5 * noise(j + 13), recovery - 4 + 2 * noise(j), t);
+      const growth =
+        rise *
+        fall *
+        min(rootClearance(pose.position, caster), rootClearance(pose.position, target));
+      if (main && windup && t < hit + 2)
+        glint(pose.position, 0.024, 0.24, brass, windup * (1 - rise));
+      if (growth < 0.003) continue;
+      const height = (main ? 4.6 + 2.05 * noise(j + 17) : 2.2 + 2.6 * noise(j + 57)) * growth;
+      const size = (main ? 1.67 : 1.05) * (0.75 + 0.51 * noise(j + 11)) * sqrt(growth);
+      pose.position.y = -0.08;
+      tip
+        .copy(up)
+        .addScaledVector(forward, 0.56 * (noise(j + 19) - 0.5))
+        .addScaledVector(lateral, side * (main ? 0.08 : 0.22 + 0.31 * noise(j + 34)))
+        .normalize();
+      pose.quaternion.setFromUnitVectors(up, tip);
+      pose.rotateY(j * 2.4);
+      pose.scale.set(size, height, size);
+      pose.updateMatrix();
+      trees.setMatrixAt(trees.count++, pose.matrix);
+      if (t < end) {
+        // Fragments of the bright inner wood streak up with the first thrust.
+        if (main && height > 1) {
+          const flash = 1 - ease(hit, end, t);
+          point.copy(pose.position).addScaledVector(tip, height * 0.18);
+          point.addScaledVector(lateral, side * size * 0.16);
+          pair(true, point, forward, -0.046, 0.072, brass, 0, hot, 0);
+          point.addScaledVector(tip, height * 0.38);
+          pair(false, point, forward, -0.036, 0.05, brass, 0.25 * flash, hot, 0.88 * flash);
+          point.addScaledVector(tip, height * 0.52);
+          pair(false, point, forward, 0, 0, brass, 0);
+        }
+        tip.multiplyScalar(height).add(pose.position);
+        glint(tip, 0.027, 0.26, brass, growth * (1 - ease(hit, end, t)));
+      }
+    }
+    trees.instanceMatrix.needsUpdate = true;
+    if (t >= hit - 1 && t < recovery - 3) {
+      const u = (t - hit + 1) / (recovery - hit - 2);
+      debris(centre, u, 1.05, 26, 232);
+      for (let i = 0; i < 6; i++) {
+        tip.copy(centre).addScaledVector(forward, lerp(lo, hi, (i + 0.5) / 6));
+        dust(tip, u, 1.35, 77 + i);
+      }
+    }
+  }
   function thicket(f, b, t) {
-    if (!f.focusPoint || t < 12 || t >= 46) return;
+    const focus = f.focusPoint;
+    if (!focus || f.broken || (focus.line ? t >= f.move[2] - 2 : t < 12 || t >= 46)) return;
+    const trees = take('forest', () => {
+      // Two rows over the longest possible corner-to-corner cast.
+      const capacity =
+        2 * Math.ceil((2 * Math.hypot(STAGE_HALF, STAGE_DEPTH)) / (meter * rootSpacing));
+      const mesh = new T.InstancedMesh(thorn, bark, capacity);
+      mesh.name = 'Rising thicket';
+      mesh.frustumCulled = false;
+      return mesh;
+    });
+    trees.count = 0;
+    if (focus.line) return forestLine(f, b, t, trees);
     centre.set(f.focusPoint.x / meter, 0.02, f.focusPoint.z / meter);
     const axis = f.aim || b.axis;
     forward.set(axis.x * f.face, 0, axis.z * f.face);
     lateral.crossVectors(forward, up);
     const growth = ease(12, 19, t),
       fall = 1 - ease(29, 46, t);
-    const trees = take('forest', () => {
-      const mesh = new T.InstancedMesh(thorn, bark, 24);
-      mesh.name = 'Rising thicket';
-      mesh.frustumCulled = false;
-      return mesh;
-    });
-    trees.count = 0;
     for (let j = 0; j < 24; j++) {
       const along = (j % 8) / 7,
         across = (Math.floor(j / 8) - 0.94) * 0.63;

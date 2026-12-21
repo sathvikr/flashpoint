@@ -133,6 +133,7 @@ async function start(peers, id) {
     assert.equal(games.at(-1).kamuiUpdate, true);
     assert.equal(games.at(-1).smartRaijin, true);
     assert.equal(games.at(-1).raijinRoutes, true);
+    assert.equal(games.at(-1).forestLine, true);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
 }
@@ -1286,6 +1287,63 @@ test('a keyboard W+I visits every planted kunai in both online seats', async (t)
       assert.equal(game.anchors.length, 0);
       assert.equal(game.p[seat].energy, 0);
       assert.ok(!game.p[seat].raijinRoute);
+    }
+  }
+});
+
+test('3.11 rooms keep the original short-range Forest Eruption for both seats', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, games, sent, failures } = captureHello(t, seat, 4);
+    session.receive(JSON.stringify({ t: 'ping', at: 1, wantHello: true, phaseKit: true }));
+    const { forestLine, ...older } = sent.find((m) => m.t === 'hello');
+    assert.equal(forestLine, true);
+    session.receive(JSON.stringify({ ...older, fighter: 0, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+    assert.deepEqual(failures, []);
+    const game = games[0];
+    assert.equal(game.raijinRoutes, true);
+    assert.equal(game.forestLine, false);
+    game.intro = 0;
+    game.p[seat].energy = 75;
+    game.p[0].x = -1200;
+    game.p[1].x = 1200;
+    const inputs = [{}, {}];
+    inputs[seat] = { press: 'nova' };
+    game.tick(inputs);
+    assert.equal(game.cut, 38);
+    for (let n = 0; n < 95; n++) game.tick([{}, {}]);
+    assert.equal(game.p[seat].energy, 0);
+    assert.equal(game.p[1 - seat].hp, 100);
+  }
+});
+
+test('keyboard S+I deals 15 damage across the arena as host or guest', async (t) => {
+  for (const seat of [0, 1]) {
+    const peers = await pair(t, seat ? 0 : 4);
+    peers[1].session.rival = seat ? 4 : 0;
+    await start(peers, 1);
+    for (const { games } of peers) {
+      const game = games[0];
+      game.intro = 0;
+      game.p[seat].energy = 75;
+      game.p[0].x = -1200;
+      game.p[1].x = 1200;
+      game.p[0].z = -480;
+      game.p[1].z = 480;
+    }
+    await throughSecondCheckpoint(peers, (side, frame) => {
+      const { games, keyboard } = peers[side];
+      if (side === seat && frame === 0) {
+        for (const key of ['KeyS', 'KeyI']) keyboard.down(key, games[0].p[seat], key, frame);
+        for (const key of ['KeyI', 'KeyS']) keyboard.up(key);
+      }
+      return keyboard.read();
+    });
+    for (const { games } of peers) {
+      const game = games[0];
+      assert.equal(game.p[seat].energy, 0);
+      assert.equal(game.p[1 - seat].hp, 85);
     }
   }
 });

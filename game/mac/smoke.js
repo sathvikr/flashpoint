@@ -343,6 +343,34 @@
     report('Verified W+I at three planted kunai, nearest-blade I and unmarked W+L dash.');
     clearControls();
   }
+  function checkForest() {
+    kind = 3;
+    clearControls();
+    battle = new Battle(3, 4, 1, true, 0);
+    battle.localSeat = battle.intro = 0;
+    battle.time = 210;
+    battle.netSeed = 312;
+    openScreen('fight');
+    const [obito, target] = battle.p;
+    obito.x = obito.lastX = -1120;
+    target.x = target.lastX = 1120;
+    obito.energy = 100;
+    key('KeyS', true);
+    tap('KeyI');
+    key('KeyS', false);
+    for (let n = 0; n <= 45; n++) {
+      battle.tick([readControls(keys[0], 0), { dir: 1, walk: true }]);
+      if (n === 5 || n === 9 || n === 23 || n === 45) play();
+      if (battle.cut || target.hp !== (n < 9 ? 100 : 85))
+        throw Error('Forest Eruption timing or damage at ' + n);
+      if (n === 9 && (obito.energy !== 25 || !obito.focusPoint?.line))
+        throw Error('Forest Eruption missed the line');
+    }
+    if (obito.mode === 'nova' || Stage.view.renderer.getContext().getError())
+      throw Error('Forest Eruption failed to recover or render');
+    report('Verified moving S+I target, full-range eruption on tick 9, 15 HP and recovery.');
+    clearControls();
+  }
   function checkKamui() {
     kind = 3;
     battle = new Battle(3, 4, 1, true, 0);
@@ -1003,6 +1031,7 @@
           checkCounter();
           checkRaijin();
           checkRaijinRoutes();
+          checkForest();
           checkKamui();
           report(
             'PASS Mirror Genjutsu and moving charge. Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all five fighters, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, projected damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +

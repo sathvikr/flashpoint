@@ -142,6 +142,47 @@ test('Wood, chains and vortex fire render finite geometry and retire on the corr
   }
 });
 
+test('Forest Eruption fills the floor edge to edge, rises above a jump and retires on recovery', () => {
+  const { b, f, draw, scene } = stage();
+  f.energy = 100;
+  const tick = () => b.tick([{ dir: 0 }, { dir: 0 }]);
+  for (const [x, z] of [
+    [1480, 0],
+    [0, 960],
+    [1480, 960],
+  ]) {
+    f.x = -x;
+    f.z = -z;
+    const rival = b.p[1];
+    rival.x = x;
+    rival.z = z;
+    rival.inv = 60;
+    b.tick([{ dir: 0, press: 'nova' }, { dir: 0 }]);
+    for (let i = 0; i < 12; i++) tick();
+    draw();
+    const trees = scene.getObjectByName('Rising thicket');
+    assert.ok(trees.visible && trees.count > 24 && trees.count <= trees.instanceMatrix.count);
+    const span = Math.hypot(x, z) / 143;
+    const extents = [];
+    let height = 0;
+    for (let i = 0; i < trees.count; i++) {
+      const pose = new THREE.Matrix4();
+      trees.getMatrixAt(i, pose);
+      const e = pose.elements;
+      assert.ok(e.every(Number.isFinite));
+      assert.ok(Math.abs(e[12]) <= 1480 / 143 + 0.001 && Math.abs(e[14]) <= 960 / 143 + 0.001);
+      extents.push((e[12] * x + e[14] * z) / Math.hypot(x, z));
+      height = Math.max(height, e[5]);
+    }
+    assert.ok(Math.min(...extents) < -span + 0.7 && Math.max(...extents) > span - 0.7);
+    assert.ok(height > 5);
+    for (let i = 0; i < 19; i++) tick();
+    draw();
+    assert.ok(!trees.visible);
+    f.energy = 100;
+  }
+});
+
 // Capture the live scene at presentation time. Both halves of the couch
 // view share the same rigs, camera and world, so inspect each before reuse.
 const passes = [];

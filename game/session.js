@@ -152,6 +152,7 @@ class DuelSession {
       kamuiUpdate: true,
       smartRaijin: true,
       raijinRoutes: true,
+      forestLine: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -222,6 +223,8 @@ class DuelSession {
         this.smartRaijin = this.timedKunai && this.kamuiUpdate && m.smartRaijin === true;
         // The same W+I, I and W+L commands resolve differently on 3.10.
         this.raijinRoutes = this.smartRaijin && m.raijinRoutes === true;
+        // Older peers pause for a cut-in and resolve S+I at a fixed point.
+        this.forestLine = this.raijinRoutes && m.forestLine === true;
         this.lockOnSteering = m.lockOnSteering === true;
         this.gravityKit = m.gravityKit === true;
         this.instinctCounter = m.instinctCounter === true;
@@ -285,6 +288,7 @@ class DuelSession {
     game.kamuiUpdate = this.kamuiUpdate;
     game.smartRaijin = this.smartRaijin;
     game.raijinRoutes = this.raijinRoutes;
+    game.forestLine = this.forestLine;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

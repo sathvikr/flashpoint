@@ -294,12 +294,91 @@ test('fireball and forest attacks connect once and reward only solid strikes', (
     for (const guard of [false, true]) {
       const { b, o, target, tick, advance } = duel(0, 0, 355);
       tick({ guard, press });
-      if (press === 'nova') assert.equal(b.action, o);
+      if (press === 'nova') assert.equal(b.cut, 0);
       advance(95, { guard });
       assert.equal(target.hp < 100, !guard);
-      assert.ok(target.hp > 87);
+      if (press === 'nova' && !guard) assert.equal(target.hp, 85);
+      else assert.ok(target.hp > 87);
       assert.ok(o.energy >= 21);
     }
+  }
+});
+
+for (const seat of [0, 1]) {
+  test(
+    'Obito P' + (seat + 1) + ' tracks a moving jump across the arena and hits once on tick nine',
+    () => {
+      const { b, o, target, tick, advance } = duel(0, seat, 2700);
+      o.z = -840;
+      target.z = 840;
+      tick({ press: 'nova' }, { press: 'jump' });
+      assert.equal(o.energy, 25);
+      assert.equal(b.cut, 0);
+      const start = o.focusPoint;
+      advance(8, {}, { dir: 1 });
+      assert.equal(target.hp, 100);
+      assert.ok(target.y > 0);
+      assert.notEqual(o.focusPoint.line.z, start.line.z);
+      assert.equal(o.focusPoint.x, target.x);
+      assert.equal(o.focusPoint.z, target.z);
+      tick({}, { dir: 1 });
+      assert.equal(o.t, 9);
+      assert.equal(target.hp, 85);
+      assert.equal(o.combo, 1);
+      advance(55);
+      assert.equal(o.mode, 'idle');
+      assert.equal(target.hp, 85);
+    },
+  );
+}
+
+test('Forest Eruption locks to the floor on impact and covers the whole lane behind Obito', () => {
+  const { o, target, tick, advance } = duel(0, 0, 1800);
+  target.inv = 13;
+  tick({ press: 'nova' });
+  advance(9);
+  const roots = o.focusPoint;
+  assert.equal(target.hp, 100);
+  target.inv = 0;
+  target.z = 210;
+  tick();
+  assert.equal(target.hp, 100);
+  assert.equal(o.focusPoint, roots);
+  target.x = -1450;
+  target.z = 30;
+  tick();
+  assert.equal(target.hp, 85);
+  assert.equal(o.focusPoint, roots);
+});
+
+test('Forest Eruption respects chakra, Kamui pricing, blocking and Ultra Instinct', () => {
+  const d = duel(0, 0, 1600);
+  d.o.energy = 74;
+  d.tick({ press: 'nova' });
+  assert.equal(d.o.energy, 74);
+  assert.notEqual(d.o.mode, 'nova');
+  d.b.realm = 160;
+  d.tick({ press: 'nova' });
+  assert.equal(d.o.energy, 36.5);
+  d.advance(45, {}, { guard: true });
+  assert.equal(d.target.hp, 98.6);
+  const w = duel(1, 1, 1600);
+  w.tick({ press: 'nova' }, { guard: true });
+  w.advance(45, {}, { guard: true });
+  assert.equal(w.target.hp, 100);
+});
+
+test('a 3.11 room keeps the stationary Forest Eruption and original damage', () => {
+  for (const gap of [360, 1650]) {
+    const { b, o, target, tick, advance } = duel(0, 0, gap);
+    b.forestLine = false;
+    tick({ press: 'nova' });
+    assert.equal(b.cut, 38);
+    assert.equal(b.action, o);
+    assert.equal(o.move[0], 20);
+    assert.equal(o.focusPoint.line, undefined);
+    advance(105);
+    assert.equal(target.hp, gap === 360 ? 89.36 : 100);
   }
 });
 

@@ -1848,7 +1848,8 @@
     }
     if (m === 'nova') {
       // Raise the palm, drop onto the forward knee and plant the hand.
-      const drop = cut ? 0 : ease(-8.5, -1.5, at);
+      const fast = !!f.focusPoint?.line;
+      const drop = cut ? 0 : ease(fast ? -6 : -8.5, fast ? -0.3 : -1.5, at);
       const lift = cut ? 0 : ease(2, 12, at);
       p.height = 0.84 + 0.047 * load - 0.66 * drop + 0.38 * lift;
       p.pitch = 0.07 - 0.24 * load + 1.88 * drop - 0.83 * lift;
@@ -1856,7 +1857,7 @@
       p.waist = -0.11 - 0.17 * swing;
       p.roll = 0.19 * load - 0.43 * swing;
       p.head = -0.18 * load + 0.88 * swing - 0.56 * tail;
-      const raise = cut ? 0 : ease(0, 11, t);
+      const raise = cut ? 0 : ease(0, fast ? 3.5 : 11, t);
       p.left = [
         -0.7 - 2.12 * raise + 4.14 * drop,
         -1.2 + 1.14 * raise,

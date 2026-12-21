@@ -713,7 +713,7 @@ const guides = [
         'Forest Eruption  ·  75 chakra',
         'S+I',
         '↓+5',
-        'Drive a thicket of spikes through the ground.',
+        'Track your rival, then raise spikes across the arena for 15 HP.',
       ],
     ],
     tip: 'Only Obito charges 5× faster inside Kamui. Both trips share a cooldown equal to time inside. E only costs chakra.',
