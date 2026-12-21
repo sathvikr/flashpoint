@@ -123,6 +123,7 @@ function cameraMatch(seat, id = 3, gap = 135, shared = false, foe, viewer = seat
     }
     return { root, bones };
   });
+  rigs.extra = rigs.pop();
   const camera = new THREE.PerspectiveCamera(43, 16 / 9, 0.042, 240);
   const direct = makeDirector(camera);
   let initial = true;
@@ -133,7 +134,7 @@ function cameraMatch(seat, id = 3, gap = 135, shared = false, foe, viewer = seat
     const laneSign = context.strafeSign(b, input.guard, sign);
     const real = tick({ ...input, dir: (input.dir || 0) * laneSign }, other);
     for (const f of b.p) rigs[f.id].root.position.set(f.x / 143, 0, f.z / 143);
-    const extra = rigs[5].root;
+    const extra = rigs.extra.root;
     extra.visible = !!player.veil && b.showTruth(player);
     if (extra.visible) extra.position.set(real.x / 143, 0, real.z / 143);
     direct(context.battleView(b), rigs, b.time, 1, initial, false);
@@ -332,6 +333,7 @@ test('Itachi sees over his real shoulder on either side of a pass, even through 
           ['head', 'footR', 'footL', 'handR'].map((k) => [k, new THREE.Object3D()]),
         ),
       }));
+      rigs.extra = rigs.pop();
       let sawCut = false,
         sawContact = false,
         resumes = false;
@@ -343,7 +345,7 @@ test('Itachi sees over his real shoulder on either side of a pass, even through 
         for (const [slot, f] of [
           [0, rival],
           [3, player],
-          [5, real],
+          ['extra', real],
         ]) {
           const r = rigs[slot];
           r.root.position.set(f.x / 143, f.y / 143, f.z / 143);
@@ -360,7 +362,7 @@ test('Itachi sees over his real shoulder on either side of a pass, even through 
         b.localSeat = seat;
         frame(view, rigs, b.time, 1, t === 0, false);
         if (t < 70) continue;
-        const at = rigs[5].root.position;
+        const at = rigs.extra.root.position;
         const forward = rigs[0].root.position.clone().sub(at).normalize();
         const behind = at.clone().sub(camera.position);
         assert.ok(
@@ -368,7 +370,7 @@ test('Itachi sees over his real shoulder on either side of a pass, even through 
           'camera on the wrong side on tick ' + t + ' seat ' + seat,
         );
         assert.ok(behind.length() < 5.5, 'camera still framing the double at ' + t);
-        for (const r of [rigs[0], rigs[5]]) {
+        for (const r of [rigs[0], rigs.extra]) {
           const pos = r.root.position.clone();
           pos.y += 1;
           const point = pos.project(camera);

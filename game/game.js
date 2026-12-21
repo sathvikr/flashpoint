@@ -326,7 +326,7 @@ function title() {
   c.rotate(-0.045);
   c.drawImage(image.logo, -16, -5, 526, 176);
   c.restore();
-  txt(names.join('   /   ').toUpperCase(), 287, 252, 17, paper, 'center', plain, 3);
+  txt(names.join('  /  ').toUpperCase(), 287, 252, 16, paper, 'center', plain, 3);
   menuList(90, 314, modes, 361, 55);
   hints([
     ['↑↓', 'Select'],
@@ -513,6 +513,7 @@ function selectScreen() {
       'Rinnegan   /   Amenotejikara',
       'Genjutsu   /   Tsukuyomi',
       'Kamui   /   Wood Style',
+      'Limbo   /   Heavenfall',
     ][featured],
     0,
     67,
@@ -538,7 +539,7 @@ const guides = [
       ['Approach / back away', 'W / S', '↑ / ↓'],
       ['Sidestep left / right', 'A / D', '← / →'],
       ['Defend  ·  hold while moving', 'E', '0'],
-      ['Guard dash  ·  Minato or Sasuke only', 'E then WASD', '0 then Arrows'],
+      ['Guard dash  ·  Minato, Sasuke or ' + names[5], 'E then WASD', '0 then Arrows'],
       ['Grab  ·  beats normal guards up close', 'E+J', '0+1'],
       ['Charge  ·  hold while moving or standing', 'M', '7'],
       ['Attack  ·  tap as each strike lands', 'J', '1'],
@@ -692,7 +693,7 @@ const guides = [
         'Tap once after Itachi traps you. On a controller, click R3.',
       ],
     ],
-    tip: 'After Genjutsu, use J / 1 for Phantom Chidori, S+I / ↓+5 for False Security or U / 4 for four seconds of Suppression.',
+    tip: 'Rinnegan reveals Limbo. After Genjutsu, use J for Phantom Chidori, S+I for False Security or U for Suppression.',
   },
   {
     heading: 'Itachi Uchiha',
@@ -777,10 +778,37 @@ const guides = [
     tip: 'Only Obito charges 5× faster inside Kamui. Both trips share a cooldown equal to time inside. E only costs chakra.',
   },
   {
+    heading: 'Madara Uchiha  ·  Six Paths',
+    rows: [
+      [
+        'Limbo  ·  25 Chakra',
+        'W+U',
+        '↑+4',
+        'Three attack for half damage. One stays back for Shift.',
+      ],
+      [
+        'Limbo Shift  ·  5 Chakra',
+        'S+U',
+        '↓+4',
+        'Swap every 1.5s. Escape under pressure or close a gap.',
+      ],
+      ['Truth-Seeking Orb', 'U', '4', 'Fire a black orb to interrupt an approach.'],
+      ['Majestic Flame  ·  50 Chakra', 'I', '5', 'Hurl a fireball across the arena.'],
+      [
+        'Limbo Assault  ·  50 Chakra',
+        'W+I',
+        '↑+5',
+        'Rush in with three shadows. One stays back for Shift.',
+      ],
+      ['Heavenfall  ·  50 Chakra', 'S+I', '↓+5', 'Drop a meteor on your rival’s position.'],
+    ],
+    tip: 'You and Sasuke can see the shadows. In Local Versus, both players see them only when Sasuke faces Madara.',
+  },
+  {
     heading: 'Combo routes',
     rows: [
       [
-        'Minato, Whis, Sasuke or ' + names[4] + '  ·  start',
+        'All except Itachi  ·  start',
         'J J J J',
         '1 1 1 1',
         'After four taps, pick one of the three endings below.',
@@ -895,6 +923,12 @@ const guides = [
         '↓+4',
         'Escape alone for up to 5s. Repeat to reappear early.',
       ],
+      [
+        names[5] + '  ·  Limbo Shift  ·  5 Chakra',
+        'S+U',
+        '↓+4',
+        'Swap to the farthest shadow while taking hits.',
+      ],
     ],
     tip: 'Escape before knockdown. Whis can still rewind when down. Only Sasuke can escape Tsukuyomi.',
   },
@@ -916,7 +950,7 @@ const guides = [
       ['Break Tsukuyomi as Sasuke', 'Q', 'R3'],
       ['Pause', 'P', 'Menu'],
     ],
-    tip: 'Minato and Sasuke can dash with RT and a stick flick. Sasuke uses RT+X for self, RT+Y for rival and RT+RB for Kirin.',
+    tip: 'Minato, Sasuke and Madara dash with RT and a stick flick. Sasuke uses RT+X for self, RT+Y for rival and RT+RB for Kirin.',
   },
 ];
 function keySequence(seq, x, y, color, gap) {
@@ -965,7 +999,7 @@ function help() {
     const x = 320 + (i + 0.5) * width,
       active = i === slot;
     brush(x - width / 2 + 2, 50, width - 4, 51, active ? gold : '#273952c9');
-    txt(page, x, 76, 18, active ? black : paper, 'center', brushTitle, active ? 0 : 3, 0.03);
+    txt(page, x, 76, 17, active ? black : paper, 'center', brushTitle, active ? 0 : 3, 0.03);
     region(x - width / 2, 45, width, 61, -1, () => {
       slot = i;
       Sound.play('move');
@@ -1022,10 +1056,12 @@ function play() {
       const sealed = battle.p[0].suppressed;
       const defense = sealed
         ? 'Guard'
-        : ['Guard', 'Instinct', 'Guard', 'Genjutsu', 'Kamui'][fighter];
+        : ['Guard', 'Instinct', 'Guard', 'Genjutsu', 'Kamui', 'Guard'][fighter];
       let technique;
       if (sealed && !fighter) technique = 'U  Seal / Kunai    W+U  Spread';
       else if (sealed && fighter === 3) technique = 'U  Shuriken    S+I  Susanoo';
+      else if (fighter === 5)
+        technique = sealed || battle.realm ? 'U  Orb    S+I  Heavenfall' : 'W+U  Limbo    S+U  Shift';
       else if (fighter === 4)
         technique = sealed
           ? 'U  Lance    S+I  Forest'

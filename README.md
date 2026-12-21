@@ -1,12 +1,22 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.18 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.22 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
-A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi and orange-mask Obito. Play against the CPU, practice in Training or challenge a friend locally or online.
+A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi, orange-mask Obito and Six Paths Madara. Play against the CPU, practice in Training or challenge a friend locally or online.
+
+## Six Paths Madara in 3.22
+
+**W+U** calls four Limbo shadows for 25 Chakra. Three dash in from different angles and use the Normal CPU’s attack decisions. They can land heavy strikes or chain a jab into a kick, cross and finisher. Each shadow hit deals half the damage of Madara’s matching strike at the same combo count. An opening jab deals 0.77 HP and a heavy strike deals 1.65 HP. Guarding blocks all shadow damage. The fourth shadow hangs back for a swap. The shadows last 12 seconds and take six seconds to recharge.
+
+**S+U** swaps Madara with the blue-highlighted shadow for 5 Chakra, even during a combo. Up close or under attack, he takes the shadow farthest from his rival. At range he takes the closer one. The swap recharges in 1.5 seconds.
+
+Madara sees his own shadows. Only Sasuke can see an opponent’s shadows. On a shared local screen they appear only for Madara versus Sasuke. Both players need 3.22 or later for half-damage shadows online. A 3.21 room uses 1 HP per shadow hit. A 3.20 room uses four jab-only shadows. A 3.19 room keeps the original pair. Earlier versions keep their previous roster.
+
+Use **U** for a Truth-Seeking Orb, **I** for Majestic Flame, **W+I** for Limbo Assault and **S+I** for Heavenfall. During Limbo Assault, three active shadows flank the rival as Madara charges in. The fourth stays back.
 
 ## Combat balance in 3.18
 
-Both players need **3.18 or later** online. If a friend has an older build, the match uses that build’s rules for both players.
+The 3.18 balance changes apply when both players use **3.18 or later** online. If a friend has an older build, the match uses that build’s rules for both players.
 
 - **Minato** recovers from **W+U** on frame 32, seven frames sooner. If Ultra Instinct, Kamui phasing or Itachi’s **E** double intercepts a Flash Dance slash, the defender loses an extra 12 Ki or Chakra. The spent kunai returns once with the time it had left. A retry still costs 3 Chakra.
 - **Whis** automatically counters the seventh clean hit for 1.54 HP. Ultra Instinct costs 1.2 Ki per second plus 8 Ki for each new dodge. Dodging a Flash Dance slash costs 20 Ki in total on top of the hold cost.
@@ -92,7 +102,7 @@ Use **3.8 or later on both Macs** for these rules online. Earlier rooms keep the
 - **Itachi W+U** spends 15 chakra at any distance, even during a combo. Your rival locks onto a copy of themselves for 0.8 seconds. Hits on the copy immediately reflect half damage in 3.18 and full damage in 3.8–3.17. The last hit knocks them back when the copy vanishes. Move or attack freely while it lasts.
 - **Facing Itachi**, stop attacking when you see your copy. A shot already in flight can still hit it. If nothing connects, you take no damage or stun from the mirror.
 - **W+O** now throws Itachi's ricocheting shuriken. On a controller, use Up+X for the mirror and Up+RB for the spread.
-- **Hold M** while moving or standing on the ground to charge. All five fighters regain 20 energy per second after a quarter-second warmup. Local player two uses 7. On a controller, hold LB.
+- **Hold M** while moving or standing on the ground to charge. All six fighters regain 20 energy per second after a quarter-second warmup. Local player two uses 7. On a controller, hold LB.
 
 ## Orange-mask Obito
 
@@ -115,7 +125,7 @@ Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** fir
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.18
+## Cypress Falls playtest 3.22
 
 Choose Cypress Falls or Fire Court in the Arena row. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -143,12 +153,12 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 - Hold **E** to defend on the move. Itachi leaves a double his rival can hit while he slips behind them. Release **E** to reveal his true position and health.
 - As Itachi, tap **S+U** to enter or leave crow flight, **I** for Amaterasu, **W+I** for Tsukuyomi or **S+I** for Susanoo. Tsukuyomi holds the target for up to three seconds. Sasuke can break free with **Q**. Follow up with your own attacks to deal damage.
-- All five fighters have longer, lower-damage combos. Try **J J J** with Itachi or **J J J J** with another fighter. Continue with **J**, **W+J** or **S+J**, then tap **J** three more times.
+- All six fighters have longer, lower-damage combos. Try **J J J** with Itachi or **J J J J** with another fighter. Continue with **J**, **W+J** or **S+J**, then tap **J** three more times.
 - Hold **M** while moving or standing to recharge. Press **R** in Training to practice with a normal energy meter.
 
 ## Start playing
 
-1. Download the 3.18 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.22 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -190,7 +200,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.18 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.22 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

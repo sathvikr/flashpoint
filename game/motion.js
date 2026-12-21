@@ -535,6 +535,13 @@
         -0.54 + 0.37 * release,
       ];
       p.right = [0.09 - 0.18 * settle, -0.25 - 0.53 * settle, -0.24 - 0.091 * lead, 0.23];
+    } else if (id === 5) {
+      p.turn = 0.04 - 0.38 * lead + 0.26 * settle;
+      p.head = 0.16 - 0.27 * lead + 0.11 * settle;
+      p.left = [-0.11 - 1.23 * lead + 0.66 * settle, -0.84 - 0.45 * lead, 0.39 + 0.24 * lead, 0.26];
+      p.right = [-0.14, -1.19 - 0.26 * lead, -0.52, 0.33];
+      p.staff = 0.12 - 0.44 * lead + 0.32 * settle;
+      p.bank = 0.07 + 0.18 * lead;
     } else if (id === 4) {
       // The hand closes on the last ripple. Follow it with the mask.
       p.height = 0.86 + 0.036 * settle + 0.006 * breath;
@@ -2227,6 +2234,24 @@
       p.stamp = ease(37, 43, t);
       p.strike += p.stamp;
       p.stampGap = 0.154;
+    } else if (f.id === 5) {
+      p.height += 0.093 * load - 0.15 * drive;
+      p.turn += 0.39 * load - 0.91 * drive;
+      p.waist = 0.48 * p.turn;
+      p.pitch += 0.29 * drive - 0.19 * load;
+      p.drive += 0.131 * drive;
+      p.left = [
+        -1.42 - 0.69 * load + 1.12 * drive,
+        -0.51 - 0.51 * load + 0.74 * drive,
+        0.28,
+        -0.11,
+      ];
+      p.right = [0.21 + 0.48 * motion, -1.18, -0.6, 0.21];
+      p.staff = -0.14 - 0.72 * motion;
+      p.bank = 0.34;
+      p.strike = 1;
+      p.leftHit = true;
+      p.heightTarget = 1.18 + 0.49 * load - 0.86 * drive;
     } else {
       // The shoulder hauls the rival into Kamui, holds them at the apex
       // and throws the weight down into the leading leg.
@@ -2505,6 +2530,112 @@
       }
     }
   }
+  // Madara keeps the ring staff in his right hand. The free hand casts
+  // from a low guard and follows the eyes through the impact.
+  function sagePose(p, f, b, clock, t) {
+    const m = f.mode,
+      wave = sin(clock.seconds * 2.25);
+    if (!['idle', 'run', 'step', 'fan', 'super', 'nova', 'barrage', 'shot', 'guard'].includes(m))
+      return false;
+    p.height = 0.904 + 0.008 * wave;
+    p.waist = -0.15;
+    p.turn = -0.24 + 0.024 * wave;
+    p.head = 0.018 * wave;
+    p.pitch = 0.028 + 0.012 * wave;
+    p.left = [-0.07 - 0.037 * wave, -0.48, 0.29, -0.05];
+    p.right = [-0.065, -1.36 + 0.06 * wave, -0.49, 0.25];
+    p.stepL = [0.113, 0, 0.096];
+    p.stepR = [-0.152, 0, -0.092];
+    p.staff = -0.047 + 0.019 * wave;
+    p.bank = 0.076;
+    if (m === 'idle' || m === 'run') {
+      if (b.portrait) {
+        p.turn = 0.04;
+        p.waist = 0.105;
+        p.left = [-0.36, -0.68, 0.39, 0.37];
+        p.gaze = 0.14;
+        p.head = 0.09;
+      }
+      return true;
+    }
+    if (m === 'guard') {
+      p.height = 0.774;
+      p.turn = -0.51;
+      p.waist = -0.29;
+      p.pitch = 0.17;
+      p.right = [-0.91, -1.51, -0.23, -0.06];
+      p.left = [-0.62, -1.92, 0.35, 0.18];
+      p.bank = -1.01;
+      p.staff = -0.1;
+      p.staffYaw = 0.33;
+      p.stepL[0] = 0.29;
+      p.stepR[0] = -0.34;
+      return true;
+    }
+    const wind = b.cut ? ease(0.08, 0.79, clock.charge) : 1;
+    const release = ease(f.contactTick - (m === 'nova' ? 12 : 6), f.contactTick, t);
+    const follow = ease(f.contactTick, f.contactTick + 7, t);
+    p.recover = ease(f.move[1] + 2, f.move[2] - 1, t);
+    p.left = [-0.41 - 0.38 * wind, -1.4 - 0.61 * wind, 0.45, -0.18];
+    p.turn = -0.44 - 0.25 * wind;
+    p.height -= 0.055 * wind;
+    p.right[0] += 0.28 * wind;
+    p.head = 0.12 * wind;
+    if (m === 'step' || m === 'fan') {
+      p.seal =
+        (m === 'fan' ? ease(0, 4, t) : 1) *
+        (1 - ease(m === 'fan' ? 10 : 0, m === 'fan' ? 19 : 9, t));
+      p.sealHeight = 0.123 + 0.033 * wave;
+      p.turn = -0.216 + 0.108 * release;
+      p.head = 0.18 - 0.21 * release;
+      p.left = [-0.66 - 0.73 * release, -1.86 + 1.51 * release, 0.23 + 0.39 * release, 0.19];
+      p.pitch += 0.104 * release;
+    } else if (m === 'nova') {
+      // Raise the open hand above the brow, then drive it down as the meteor lands.
+      const arc = sin(PI * release);
+      p.height += 0.05 * wind - 0.193 * release;
+      p.pitch = -0.159 * wind + 0.61 * release;
+      p.turn = -0.34 + 0.88 * release;
+      p.left = [
+        -1.21 - 1.59 * wind + 2.58 * release,
+        -0.42 + 0.25 * release,
+        0.32 + 0.31 * arc,
+        -0.11,
+      ];
+      p.right = [0.23 + 0.31 * release, -1.05, -0.49, 0.31];
+      p.stepL[0] = 0.18 + 0.24 * release;
+      p.drive = 0.142 * release;
+      p.staff = -0.27 - 0.32 * release;
+      p.head = -0.31 * wind + 0.52 * release;
+    } else if (m === 'barrage') {
+      const dash = ease(6, 11, t) * (1 - follow);
+      p.height -= 0.179 * dash;
+      p.turn = 0.34 * wind - 1.19 * release;
+      p.waist = 0.43 * p.turn;
+      p.pitch = 0.14 + 0.58 * dash;
+      p.head = -0.29 * dash;
+      p.left = [0.45 - 2.18 * release, -1.2 + 0.96 * release, 0.43 - 0.27 * release, 0.12];
+      p.right = [0.34 + 0.63 * dash, -0.47, -0.72, 0.16];
+      p.stepL = [0.297 + 0.13 * dash, 0.135 * dash, 0.12];
+      p.stepR = [-0.46, 0, -0.175];
+      p.staff = -1.24 * dash;
+      p.bank = 0.38;
+      p.leftHit = true;
+      p.strike = release * (1 - follow);
+      p.heightTarget = 1.14;
+    } else {
+      p.turn = 0.25 * wind - 0.88 * release;
+      p.pitch = 0.09 + 0.25 * release;
+      p.waist = 0.34 * p.turn;
+      p.drive = 0.15 * release;
+      p.stepL[0] = 0.28 + 0.08 * release;
+      p.left = [-0.33 - 1.26 * release, -1.85 + 1.68 * release, 0.41 - 0.29 * release, -0.21];
+      p.staff = -0.4 * release;
+      p.head = 0.09 * wind - 0.15 * release;
+    }
+    return true;
+  }
+
   function evaluate(f, b, clock, t) {
     const w = f.id === 1,
       state = f.mode,
@@ -2579,6 +2710,7 @@
       chainPose(p, f, t);
       return p;
     }
+    if (f.id === 5 && sagePose(p, f, b, clock, t)) return p;
     if (f.id === 4 && obitoPose(p, f, b, clock, t)) return p;
     if (f.id === 3 && itachiPose(p, f, b, clock, t)) return p;
     if (f.id === 3 && state === 'run') {
@@ -2869,7 +3001,7 @@
         guardSteps(p, f, b, clock, join);
         p.crossStep = p.striding;
       }
-      if (f.mode === 'guard' && (f.id === 0 || f.id === 2)) {
+      if (f.mode === 'guard' && (f.id === 0 || f.id === 2 || f.id === 5)) {
         const brace = ease(0, 8, f.stun || 0);
         p.pitch += 0.09 * brace;
         p.turn += 0.13 * brace;
@@ -2882,7 +3014,8 @@
     if (b.intro && b.kind !== 2 && b.round === 1) salute(p, f, frame);
     if (!b.cut && !b.portrait && !b.rewind) fitStrike(p, f, b.p[0] === f ? b.p[1] : b.p[0], time);
     // Turn the display model into the sun. Combat always uses the battle axis.
-    if (b.portrait && f === b.p[0]) r.root.rotation.y = [-0.73, 0.09, -0.36, -0.22, -0.27][f.id];
+    if (b.portrait && f === b.p[0])
+      r.root.rotation.y = [-0.73, 0.09, -0.36, -0.22, -0.27, -0.32][f.id];
     else {
       const turn = turnRoot(r.root, f, b, dt, reset);
       if (!b.intro && !f.tsuku && !p.crossStep && (f.mode === 'run' || f.mode === 'idle'))

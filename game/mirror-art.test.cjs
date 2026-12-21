@@ -79,7 +79,7 @@ for (const [id, move] of [
       assert.equal(rigs[3].root.visible, seat === 1);
       assert.equal(rigs[3].shadow.visible, seat === 1);
       if (seat === 0) assert.ok(rigs[3].contact.every(({ spot }) => !spot.visible));
-      assert.ok(!rigs[5].root.visible);
+      assert.ok(!rigs.extra.root.visible);
       assert.notEqual(reflection.bones.head, rigs[id].bones.head);
       if (id !== 4)
         assert.notEqual(
@@ -129,7 +129,7 @@ test('A visible W+U target never exposes Itachi’s hidden E body to the attacke
     b.localSeat = seat;
     Stage.draw(b, 0.5);
     const { rigs } = Stage.view;
-    assert.equal(rigs[5].root.visible, seat === 0);
+    assert.equal(rigs.extra.root.visible, seat === 0);
     assert.ok(rigs[0].root.visible && rigs.mirror.root.visible);
     assert.equal(rigs[3].root.visible, seat === 0);
   }
@@ -137,7 +137,7 @@ test('A visible W+U target never exposes Itachi’s hidden E body to the attacke
   b.endMirror();
   Stage.draw(b);
   assert.equal(reflection.root.visible, false);
-  assert.equal(Stage.view.rigs[5].root.visible, false);
+  assert.equal(Stage.view.rigs.extra.root.visible, false);
   assert.equal(Stage.view.rigs[3].root.visible, true);
 });
 
@@ -166,14 +166,14 @@ test('CPU matches, online seats and couch play hide Itachi and his combo clone o
     Stage.draw(b);
     const { rigs } = Stage.view;
     assert.ok(rigs[2].root.visible && rigs.mirror.root.visible);
-    for (const rig of [rigs[3], rigs[5]]) {
+    for (const rig of [rigs[3], rigs.extra]) {
       assert.equal(rig.root.visible, !concealed);
       assert.equal(rig.shadow.visible, !concealed);
       if (concealed) assert.ok(rig.contact.every(({ spot }) => !spot.visible));
     }
     b.endMirror();
     Stage.draw(b);
-    assert.ok(rigs[3].root.visible && rigs[5].root.visible && !rigs.mirror);
+    assert.ok(rigs[3].root.visible && rigs.extra.root.visible && !rigs.mirror);
   }
 });
 
@@ -194,7 +194,7 @@ test('Sasuke cannot see through the mirror with Rinnegan or track the hidden bod
     b.orient();
     Stage.draw(b);
     const { rigs, camera } = Stage.view;
-    assert.ok(!rigs[3].root.visible && !rigs[5].root.visible);
+    assert.ok(!rigs[3].root.visible && !rigs.extra.root.visible);
     assert.ok(rigs.mirror.root.visible && rigs[2].root.visible);
     return [...camera.matrixWorld.elements, camera.fov];
   };

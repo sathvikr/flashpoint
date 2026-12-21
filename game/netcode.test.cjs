@@ -1332,10 +1332,10 @@ test('Forest Eruption tracks a late sidestep in either seat and charges once on 
 });
 
 test('all grabs survive late defensive inputs and an uninterrupted block punish in both seats', () => {
-  for (const id of [0, 1, 2, 3, 4])
+  for (const id of [0, 1, 2, 3, 4, 5])
     for (const seat of [0, 1]) {
       const rival = id ? 0 : 2;
-      const normal = id === 0 || id === 2;
+      const normal = id === 0 || id === 2 || id === 5;
       let tired = false,
         thrown = false;
       const result = play(
@@ -1366,4 +1366,68 @@ test('all grabs survive late defensive inputs and an uninterrupted block punish 
       assert.ok((!normal || tired) && thrown, 'thrower ' + id + ' in seat ' + seat);
       assert.equal(result.battle.p[1 - seat].hp, 93);
     }
+});
+
+test('Limbo positions, swaps and cooldowns belong to the predicted frame', () => {
+  const { battle, NetMatch } = page(5, 2);
+  const match = new NetMatch({ battle, seed, seat: 0 });
+  battle.intro = 0;
+  const owner = battle.p[0];
+  owner.energy = 100;
+  const tick = (press = '') => battle.tick([{ ...idle(), press }, idle()]);
+  tick('fan');
+  for (let i = 0; i < 50; i++) tick();
+  assert.equal(owner.limbo.length, 4);
+  const saved = match.snapshot();
+  const hash = match.checksum();
+  owner.limbo[3].x += 60;
+  assert.notEqual(match.checksum(), hash);
+  owner.limbo.splice(0);
+  match.restore(saved);
+  assert.equal(match.checksum(), hash);
+  assert.equal(owner.limbo.length, 4);
+  const beforeSwap = match.snapshot();
+  const shift = () => {
+    tick('step');
+    for (let i = 0; i < 15; i++) tick();
+    assert.ok(owner.shiftCD > 0);
+    return match.checksum();
+  };
+  const after = shift();
+  match.restore(beforeSwap);
+  assert.equal(match.checksum(), hash);
+  assert.equal(shift(), after);
+});
+
+test('late shadow swaps and guarded dashes match the offline simulation in either seat', () => {
+  for (const owner of [0, 1]) {
+    let swapped = false,
+      guardedDash = false;
+    play(
+      owner ? 2 : 5,
+      (b) => {
+        b.intro = 0;
+        b.score = [1, 1];
+        b.clock = 320;
+        b.p[owner].energy = 100;
+        b.p[1 - owner].hp = 97;
+      },
+      (seat, t) => {
+        if (seat !== owner)
+          return { walk: true, dir: t >= 45 && t < 70 ? 1 : 0, press: t === 173 ? 'shot' : '' };
+        return {
+          walk: true,
+          guard: t >= 115 && t < 145,
+          dir: t === 115 ? 1 : 0,
+          press: { 0: 'fan', 66: 'step', 115: 'guardDash', 190: 'step', 244: 'jab' }[t] || '',
+        };
+      },
+      owner ? 5 : 2,
+      (b) => {
+        if (b.p[owner].shiftCD > 0) swapped = true;
+        if (b.p[owner].mode === 'guardDash') guardedDash = true;
+      },
+    );
+    assert.ok(swapped && guardedDash);
+  }
 });

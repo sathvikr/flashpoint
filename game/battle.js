@@ -4,8 +4,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(v, b)),
   lerp = (a, b, k) => a + (b - a) * k;
 const sign = (x) => (x < 0 ? -1 : 1),
   random = (n) => Math.random() * n;
-const names = ['Minato', 'Whis', 'Sasuke', 'Itachi', 'Obito'],
-  colors = ['#ffbf38', '#70efff', '#ae92ff', '#f05356', '#ff9343'];
+const names = ['Minato', 'Whis', 'Sasuke', 'Itachi', 'Obito', 'Madara'],
+  colors = ['#ffbf38', '#70efff', '#ae92ff', '#f05356', '#ff9343', '#c0afff'];
 const meterName = (id) => (id === 1 ? 'Ki' : 'Chakra');
 const GRAB_CONTACT = 10,
   GRAB_END = 27;
@@ -28,6 +28,7 @@ const movement = [
   { run: 9.25, dash: 44, retreat: 34 },
   { run: 9.25, dash: 46, retreat: 34 },
   { run: 9.25, dash: 46, retreat: 34 },
+  { run: 9.1, dash: 46, retreat: 34 },
 ];
 const STAGE_HALF = 1480,
   START_X = 417,
@@ -93,6 +94,11 @@ const KI_COST = {
   susanoo: 75,
   kirin: 50,
 };
+const LIMBO_RESERVE = 1,
+  LIMBO_DURATION = 12 * 60,
+  LIMBO_RECHARGE = 6 * 60,
+  SHIFT_RECOVERY = 90;
+const LIMBO_COST = { fan: 25, step: 5 };
 const KIRIN_TICKS = 360,
   KIRIN_RADIUS = 221;
 const enders = { brand: 'burial', lift: 'fireball', snare: 'planet' };
@@ -187,13 +193,16 @@ const riftCost = (f, key, realm) =>
 const vanished = (f) => !!(f.flight || f.riftEscape);
 const outOfReach = (f) => !!(f.phaseTicks || f.riftEscape);
 const costOf = (id, key) =>
-  id === 4
-    ? RIFT_COST[key]
-    : id === 3 && key === 'nova'
-      ? 75
-      : id === 3 && key === 'super'
-        ? 25
-        : KI_COST[key];
+  id === 5
+    ? (LIMBO_COST[key] ?? KI_COST[key])
+    : id === 4
+      ? RIFT_COST[key]
+      : id === 3 && key === 'nova'
+        ? 75
+        : id === 3 && key === 'super'
+          ? 25
+          : KI_COST[key];
+const lightFollow = { jab: 'kick', kick: 'cross', cross: 'finish' };
 const chainTiming = [6, 10, 26, 260, 4, 0];
 const endTiming = [11, 13, 35, 290, 12, 0];
 const kits = [
@@ -281,6 +290,22 @@ const kits = [
     absorb: [11, 14, 32, 214, 0, 3],
     nova: [20, 29, 48, 550, 38, 0],
   },
+  {
+    ...extensions,
+    jab: [5, 8, 18, 171, 7, 5],
+    kick: [8, 12, 26, 211, 8, 5],
+    cross: [7, 10, 23, 235, 7, 5],
+    finish: [9, 12, 31, 248, 10, 5],
+    heavy: [14, 18, 37, 277, 15, 7],
+    rise: [8, 11, 29, 235, 8, 6],
+    air: [5, 10, 22, 213, 8, 5],
+    shot: [7, 8, 25, 0, 7, 0],
+    fan: [10, 10, 24, 0, 0, 0],
+    step: [1, 1, 11, 0, 0, 0],
+    super: [15, 16, 40, 0, 26, 0],
+    barrage: [19, 21, 44, 253, 25, 0],
+    nova: [28, 31, 57, 250, 34, 0],
+  },
 ];
 // Only these attack profiles changed in 3.18. Keep the original timings
 // and power in kits for matches negotiated with an earlier client.
@@ -290,9 +315,14 @@ const balancedMoves = [
   {},
   { jab: [5, 8, 18, 162, 8, 5], kick: [8, 12, 28, 200, 10, 5] },
   {},
+  {},
 ];
 class Actor {
   constructor(id, x, side) {
+    if (id === 5) {
+      this.limbo = [];
+      this.limboCD = this.shiftCD = 0;
+    }
     if (id === 4) {
       this.phaseTicks = this.riftEscape = 0;
       this.feint = false;
@@ -421,7 +451,7 @@ class Actor {
     return kits[this.id][this.mode];
   }
   get contactTick() {
-    if (this.mode === 'barrage' && this.id !== 3)
+    if (this.mode === 'barrage' && this.id !== 3 && this.id !== 5)
       return this.id === 1 ? pillarHits[this.slice] : flashPasses[this.slice].hit;
     return this.move?.[0] ?? 0;
   }
@@ -554,6 +584,9 @@ class Battle {
     this.arcDash = true;
     this.flashPriority = true;
     this._balance318 = true;
+    this.limboFour = true;
+    this.limboCombat = true;
+    this.limboHalfDamage = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -658,6 +691,7 @@ class Battle {
   }
   blockedPower(f, key) {
     if (!f.suppressed) return false;
+    if (f.id === 5) return ['fan', 'step', 'barrage'].includes(key);
     if (f.id === 4)
       return (
         key === 'fan' || key === 'step' || (!this.realm && ['barrage', 'absorb'].includes(key))
@@ -867,7 +901,7 @@ class Battle {
       face = this.direction(a, b),
       attack = b.move,
       lv = double ? 1 : this.level;
-    // Double decisions run on both peers and must replay from the match seed.
+    // Double and Limbo decisions run on both peers and replay from the match seed.
     const pick = (n = 1) => (double ? this.roll(n) : random(n));
     let press = '';
     const neutral = { dir: 0, depth: 0, press: '' };
@@ -905,6 +939,27 @@ class Battle {
       const key = a.id === 1 ? 'nova' : 'super';
       const cost = a.id === 1 ? REWIND_COST : costOf(a.id, key);
       if (a.energy < cost && a.energy + 20 >= cost) return { ...neutral, press: key };
+    }
+    if (a.id === 5 && !a.suppressed && !this.realm) {
+      const s = this.limboTarget(a, b);
+      if (
+        s &&
+        !a.shiftCD &&
+        a.energy >= LIMBO_COST.step &&
+        ((a.mode === 'hit' && a.stun === 7 && pick() < 0.24 + lv * 0.22) ||
+          (!a.move && !a.stun && d > 550 && separation(s, b) < 200))
+      )
+        return { ...neutral, press: 'step' };
+      if (
+        !s &&
+        !a.limboCD &&
+        !a.move &&
+        !a.stun &&
+        d > 395 &&
+        a.energy >= LIMBO_COST.fan &&
+        a.wait <= 1
+      )
+        return { ...neutral, press: 'fan' };
     }
     if (this.gravityKit && a.id === 2) {
       if (a.mode === 'pull' && a.connected && a.t === 15 && !a.ttl)
@@ -1069,6 +1124,8 @@ class Battle {
                 : pick() < 0.5
                   ? 'super'
                   : 'barrage';
+        else if (a.id === 5)
+          press = d < 890 && a.limbo.length ? 'barrage' : pick() < 0.5 ? 'nova' : 'super';
         else if (a.id === 3)
           press =
             a.energy >= 75 && d < 460
@@ -1364,8 +1421,8 @@ class Battle {
     }
     // The middle shot still tracks the full initial line. The outer
     // blades diverge across the floor and stick at staggered distances.
-    const vortex = a.id === 4 && mode === 'super';
-    const speed = mode === 'blackfire' ? 26 : vortex ? 31 : [40, 26, 34, 37, 43][a.id];
+    const vortex = (a.id === 4 || a.id === 5) && mode === 'super';
+    const speed = mode === 'blackfire' ? 26 : vortex ? 31 : [40, 26, 34, 37, 43, 37][a.id];
     const slope = clamp((b.y + 137 - y) / Math.max(90, range), -0.55, 0.55);
     const angles = mode !== 'fan' ? [0] : a.id ? [-0.235, 0, 0.235] : [-0.76, -0.34, 0, 0.34, 0.76];
     for (const theta of angles) {
@@ -1390,6 +1447,7 @@ class Battle {
         assist,
         owner: a,
         mode,
+        ...(a.id === 5 && vortex ? { type: 'vortex' } : {}),
         ...(a.id === 4 ? { type: vortex ? 'vortex' : 'lance', feint: !!a.phaseTicks } : {}),
         ...(shuriken ? { shuriken } : {}),
         ...(this.illusoryDouble && a.veil ? { illusory: true } : {}),
@@ -2101,6 +2159,367 @@ class Battle {
       a.vx = a.face * clamp((separation(a, b) - 112) / (hit + 1 - a.t), 0, 36);
     }
   }
+  // Shadows are separate from the two hitboxes, camera and assist slots.
+  // Their late decisions and fixed swing direction are part of the match
+  // state, so both seats see the same misses after rollback.
+  summonLimbo(a) {
+    const axis = this.attackAxis(a);
+    const make = (forward, across, wait) => {
+      const along = forward * a.face;
+      const x = onStage(a.x + axis.x * along - axis.z * across);
+      const z = depthLimit(a.z + axis.z * along + axis.x * across);
+      return {
+        x,
+        y: 0,
+        z,
+        lastX: x,
+        lastZ: z,
+        ax: axis.x * a.face,
+        az: axis.z * a.face,
+        face: a.face,
+        mode: 'idle',
+        t: 0,
+        life: LIMBO_DURATION,
+        wait,
+        goalX: x,
+        goalZ: z,
+      };
+    };
+    a.limbo = [make(155, -125, 10), make(-365, 220, 26)];
+    if (this.limboFour) a.limbo.push(make(100, 185, 18), make(-95, -255, 30));
+    Sound.play('warp', this.pan(a.x));
+  }
+  limboTarget(a, b) {
+    if (!a.limbo?.length || a.suppressed || this.realm || a.tsuku || a.phantom) return null;
+    const retreat = separation(a, b) < 315 || this.swapPressure(a, b);
+    const distance = (s) => (retreat ? 1 : -1) * separation(s, b);
+    return a.limbo.reduce((best, s) => (distance(s) > distance(best) ? s : best));
+  }
+  shiftLimbo(a, b) {
+    const s = this.limboTarget(a, b);
+    if (!s || a.shiftCD || a.energy < LIMBO_COST.step) {
+      this.refuse(
+        a,
+        !s
+          ? this.realm
+            ? 'OUTSIDE KAMUI'
+            : 'NO SHADOW'
+          : a.shiftCD
+            ? 'SHIFT RECHARGING'
+            : this.needMeter(a, LIMBO_COST.step),
+      );
+      return false;
+    }
+    if (a.mode === 'hit') this.breakCombo(b);
+    if (this.limboCombat && this.limboFour) {
+      this.resetLimboAttack(s);
+      s.regroup = 8;
+    }
+    a.energy -= LIMBO_COST.step;
+    a.shiftCD = SHIFT_RECOVERY;
+    // Swap the bodies. The shadow left behind cannot finish a buffered
+    // punch on the very frame that the caster escapes a combo.
+    const { x, y, z } = a;
+    a.set('step');
+    this.swapEffect(a, a, s);
+    a.x = a.lastX = s.x;
+    a.z = a.lastZ = s.z;
+    a.y = a.lastY = s.y;
+    a.travelYaw = a.reaction = null;
+    a[footwork] = null;
+    a.vx = a.vy = a.vz = a.stun = a.flash = a.ttl = a.link = a.combo = a.noticeTime = 0;
+    a.trail.length = a.followUps.length = 0;
+    a.inv = 8;
+    a.warpFrom = x;
+    a.warpFromY = y;
+    a.warpFromZ = z;
+    a.hidden = BLINK_TICKS;
+    Object.assign(s, {
+      x,
+      y,
+      z,
+      lastX: x,
+      lastZ: z,
+      mode: 'idle',
+      t: 0,
+      wait: this.limboFour && s === a.limbo[LIMBO_RESERVE] ? 2 : 30,
+      goalX: x,
+      goalZ: z,
+    });
+    this.orient();
+    a.face = this.direction(a, b);
+    Sound.play('warp', this.pan(a.x));
+    return true;
+  }
+  // Meet from three directions. At a wall, fan out on the playable side
+  // instead of clamping two attackers onto the same point in the corner.
+  limboFlank(a, target, i) {
+    const wallX = Math.abs(target.x) > STAGE_HALF - 115;
+    const wallZ = Math.abs(target.z) > STAGE_DEPTH - 115;
+    const axis = this.attackAxis(a);
+    let x = -axis.x * a.face,
+      z = -axis.z * a.face;
+    if (wallX || wallZ) {
+      const scale = wallX && wallZ ? Math.SQRT1_2 : 1;
+      x = wallX ? -sign(target.x) * scale : 0;
+      z = wallZ ? -sign(target.z) * scale : 0;
+    }
+    const side = i === 0 ? 0 : i === 2 ? 1 : -1;
+    const corner = wallX && wallZ;
+    const front = !side ? 110 : corner ? 77 : 0;
+    const across = side * (corner ? 77 : 110);
+    return {
+      x: onStage(target.x + x * front - z * across),
+      z: depthLimit(target.z + z * front + x * across),
+      tolerance: corner ? 20 : 65,
+    };
+  }
+  resetLimboAttack(s) {
+    s.assault = s.connected = s.used = s.follow = false;
+    s.cd = s.defend = s.regroup = 0;
+  }
+  limboContact(a, target, s, reach) {
+    // The shortest light-to-light link takes 14 ticks with hit-stop.
+    // Overlapping CPUs must still leave time to guard between impacts.
+    if (
+      this.limboCombat && this.limboFour && !s.assault &&
+      target.reaction?.attack === 'limbo' && this.time - target.reaction.at < 14
+    )
+      return null;
+    const dx = target.x - s.x,
+      dz = target.z - s.z;
+    if (
+      dx * s.ax + dz * s.az < 0 ||
+      Math.hypot(dx, dz) > reach ||
+      Math.abs(dx * s.az - dz * s.ax) >= 67 ||
+      target.y >= 95 ||
+      target.stun ||
+      target.inv ||
+      target.tsuku ||
+      target.mode === 'down' ||
+      this.stop ||
+      this.hasFlashPriority(target)
+    )
+      return null;
+    // Source the contact from the shadow, without consuming Madara's own
+    // attack or extending the stun of a teammate's last hit.
+    // Use the matching attack's power, including the coordinated jab in W+I.
+    const move = this.limboCombat && this.limboFour ? kits[a.id][s.mode] : [12, 12, 30, reach, 3, 0];
+    const result = this.strike(a, target, move, 'limbo', null, s);
+    return result === 'hit' || result === 'blocked';
+  }
+  startLimboStrike(s, target, mode) {
+    const d = separation(s, target);
+    if (d > 1) {
+      s.ax = (target.x - s.x) / d;
+      s.az = (target.z - s.z) / d;
+    }
+    s.face = this.direction(s, target);
+    s.mode = mode;
+    s.t = 0;
+    s.used = s.connected = s.follow = false;
+  }
+  fightLimbo(a, target, s, i) {
+    if (s.regroup) {
+      s.regroup--;
+      return;
+    }
+    if (s.cd) s.cd--;
+    const move = kits[5][s.mode];
+    const gap = separation(s, target);
+    const dash = s.mode === 'dash';
+    if (!dash) {
+      // The same Normal CPU as an attacking double makes the reads, including
+      // hit confirms. No meter, inventory or second summon belongs to a shadow.
+      const mind = {
+        ...s, id: 5, energy: 0, illusion: 0, move, followUps: [], ttl: s.follow ? 1 : 0,
+      };
+      const { press, guard } = this.ai(mind, target, true);
+      s.wait = mind.wait;
+      s.defend = mind.defend;
+      if (move) {
+        if (!s.used && s.t >= move[0] && s.t <= move[1]) {
+          const contact = this.limboContact(a, target, s, move[3]);
+          s.connected = contact === true;
+          s.used = contact !== null || s.t === move[1];
+        }
+        const next = lightFollow[s.mode];
+        if (next && s.connected && press === 'jab') s.follow = true;
+        if (s.follow && s.t > move[1] && gap < kits[5][next][3] && target.mode !== 'down') {
+          this.startLimboStrike(s, target, next);
+        } else if (s.t >= move[2]) {
+          s.mode = 'idle';
+          s.t = 0;
+          s.wait = 10 + Math.floor(this.roll(15));
+          s.used = s.connected = s.follow = false;
+        }
+        return;
+      }
+      const flank = this.limboFlank(a, target, i);
+      const span = separation(s, flank);
+      if (
+        (press === 'jab' || press === 'heavy') &&
+        gap <= kits[5][press][3] &&
+        span < flank.tolerance &&
+        target.mode !== 'down' &&
+        target.y < 100
+      ) {
+        this.startLimboStrike(s, target, press);
+        return;
+      }
+      if (guard || target.mode === 'down') {
+        if (s.mode !== 'idle') s.t = 0;
+        s.mode = 'idle';
+        return;
+      }
+      // Close the gap in the assigned lane. Ranged decisions become an
+      // approach instead of spawning invisible projectiles.
+      s.goalX = flank.x;
+      s.goalZ = flank.z;
+      if (!s.cd && span > 255 && ['dash', 'shot', 'fan'].includes(press)) {
+        s.mode = 'dash';
+        s.cd = 28;
+        s.t = 0;
+      }
+    }
+    // A dash commits to the chosen point. A sidestep can leave it behind.
+    const x = s.goalX - s.x,
+      z = s.goalZ - s.z,
+      distance = Math.hypot(x, z);
+    if (dash && (s.t >= 11 || distance <= 2)) {
+      s.mode = 'idle';
+      s.t = 0;
+      s.wait = 1;
+      return;
+    }
+    if (s.mode !== 'dash') {
+      const mode = distance > 2 ? 'run' : 'idle';
+      if (s.mode !== mode) s.t = 0;
+      s.mode = mode;
+    }
+    if (distance <= 2) return;
+    const stride = Math.min(distance, s.mode === 'dash' ? movement[5].dash : movement[5].run * 0.78);
+    s.ax = x / distance;
+    s.az = z / distance;
+    s.x += s.ax * stride;
+    s.z += s.az * stride;
+    s.face = this.direction(s, target);
+  }
+  advanceLimbo(a, b) {
+    if (!a.limbo.length) return;
+    const target = this.targetFor(a, b);
+    const paused =
+      a.suppressed || this.realm || vanished(b) || a.tsuku || a.phantom || !a.hp || !b.hp;
+    for (const [i, s] of a.limbo.entries()) {
+      s.life--;
+      s.t++;
+      s.lastX = s.x;
+      s.lastZ = s.z;
+      s.y = Math.max(0, s.y - 10);
+      if (paused || s.y > 0) {
+        if (this.limboCombat && this.limboFour) this.resetLimboAttack(s);
+        s.mode = 'idle';
+        s.wait = 20;
+        s.goalX = s.x;
+        s.goalZ = s.z;
+        continue;
+      }
+      if (this.limboCombat && this.limboFour && i !== LIMBO_RESERVE && !s.assault) {
+        this.fightLimbo(a, target, s, i);
+        continue;
+      }
+      const dx = target.x - s.x,
+        dz = target.z - s.z;
+      const d = Math.hypot(dx, dz);
+      const age = LIMBO_DURATION - s.life;
+      // Three attackers and a permanent reserve. In 3.19 rooms the
+      // original two shadows still take turns every three seconds.
+      const lead = this.limboFour ? i !== LIMBO_RESERVE : Math.floor(age / 180) % 2 === i;
+      const pursue = lead && this.limboFour;
+      if (s.mode === 'jab') {
+        if (s.t === 12) this.limboContact(a, target, s, 164);
+        if (s.t >= 30) {
+          if (s.assault) this.resetLimboAttack(s);
+          s.mode = 'idle';
+          s.t = 0;
+          s.wait = lead ? 58 + i * 17 : 1;
+          s.goalX = s.x;
+          s.goalZ = s.z;
+        }
+        continue;
+      }
+      // Use only the last observed position. Once a jab begins, its aim is locked.
+      if (--s.wait <= 0 || (!this.limboFour && age % 180 === 0)) {
+        const ux = d > 1 ? dx / d : a.face * this.axis.x,
+          uz = d > 1 ? dz / d : a.face * this.axis.z;
+        const flank = pursue && this.limboFlank(a, target, i);
+        if (lead && d < 144 && target.y < 100 && (!flank || separation(s, flank) < flank.tolerance)) {
+          Object.assign(s, { mode: 'jab', t: 0, ax: ux, az: uz, face: this.direction(s, target) });
+          continue;
+        }
+        const back = lead ? 98 : 535;
+        const offset = (i ? 1 : -1) * (lead ? 26 : 240);
+        s.goalX = flank ? flank.x : onStage(target.x - ux * back - uz * offset);
+        s.goalZ = flank ? flank.z : depthLimit(target.z - uz * back + ux * offset);
+        // If the wall would pin the reserve next to the opponent, retreat into open space.
+        if (this.limboFour && !lead && Math.hypot(s.goalX - target.x, s.goalZ - target.z) < 445) {
+          s.goalX = target.x - sign(target.x) * 430;
+          s.goalZ = target.z - sign(target.z) * 400;
+        }
+        s.wait = pursue ? 28 + 2 * i : 32 + 9 * i;
+      }
+      const x = s.goalX - s.x,
+        z = s.goalZ - s.z,
+        span = Math.hypot(x, z);
+      const mode = span > 2 ? 'run' : 'idle';
+      if (s.mode !== mode) {
+        s.mode = mode;
+        s.t = 0;
+      }
+      if (span > 2) {
+        s.ax = x / span;
+        s.az = z / span;
+        const stride = Math.min(pursue ? 4.6 : 4, span);
+        s.x += s.ax * stride;
+        s.z += s.az * stride;
+        s.face = this.direction(s, target);
+      }
+    }
+    if (!a.limbo[0].life) {
+      a.limbo = [];
+      a.limboCD = LIMBO_RECHARGE;
+    }
+  }
+  limboAssault(a, b) {
+    const t = a.t,
+      axis = this.attackAxis(a);
+    if (t === 8 && !vanished(b) && !this.realm) {
+      for (const [i, s] of a.limbo.entries()) {
+        if (this.limboFour && i === LIMBO_RESERVE) continue;
+        if (this.limboCombat && this.limboFour) {
+          this.resetLimboAttack(s);
+          s.assault = true;
+        }
+        const side = i ? -1 : 1;
+        const flank = this.limboFour && this.limboFlank(a, b, i);
+        s.x = s.lastX = flank ? flank.x : onStage(b.x - axis.z * side * 110);
+        s.z = s.lastZ = flank ? flank.z : depthLimit(b.z + axis.x * side * 110);
+        const length = Math.max(1, separation(s, b));
+        Object.assign(s, {
+          mode: 'jab',
+          t: flank && i === 2 ? 0 : 2 * side,
+          y: 0,
+          ax: flank ? (b.x - s.x) / length : axis.z * side,
+          az: flank ? (b.z - s.z) / length : -axis.x * side,
+          face: a.face,
+        });
+      }
+    }
+    if (t >= 9 && t <= 19) {
+      a.face = this.direction(a, b);
+      a.vx = a.face * clamp((separation(a, b) - 126) / (20 - t), 0, 66);
+    } else if (t > 19) a.vx = 0;
+  }
   advanceAttack(a, b) {
     const m = a.mode,
       move = a.move,
@@ -2153,7 +2572,20 @@ class Battle {
         if (t <= move[1] && b.mode === 'hit') a.vy = clamp((b.y - a.y + 14) * 0.42, -19, 19);
       }
     }
-    if (ranged.includes(m) && t === move[0] && !(a.id === 4 && m === 'fan')) this.shoot(a, b, m);
+    if (a.id === 5) {
+      if (m === 'fan' && t === move[0]) this.summonLimbo(a);
+      if (m === 'super' && t === move[0]) {
+        this.shoot(a, b, m);
+        Sound.play('fireball', this.pan(a.x));
+      }
+      if (m === 'barrage') this.limboAssault(a, b);
+      if (m === 'nova' && t === move[0]) {
+        this.shake = 12;
+        Sound.play('meteor', this.pan(a.focusPoint.x));
+      }
+    }
+    if (ranged.includes(m) && t === move[0] && !((a.id === 4 || a.id === 5) && m === 'fan'))
+      this.shoot(a, b, m);
     if (a.id === 2) {
       if (a.pursuit && t <= move[0]) {
         a.vx = (a.face * Math.max(0, separation(a, b) - 112)) / (move[0] - t + 1);
@@ -2259,6 +2691,10 @@ class Battle {
   }
   temporalDoOver(a, opponent) {
     this.mirror = null;
+    if (opponent.limbo?.length) {
+      opponent.limbo = [];
+      opponent.limboCD = LIMBO_RECHARGE;
+    }
     if (opponent.id === 4) {
       if (this.realm) this.shiftRealm(opponent, a, false);
       if (opponent.riftAxis) this.endSolo(opponent);
@@ -2659,6 +3095,7 @@ class Battle {
     delete a.sealFallback;
     if (a.mode === 'down' || !a.hp || (!a.id && a.suppressed)) return false;
     const hit = a.mode === 'hit';
+    if (a.id === 5) return this.shiftLimbo(a, b);
     if (a.id === 2 && vanished(b) && kind !== 'selfSwap') {
       this.refuse(a, 'NO TARGET');
       return false;
@@ -3562,7 +3999,7 @@ class Battle {
       Sound.play('warp', this.pan(b.x));
     }
     if (t === 39)
-      Sound.play(['kunai', 'swing', 'swordrush', 'swing', 'heavy'][a.id], this.pan(a.x));
+      Sound.play(['kunai', 'swing', 'swordrush', 'swing', 'heavy', 'heavy'][a.id], this.pan(a.x));
     if (t < THROW_TICKS) return;
     a.set('idle');
     this.strike(a, b, [0, 0, 0, 0, 7, 0], 'throw');
@@ -3778,6 +4215,13 @@ class Battle {
       this.refuse(a, 'NO TARGET');
       key = '';
     }
+    if (a.id === 5 && key === 'fan' && (a.limbo.length || a.limboCD || this.realm)) {
+      this.refuse(
+        a,
+        this.realm ? 'OUTSIDE KAMUI' : a.limbo.length ? 'LIMBO ACTIVE' : 'LIMBO RECHARGING',
+      );
+      key = '';
+    }
     if (a.id === 2 && key === 'fan') {
       if (this.gravityKit) key = 'pull';
       else if (a.storm) key = 'kirin';
@@ -3839,7 +4283,11 @@ class Battle {
       }
       if (key === 'guardDash') {
         a.ttl = 0;
-        if (!dashCooling && (a.id === 0 || a.id === 2) && (a.queuedDir || a.queuedDepth))
+        if (
+          !dashCooling &&
+          (a.id === 0 || a.id === 2 || a.id === 5) &&
+          (a.queuedDir || a.queuedDepth)
+        )
           return this.guardStep(a, b, { dir: a.queuedDir, depth: a.queuedDepth });
         key = '';
       }
@@ -3962,7 +4410,7 @@ class Battle {
         }
       }
       if (basic && key === 'jab') {
-        follow = { jab: 'kick', kick: 'cross', cross: 'finish' }[m];
+        follow = lightFollow[m];
         comboWarp = !a.id && (follow === 'cross' || follow === 'finish');
       }
     }
@@ -4109,6 +4557,11 @@ class Battle {
           Sound.play('charge', this.pan(b.x));
         }
       }
+      if (a.id === 5 && follow === 'fan') {
+        a.energy -= LIMBO_COST.fan;
+        Sound.play('charge', this.pan(a.x));
+      }
+      if (a.id === 5 && follow === 'nova') a.focusPoint = { x: b.x, y: 0, z: b.z };
       if (a.id === 4) {
         a.energy -= riftCost(a, follow, this.realm);
         if (follow === 'nova') {
@@ -4288,7 +4741,9 @@ class Battle {
       return false;
     if (a.id === 3 && (a.mode === 'super' || (a.mode === 'nova' && a.t > 20 && a.t < 31)))
       return false;
-    if (a.id === 4 && a.mode === 'super') return false;
+    if ((a.id === 4 || a.id === 5) && a.mode === 'super') return false;
+    if (a.id === 5 && a.mode === 'nova')
+      return separation(a.focusPoint, b) <= m[3] + margin && b.y < 480;
     if (isForestMove(m)) return inForest(a.focusPoint, b, margin);
     if (a.id === 4 && a.mode === 'nova')
       return separation(a.focusPoint, b) <= 295 + margin && b.y < 265 + margin;
@@ -4483,7 +4938,7 @@ class Battle {
       projected = this.illusoryDouble && !b.veil && (source ? source.illusory : a.veil),
       lingering = mode === 'blaze' && hazard?.age > 1,
       illusion = a.id === 2 && mode === 'nova',
-      zone = mode === 'rift' || mode === 'blaze',
+      zone = mode === 'rift' || mode === 'blaze' || mode === 'limbo',
       smash =
         mode === 'throw' ||
         (mode === 'chain' && a.finisher) ||
@@ -4493,7 +4948,7 @@ class Battle {
         (mode === 'dance' && a.slice !== 3) ||
         (mode === 'super' && a.raijinRoute && a.raijinRoute.index < a.raijinRoute.points.length) ||
         (mode === 'nova' && a.id === 3 && !a.slice) ||
-        (mode === 'barrage' && a.slice !== 3) ||
+        (mode === 'barrage' && a.id !== 5 && a.slice !== 3) ||
         (mode === 'susanoo' && !a.slice),
       superHit = specials.includes(mode) && !flurry,
       dir = shot ? sign(shot.vx * axis.x + shot.vz * axis.z) : this.direction(a, b);
@@ -4607,6 +5062,7 @@ class Battle {
     }
     // Older rooms allow blocking the slow single jab even on an exhausted guard.
     const weakJab = !this.illusoryDouble && this.rinneganBreak && a.veil && mode === 'jab';
+    if (guard && mode === 'limbo') return 'blocked';
     if (guard && !weakJab) {
       b.guard += this.guardKit
         ? superHit
@@ -4697,7 +5153,7 @@ class Battle {
             : 23
           : mode === 'super' && flurry
             ? 7
-            : mode === 'barrage' && superHit
+            : mode === 'barrage' && a.id !== 5 && superHit
               ? 13
               : mode === 'step' && a.tagged
                 ? 14
@@ -4724,10 +5180,14 @@ class Battle {
           : isForestMove(move) && !guard
             ? power
             : power * scale;
-    const scaled =
+    let scaled =
       this.escapeKit && mode === 'dance' && !guard
         ? DANCE_DAMAGE
         : base * (a.combo >= 10 ? 0.75 : a.combo >= 6 ? 0.92 : 1);
+    // Apply the shadow multiplier after normal combo scaling and before the
+    // shared damage cap. Peers running 3.21 still use one HP for any strike.
+    if (mode === 'limbo' && this.limboCombat && this.limboFour)
+      scaled = this.limboHalfDamage ? scaled * 0.5 : 1;
     const extra = projected ? b.illusionExposure || 0 : 0;
     const limit = Math.min(22 - b.exposure - extra, b.tsuku ? 18 - b.captiveDamage - extra : 22);
     const dealt = reflected && this.balance318 ? scaled * 0.5 : scaled;
@@ -4891,9 +5351,14 @@ class Battle {
       b.set('idle');
       b.stun = b.vx = b.vy = b.vz = 0;
     }
+    if (mode === 'limbo' && !launch) {
+      b.stun = this.limboCombat && this.limboFour ? 4 : 6;
+      b.vx = dir * 2;
+    }
     b.flash = guard ? 2 : 5;
     this.stop = shot ? 2 : guard ? 3 : superHit ? 11 : smash ? 8 : flurry ? 3 : 5;
     if (!a.id && !guard && !shot && !superHit && !smash) this.stop = flurry ? 2 : 3;
+    if (mode === 'limbo') this.stop = 2;
     this.shake = guard ? 3 : launch ? 12 : flurry ? 4 : 5;
     if (launch) this.impact = 23;
     if (superHit && !guard && !illusion) {
@@ -4954,6 +5419,7 @@ class Battle {
     impact.attack = mode;
     impact.slice = a.slice;
     Sound.play(guard ? 'block' : launch ? 'heavy' : 'hit', this.pan(b.x));
+    if (mode === 'limbo') return 'hit';
   }
   requestShot() {
     if (this.kind === 2) this.dummyShot = true;
@@ -5101,6 +5567,9 @@ class Battle {
       }
     }
     const obito = a.id === 4 ? a : b.id === 4 ? b : null;
+    const madara = a.id === 5 ? a : b.id === 5 ? b : null;
+    if (madara?.limboCD) madara.limboCD--;
+    if (madara?.shiftCD) madara.shiftCD--;
     if (obito?.kamuiCD) obito.kamuiCD--;
     if (obito?.riftAxis && --obito.riftEscape === 0) this.endSolo(obito);
     if (this.realm && --this.realm === 0) this.shiftRealm(obito, obito === a ? b : a, false);
@@ -5167,6 +5636,7 @@ class Battle {
     // A defensive warp wins over a scripted swap on the same tick in
     // either seat. Whis's time reversal still resolves before both.
     const escapeFirst =
+      (b.id === 5 && b.mode === 'hit' && (b.cancelDir !== null || inputs[1].press === 'step')) ||
       (b.id === 4 && (b.riftEscape || b.cancelDir !== null || inputs[1].press === 'step')) ||
       (b.mode === 'hit' &&
         ((!b.id &&
@@ -5325,6 +5795,7 @@ class Battle {
     if (this.countEvades && this.instinctCounter && whis) this.instinctMiss(opponent, whis);
     this.projectiles();
     this.hazards();
+    if (madara) this.advanceLimbo(madara, madara === a ? b : a);
     if (state) this.advanceGenjutsu(rival, state);
     if (this.guardKit && !this.stop && this.clock && !this.ending) {
       this.tryThrow(a, b);
@@ -5349,6 +5820,7 @@ class Battle {
       this.win = a.hp === b.hp ? -1 : a.hp > b.hp ? 0 : 1;
       if (this.win !== -1) this.score[this.win]++;
       this.ending = 1;
+      for (const f of this.p) if (f.limbo) f.limbo = [];
       this.shots = [];
       for (const f of this.p) delete f.groundSeal;
       if (this.timedKunai) this.anchors = [];

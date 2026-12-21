@@ -30,8 +30,8 @@ function duel(seat, rival, gap = 130, kind = 1) {
 }
 
 test('each pairing persists on reset and rejects invalid or duplicate fighters', () => {
-  for (const a of [0, 1, 2, 3, 4])
-    for (const b of [0, 1, 2, 3, 4]) {
+  for (const a of [0, 1, 2, 3, 4, 5])
+    for (const b of [0, 1, 2, 3, 4, 5]) {
       if (a === b) {
         assert.throws(() => new Battle(1, a, 1, true, b), /distinct/);
         continue;
@@ -40,7 +40,7 @@ test('each pairing persists on reset and rejects invalid or duplicate fighters',
       game.reset();
       assert.deepEqual([game.p[0].id, game.p[1].id, game.rival], [a, b, b]);
     }
-  for (const id of [-1, '1', 5, 0.5])
+  for (const id of [-1, '1', 6, 0.5])
     assert.throws(() => new Battle(1, 2, 1, true, id), /distinct/);
   assert.equal(new Battle(1, 2, 1, true).rival, 0);
 });

@@ -53,7 +53,7 @@ function training(fighter = 0, dummy = fighter === 3 ? 0 : 3) {
       input(key);
       controls[0].up(key);
     }
-    ({wait,tap,back,practice,battle,controls,labels,guides,state:()=>({t,carry,paints,screenName})})
+    ({wait,tap,back,practice,battle,controls,labels,guides,pages,nextFighter,state:()=>({t,carry,paints,screenName})})
   `,
     runtime,
   );
@@ -148,7 +148,7 @@ test('Whis training follows the room’s counter limit and remembers off across 
 });
 
 test('training labels Ki and Chakra consistently with the fight HUD', () => {
-  for (const fighter of [0, 1, 2, 3, 4]) {
+  for (const fighter of [0, 1, 2, 3, 4, 5]) {
     const { practice, labels, tap } = training(fighter);
     const meter = fighter === 1 ? 'Ki' : 'Chakra';
     practice.draw();
@@ -161,7 +161,7 @@ test('training labels Ki and Chakra consistently with the fight HUD', () => {
 
 test('the guide teaches the guard chords, recovery and each fighter’s meter', () => {
   const { guides } = training();
-  const [keys, minato, whis, sasuke, itachi, obito, routes] = guides;
+  const [keys, minato, whis, sasuke, itachi, obito, madara, routes] = guides;
   const pad = guides.at(-1);
   assert.ok(
     keys.rows.some(([label, p1, p2]) => /grab/i.test(label) && p1 === 'E+J' && p2 === '0+1'),
@@ -170,10 +170,36 @@ test('the guide teaches the guard chords, recovery and each fighter’s meter', 
   assert.ok(pad.rows.some(([label, , chord]) => /grab/i.test(label) && chord === 'RT+B'));
   assert.match(routes.tip, /tired/i);
   assert.match(JSON.stringify(whis), /\bKi\b/);
-  for (const page of [minato, sasuke, itachi, obito]) {
+  for (const page of [minato, sasuke, itachi, obito, madara]) {
     assert.match(JSON.stringify(page), /\bChakra\b/);
     assert.doesNotMatch(JSON.stringify(page), /\bKi\b/);
   }
+});
+
+test('selection, guide tabs and training names agree on Madara’s moves', () => {
+  const { guides, pages, nextFighter, battle, practice, labels } = training(5);
+  assert.equal(nextFighter(4, 1, 0), 5);
+  assert.equal(nextFighter(0, -1, 1), 5);
+  assert.equal(nextFighter(4, 1, 5), 0);
+  assert.equal(guides.length, pages.length);
+  const guide = guides[pages.indexOf('Madara')];
+  assert.match(guide.heading, /Madara/);
+  assert.match(guide.tip, /You and Sasuke/);
+  for (const [mode, key, key2] of [
+    ['fan', 'W+U', '↑+4'],
+    ['step', 'S+U', '↓+4'],
+    ['shot', 'U', '4'],
+    ['super', 'I', '5'],
+    ['barrage', 'W+I', '↑+5'],
+    ['nova', 'S+I', '↓+5'],
+  ]) {
+    const [label] = guide.rows.find(([, left, right]) => left === key && right === key2);
+    battle.p[0].set(mode);
+    labels.length = 0;
+    practice.timeline();
+    assert.ok(label.toUpperCase().includes(labels[1]));
+  }
+  assert.match(JSON.stringify(guides[pages.indexOf('Escapes')]), /Limbo Shift/);
 });
 
 test('training timeline distinguishes grab startup, misses, contact and recovery', () => {

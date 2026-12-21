@@ -110,8 +110,22 @@ const practice = {
               ? ARC_TICKS
               : GUARD_DASH_TICKS
             : 0);
+    const action =
+      actor.id === 5 &&
+      {
+        fan: 'Limbo',
+        step: 'Shift',
+        shot: 'Truth-Seeking Orb',
+        super: 'Majestic Flame',
+        barrage: 'Limbo Assault',
+        nova: 'Heavenfall',
+      }[mode];
     const head =
-      mode === 'chain' ? actor.route + ' chain' : mode === 'guardDash' ? 'guard dash' : mode;
+      mode === 'chain'
+        ? actor.route + ' chain'
+        : mode === 'guardDash'
+          ? 'guard dash'
+          : action || mode;
     let phase = 'Free movement';
     if (actor.phaseTicks) phase = 'Kamui  /  no contact';
     else if (battle.cut) phase = 'Windup';
@@ -129,7 +143,7 @@ const practice = {
     brush(-43, -26, 316, 71, '#060b1deb', 61);
     brush(-42, -26, 180, 3, gold, 42);
     txt(this.frozen ? 'HOLD' : 'SLOW', -13, -4, 16, gold, 'left', display, 2, 0.1);
-    txt(head.toUpperCase(), 51, -4, 18, paper, 'left', display, 2, 0.1);
+    txt(head.toUpperCase(), 51, -4, head.length > 15 ? 15 : 18, paper, 'left', display, 2, 0.1);
     txt('F ' + battle.time, 242, -4, 16, '#c9e6ff', 'right', plain, 2);
     if (frames) {
       rect(-13, 14, 147, 6, '#4e587a');

@@ -25,7 +25,7 @@ const { Battle, kits, specials, footwork } = vm.runInContext(
   runtime,
 );
 const { THREE, makeFighter3D, poseFighter, makeDirector } = runtime;
-const rigs = [0, 1, 2, 3, 4].map((id) => {
+const rigs = [0, 1, 2, 3, 4, 5].map((id) => {
   const r = makeFighter3D(id);
   r.head = runtime.makeHead3D(id);
   r.bones.head.add(r.head);
@@ -51,7 +51,7 @@ function animate(b, f, time, dt, reset) {
   );
   return r;
 }
-for (const id of [0, 1, 2, 3, 4]) {
+for (const id of [0, 1, 2, 3, 4, 5]) {
   test(
     'Fighter ' + id + ' keeps a complete skeleton through moves, transitions and portraits',
     () => {
@@ -184,7 +184,7 @@ for (const id of [0, 1, 2, 3, 4]) {
   });
 }
 test('Each fighter plants the free hand to rise and stays down after a knockout', () => {
-  for (const id of [0, 1, 2, 3, 4]) {
+  for (const id of [0, 1, 2, 3, 4, 5]) {
     for (const dt of [1, 0.5]) {
       const b = new Battle(1, id, 1, true),
         f = b.p[0];
@@ -333,7 +333,7 @@ test('staff plants on idle and sword clears the floor through a run, strafe, ret
 });
 
 test('each victory pose stays finite and returns to neutral when a new round starts', () => {
-  for (const id of [0, 1, 2, 3, 4]) {
+  for (const id of [0, 1, 2, 3, 4, 5]) {
     const b = new Battle(2, id, 1, true, (id + 1) % 4);
     b.arrived = 0;
     b.intro = 0;

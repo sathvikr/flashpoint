@@ -96,6 +96,10 @@ function drawFaceMedallion(id) {
     gradient.addColorStop(1, dark);
     return gradient;
   };
+  if (id === 5) {
+    drawMadaraFace(p, ink, fill, wash);
+    return frame;
+  }
   if (id === 4) {
     drawObitoFace(p, ink, fill, wash);
     return frame;
@@ -222,6 +226,70 @@ function drawFaceMedallion(id) {
   fill('#817ca8', 'M24 132L56 76 44 103ZM44 134Q44 186 73 221Q51 183 44 134');
   fill('#b9e2fa', 'M248 53Q250 139 214 224Q246 160 253 60Z');
   return frame;
+}
+
+// Six Paths Madara. The third eye and the two outer horns remain distinct
+// at the medallion's in-fight size as well as on the fighter select screen.
+function drawMadaraFace(p, ink, fill, wash) {
+  p.fillStyle = wash(0, 0, 280, 270, '#514497', '#14132c');
+  p.fillRect(0, 0, 280, 280);
+  fill(
+    wash(0, 66, 0, 250, '#fffffe', '#9cafd2'),
+    'M-5 259L12 189 -9 210 20 143 -6 164 27 85 0 97 46 53 12 47 75 31 52 6 105 17 106 -17 139 10 187 -11 186 11 228 -2 211 30 282 46 253 65 301 112 260 99 292 179 266 159 291 239 251 204 267 291Z',
+    4,
+  );
+  fill(
+    '#687897',
+    'M21 221L44 126 21 161 43 69 92 79 130 245 190 54 219 77 256 199 227 166 264 246Z',
+  );
+  fill('#3f1935', 'M-10 291L22 206 80 180 208 180 275 224 288 296Z', 5);
+  fill('#899ba5', 'M89 159H191L201 221 126 266 80 222Z', 4);
+  fill('#cddcd6', 'M50 110L84 120 81 182 58 169ZM232 104L203 115 205 177 224 165Z', 3);
+  fill(
+    wash(20, 100, 246, 203, '#ffffed', '#b8d1cb'),
+    'M66 76Q142 20 216 76L210 146 195 191 147 228 130 227 82 188 68 146Z',
+    4,
+  );
+  fill(
+    '#8ca3ad',
+    'M66 86L201 78 205 122 192 120 185 95 161 99 134 129 113 93 101 101 94 174 82 143 89 191 76 165Z',
+  );
+  fill('#779198', 'M139 123L138 161 124 171 142 177 150 167 141 161Z');
+  fill('#443447', 'M136 155L134 166 124 170 136 172ZM113 189Q141 185 161 192L141 191 126 193Z');
+  for (const flip of [false, true]) {
+    p.save();
+    if (flip) {
+      p.translate(281, 0);
+      p.scale(-1, 1);
+    }
+    fill('#607385', 'M76 105L122 119 126 125 81 114Z');
+    fill('#f8f7f1', 'M72 119L121 130 124 139Q88 151 72 119Z', 4);
+    for (const [radius, color] of [
+      [12, ink],
+      [10, '#b793ef'],
+      [7, '#563c81'],
+      [5, '#c49bf2'],
+      [3, ink],
+    ]) {
+      p.beginPath();
+      p.arc(101, 134, radius, 0, Math.PI * 2);
+      p.fillStyle = color;
+      p.fill();
+    }
+    fill(ink, 'M64 112Q88 121 124 127L125 134 82 125Z');
+    fill('#758595', 'M83 148L110 153 94 154Z');
+    p.restore();
+  }
+  fill('#f5f2d8', 'M49 15L82 52Q143 56 204 50L234 11 223 102Q147 86 58 108Z', 4);
+  fill('#acb8b5', 'M58 83L157 81 215 73 221 99Q138 83 60 106Z');
+  fill('#65122e', 'M130 88Q137 61 152 74Q173 101 145 115Q127 113 130 88Z', 3);
+  fill('#ff3253', 'M135 91Q140 71 150 80Q166 101 143 110Q134 103 135 91Z');
+  fill(ink, 'M142 91L148 84 153 92 147 104 142 101Z');
+  fill('#fbfaff', 'M105 -14L139 36Q108 75 119 169L99 115 85 69 51 187 57 83 18 124 59 39Z', 3);
+  fill('#bccbe4', 'M90 57L119 16 106 68 116 146Z');
+  fill('#fff', 'M157 15L211 -13 194 38 212 30 190 75 187 44 138 67Z');
+  fill('#270f26', 'M31 204L139 261 244 201 221 285 45 284Z', 4);
+  fill('#eff4ff', 'M-9 220L134 276 94 299H-8ZM105 292L293 200 294 299Z', 4);
 }
 
 function drawObitoFace(p, ink, fill, wash) {
@@ -519,14 +587,16 @@ function duelMeters(b, f, pulse, veil, privateView) {
     const costs =
       f.id === 4
         ? ['fan', 'super', 'nova'].map((key) => riftCost(f, key, b.realm))
-        : [KI_COST.amaterasu, KI_COST.susanoo];
+        : f.id === 5
+          ? [costOf(5, 'fan')]
+          : [KI_COST.amaterasu, KI_COST.susanoo];
     if (f.id === 2 && b.gravityKit) costs.push(KI_COST.pull);
     for (const cost of costs) {
       const x = 94 + 3.57 * cost;
       poly(black, x + 3, 57, x + 6, 57, x - 1, 69, x - 4, 69);
       if (energy >= cost)
         poly(
-          f.id === 4 ? '#ffd197' : cost === KI_COST.amaterasu ? '#ff739b' : '#f4d7ff',
+          f.id === 4 ? '#ffd197' : f.id !== 5 && cost === KI_COST.amaterasu ? '#ff739b' : '#f4d7ff',
           x + 4,
           55,
           x + 1,
@@ -540,13 +610,15 @@ function duelMeters(b, f, pulse, veil, privateView) {
   }
   if (f.id !== 0 && !(f.id >= 3 && f.suppressed)) {
     const cost =
-      f.id === 4
-        ? riftCost(f, 'step', b.realm)
-        : whis
-          ? REWIND_COST
-          : f.id === 3
-            ? FLIGHT_COST
-            : b.swapCost();
+      f.id === 5
+        ? costOf(5, 'step')
+        : f.id === 4
+          ? riftCost(f, 'step', b.realm)
+          : whis
+            ? REWIND_COST
+            : f.id === 3
+              ? FLIGHT_COST
+              : b.swapCost();
     const x = 94 + 3.57 * cost;
     const lit =
       energy >= cost && !(b.kamuiUpdate && f.id === 4 && (f.kamuiCD || b.realm || f.riftEscape));
@@ -812,6 +884,69 @@ function duelGuard(f, side, controls) {
 
 function duelSeconds(ticks) {
   return (Math.ceil(ticks / 6) / 10).toFixed(1) + 's';
+}
+
+// Only the owner gets the clocks. No shadow positions enter the HUD,
+// even when both players share a screen.
+function duelLimbo(f, side, pulse, local, controls, combo, ready) {
+  const count = local ? f.limbo.length : 0;
+  const cost = costOf(5, count ? 'step' : 'fan');
+  const enough = f.energy >= cost;
+  const recharge = count ? f.shiftCD : f.limboCD;
+  const accent = '#e1cfff';
+  const dim = '#b7adc7';
+  const prompt = controls !== null && !recharge && enough;
+  c.save();
+  c.translate(305, 22);
+  if (count) glow(0, 0, 25, '#8749ff', 0.25 + pulse * 0.27, 14);
+  for (let i = 0; i < 2; i++) {
+    c.save();
+    c.translate(i ? 4 : -4, i ? 1 : -1);
+    duelDisk(9, '#110c1d');
+    duelArc(7, 0, tau, i < count ? accent : '#8877ac', 1.6);
+    duelDisk(3.6, i < count ? '#bf91ff' : '#554666');
+    c.restore();
+  }
+  c.restore();
+  let label = 'LIMBO';
+  let shift;
+  if (count) {
+    label += ' ×' + count + '  ' + duelSeconds(f.limbo[0].life);
+    if (recharge) shift = 'SHIFT  ' + duelSeconds(recharge);
+    else if (!enough) shift = 'SHIFT  ' + Math.floor(f.energy) + '/' + cost;
+    else if (ready && !combo && controls !== null)
+      shift = ['S+U', '↓+4', '↓+X'][controls] + '  SHIFT';
+  } else if (local) {
+    if (recharge) label += '  ' + duelSeconds(recharge);
+    else if (!enough) label += '  ' + Math.floor(f.energy) + '/' + cost;
+    else if (prompt && !f.stun) label = ['W+U', '↑+4', '↑+X'][controls] + '  LIMBO';
+  }
+  c.save();
+  c.scale(side, 1);
+  txt(
+    label,
+    324 * side,
+    22,
+    15,
+    count || prompt ? accent : dim,
+    side > 0 ? 'left' : 'right',
+    display,
+    2,
+    0.08,
+  );
+  if (shift)
+    txt(
+      shift,
+      488 * side,
+      22,
+      14,
+      ready ? paper : dim,
+      side > 0 ? 'right' : 'left',
+      display,
+      2,
+      0.08,
+    );
+  c.restore();
 }
 
 // On a shared screen or the rival's display, keep the sigil static.
@@ -1136,7 +1271,7 @@ function duelEscapePrompt(f, controls, side, canChase) {
     ? 'BREAK'
     : f.stun
       ? 'ESCAPE'
-      : ['WARP', 'SHIELD', 'SWAP', 'CROWS', 'ESCAPE'][f.id];
+      : ['WARP', 'SHIELD', 'SWAP', 'CROWS', 'ESCAPE', 'SHIFT'][f.id];
   duelCommand(f, side, key, action, f.id || !canChase ? 413 : 377);
 }
 
@@ -1273,7 +1408,17 @@ function duelSide(b, f, index, pulse) {
   duelMeters(b, perceived, pulse, veil, privateView);
   const combo = !b.ending && !f.tsuku && !f.mindPause && inCombo(f, rival);
   let escape, preview;
-  if (f.id === 4) {
+  if (f.id === 5) {
+    const available = !b.ending && !b.realm && !f.phantom && f.mode !== 'down';
+    escape =
+      available &&
+      !f.suppressed &&
+      f.limbo.length > 0 &&
+      !f.shiftCD &&
+      shown.energy >= costOf(5, 'step');
+    if (f.suppressed) duelGuard(f, side, controls);
+    else duelLimbo(shown, side, pulse, local, available ? controls : null, combo, escape);
+  } else if (f.id === 4) {
     escape =
       !f.suppressed &&
       !f.riftEscape &&
@@ -1333,7 +1478,7 @@ function duelSide(b, f, index, pulse) {
     (rival.phantom || rival.falseSecurity) &&
     !b.seesDeception(rival);
   if (f.suppressed && !b.ending) {
-    const sealed = ['WARP', 'INSTINCT', '', 'JUTSU', 'KAMUI'][f.id] + ' SEALED';
+    const sealed = ['WARP', 'INSTINCT', '', 'JUTSU', 'KAMUI', 'LIMBO'][f.id] + ' SEALED';
     duelGenjutsuTimer(side, sealed, f.suppressed, SUPPRESSION_TICKS);
   } else if (privateTimer) {
     // Keep the name of the deception off the victim’s screen.
@@ -1420,7 +1565,7 @@ function duelSide(b, f, index, pulse) {
     if (action) duelCommand(f, side, ['S+U', '↓+4', '↓+X'][controls], action);
   } else if (combo && controls !== null && escape)
     duelEscapePrompt(f, controls, side, !b.raijinRoutes || (rival.mark && !f.dance));
-  else if (!b.ending && rival.id === 3 && b.piercesGenjutsu(f)) {
+  else if (!b.ending && (rival.id === 3 || rival.id === 5) && b.piercesGenjutsu(f)) {
     // The passive stays active even when Swap is on cooldown. Action prompts take priority.
     duelInk(405, 74, 142, 22, '#190e30ef', 81);
     duelRibbon(405, 74, 6, 22, 5, '#cba9ff');

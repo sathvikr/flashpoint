@@ -22,6 +22,22 @@ function mirrorVictimView(b) {
     (b.kind === 1 || b.p[b.localSeat ?? 0] === b.mirror.target)
   );
 }
+// A single display can reveal Limbo only when both players can see it.
+// CPU and training always use the human player's vision.
+function limboView(b) {
+  if (b.portrait || b.cut || b.film || b.ending || b.solo || b.realm || b.rewind) return null;
+  const owner = b.p.find((f) => f.id === 5);
+  if (!owner) return null;
+  const rival = b.p.find((f) => f !== owner);
+  const viewer = b.kind === 1 ? rival : b.p[b.localSeat ?? 0];
+  if (viewer !== owner && viewer.id !== 2) return null;
+  const ready =
+    viewer === owner &&
+    !owner.shiftCD &&
+    owner.mode !== 'down' &&
+    owner.energy >= costOf(5, 'step');
+  return { owner, rival, preview: ready ? b.limboTarget(owner, rival) : null };
+}
 // Recreate both bodies from the captured attack line. Never move the live
 // combatants or let Sasuke's follow-up change what the victim is watching.
 function phantomView(b, sub = 0) {
@@ -203,6 +219,56 @@ const Stage = (() => {
   }
   let lighting, compose;
   const mirrors = new Map();
+  // The Rinnegan sees the nearest surface of each shadow through a violet
+  // wash. A depth pass keeps a sleeve from showing through its own chest.
+  // Never recolor the real fighter's shared materials or cast a floor shadow.
+  function dressLimbo(rig) {
+    const depth = new T.MeshBasicMaterial({
+      colorWrite: false,
+      transparent: true,
+      side: T.DoubleSide,
+    });
+    depth.forceSinglePass = true;
+    const masks = [];
+    rig.surfaces = [];
+    rig.fade = { value: 0 };
+    rig.own = { value: 0 };
+    rig.puppet = new Actor(5, 0, 1);
+    rig.root.visible = false;
+    if (rig.orbs) rig.root.remove(rig.orbs);
+    rig.root.traverse((mesh) => {
+      if (!mesh.isMesh) return;
+      mesh.castShadow = mesh.receiveShadow = false;
+      const paint = (mesh.material = mesh.material.clone());
+      paint.transparent = paint.forceSinglePass = true;
+      paint.depthWrite = false;
+      rig.surfaces.push(mesh);
+      paint.onBeforeCompile = (shader) => {
+        shader.uniforms.limboFade = rig.fade;
+        shader.uniforms.limboOwn = rig.own;
+        shader.fragmentShader =
+          'uniform float limboFade, limboOwn;\n' +
+          shader.fragmentShader.replace(
+            '#include <opaque_fragment>',
+            `float luma = dot(outgoingLight, vec3(.24,.64,.12));
+             vec3 shadowInk = mix(vec3(.09,.044,.25),vec3(.51,.39,.81),smoothstep(.0,.16,luma));
+             vec3 spirit = mix(shadowInk,vec3(.85,.83,1.15),smoothstep(.16,.72,luma));
+             vec3 chosen = vec3(spirit.r * .47, spirit.b * .92, spirit.b * 1.33);
+             gl_FragColor = vec4(mix(spirit,chosen,limboOwn),limboFade);`,
+          );
+      };
+      if (paint.side === T.BackSide) return;
+      const mask = mesh.isSkinnedMesh
+        ? new T.SkinnedMesh(mesh.geometry, depth)
+        : new T.Mesh(mesh.geometry, depth);
+      if (mesh.isSkinnedMesh) mask.bind(mesh.skeleton, mesh.bindMatrix);
+      mask.frustumCulled = false;
+      rig.surfaces.push(mask);
+      mask.morphTargetInfluences = mesh.morphTargetInfluences;
+      masks.push([mesh, mask]);
+    });
+    for (const [mesh, mask] of masks) mesh.add(mask);
+  }
   function makeRig(id, slot) {
     const model = makeFighter3D(id);
     model.head = makeHead3D(id);
@@ -210,6 +276,11 @@ const Stage = (() => {
     model.root.name = names[id];
     model.root.scale.setScalar(id === 1 ? 1.08 : 1);
     scene.add(model.root);
+    if (slot === 'limbo') {
+      model.root.name += ' • Limbo';
+      dressLimbo(model);
+      return model;
+    }
     if (slot === 'mirror') {
       model.root.name += ' • Mirror';
       model.doubleRim = { value: 0.8 };
@@ -236,6 +307,102 @@ const Stage = (() => {
   function hideRig(r) {
     r.root.visible = r.shadow.visible = false;
     for (const { spot } of r.contact) spot.visible = false;
+  }
+  function drawLimbo(b, time, dt, sub, reset, privateScene) {
+    for (const rig of rigs.limbo) rig.root.visible = false;
+    const view = !privateScene && limboView(b);
+    if (!view) return;
+    const { owner, rival, preview } = view;
+    // Spread rig construction over the intro. A late join or skipped intro
+    // still gets every body on the first active frame.
+    const count = b.limboFour === false ? 2 : 4;
+    while (rigs.limbo.length < count) {
+      rigs.limbo.push(makeRig(5, 'limbo'));
+      if (b.intro && !owner.limbo?.length) break;
+    }
+    for (const [index, shadow] of (owner.limbo || []).entries()) {
+      const r = rigs.limbo[index];
+      if (!r || shadow.life <= 0) continue;
+      const f = r.puppet;
+      // Preserve the pose through rollback and skipped dash frames. A new
+      // summon, Shift or Assault can move farther than any continuous stride.
+      const dashing = shadow.mode === 'dash';
+      const elapsed = Math.max(0, b.time - (r.sampleTick ?? b.time));
+      const stride = dashing ? movement[f.id].dash * elapsed : 0;
+      const snap =
+        reset || !r.source || shadow.life > r.life + 6 || separation(f, shadow) > 125 + stride;
+      r.source = shadow;
+      r.life = shadow.life;
+      if (snap) f[footwork] = null;
+      f.mode = shadow.mode;
+      f.x = shadow.x;
+      f.y = shadow.y || 0;
+      f.z = shadow.z;
+      f.lastX = snap ? f.x : shadow.lastX;
+      f.lastZ = snap ? f.z : shadow.lastZ;
+      f.face = shadow.face;
+      f.axis = { x: shadow.ax * f.face, z: shadow.az * f.face };
+      f.travelYaw = dashing ? Math.atan2(shadow.ax, shadow.az) : null;
+      const u = b.stop ? 1 : sub;
+      // Regular combos share Madara's pose clock. Only the coordinated
+      // Assault and older rooms use a twelve-frame wind-up.
+      const slowJab = f.mode === 'jab' && (!b.limboCombat || shadow.assault);
+      f.t = slowJab ? (shadow.t + sub) * (f.contactTick / 12) - sub : shadow.t;
+      if (snap || r.sampleTick !== b.time) travelSample(f, rival);
+      r.sampleTick = b.time;
+      r.root.visible = true;
+      r.root.position.set(lerp(f.lastX, f.x, u) * unit, f.y * unit, lerp(f.lastZ, f.z, u) * unit);
+      // The silhouette brightens at impact only for viewers who can see it.
+      const pulse = f.move
+        ? 1 - T.MathUtils.smoothstep(Math.abs(f.t + sub - f.contactTick), 1, 6)
+        : 0;
+      const alpha = slowJab ? 0.78 : dashing ? 0.68 : 0.59 + 0.19 * pulse;
+      r.fade.value = alpha * T.MathUtils.smoothstep(shadow.life, 0, 14);
+      // Only the summoner sees the cool blue tint of the next S+U target.
+      r.own.value = shadow === preview ? 0.8 : 0;
+      const pair = Object.assign(Object.create(b), { p: [f, rival], beat: null });
+      poseFighter(r, f, pair, time, dt, snap);
+      if (r.orbs) r.orbs.visible = false;
+    }
+  }
+  // A nearby shadow can cross the lens during a sidestep. Compare the two
+  // torsos in the shadow's depth plane so an approach never hides a fighter.
+  const shadePoint = new T.Vector3();
+  const shadeOrder = [];
+  function fadeLimbo(b) {
+    shadeOrder.length = 0;
+    for (const rig of rigs.limbo) {
+      if (!rig.root.visible) continue;
+      shadeOrder.push(rig);
+      shadePoint.copy(rig.root.position).y += 1;
+      shadePoint.applyMatrix4(camera.matrixWorldInverse);
+      const depth = -shadePoint.z;
+      rig.viewDepth = depth;
+      const near = T.MathUtils.smoothstep(depth, 0.6, 4);
+      let clear = 1;
+      for (const actor of b.p) {
+        const body = rigs[actor.id].root;
+        if (!body.visible) continue;
+        sight.copy(body.position).y += 1;
+        sight.applyMatrix4(camera.matrixWorldInverse);
+        if (-sight.z <= depth) continue;
+        const ratio = depth / -sight.z;
+        const dx = shadePoint.x - sight.x * ratio;
+        const dy = (shadePoint.y - sight.y * ratio) * 0.4;
+        clear = Math.min(clear, T.MathUtils.smoothstep(Math.hypot(dx, dy), 0.14, 0.84));
+      }
+      rig.fade.value *= near * (0.29 + 0.71 * clear);
+    }
+    // Keep simulation slots stable while drawing each silhouette's depth
+    // then colour, farthest first, between the ground effects and sparks.
+    shadeOrder.sort((a, b) => b.viewDepth - a.viewDepth);
+    for (let i = 0; i < shadeOrder.length; i++) {
+      const rig = shadeOrder[i];
+      if (rig.shadeLayer === i) continue;
+      rig.shadeLayer = i;
+      for (const m of rig.surfaces)
+        m.renderOrder = 4 + (2 * i + (m.material.colorWrite ? 2 : 1)) / 10;
+    }
   }
   function build() {
     const canvas = document.createElement('canvas');
@@ -271,9 +438,11 @@ const Stage = (() => {
     lighting = makeCelLighting(renderer, scene, matte);
     compose = makeComposite(renderer, matte);
     animateWorld = makeWorld3D(scene);
-    // Slot five carries the real Itachi during E or a scripted combo clone.
+    // Itachi’s second body lives outside the playable roster.
     // It never participates in targeting or ownership of combat effects.
-    rigs = [0, 1, 2, 3, 4, 3].map(makeRig);
+    rigs = names.map((_, id) => makeRig(id, id));
+    rigs.extra = makeRig(3, 'extra');
+    rigs.limbo = [];
     direct = makeDirector(camera);
     fx = makeEffects3D(scene, camera, rigs);
     preview = names.map((_, id) => {
@@ -343,12 +512,13 @@ const Stage = (() => {
   }
   function render(b, action, time, dt, sub, reset, portrait = false, phantom = false) {
     for (const rig of rigs) hideRig(rig);
+    hideRig(rigs.extra);
     if (rigs.mirror) hideRig(rigs.mirror);
     const captive = captiveView(b);
     const privateView = captive && b.kind !== 1 && !b.film;
     const itachi = b.p.find((f) => f.id === 3);
     // Build the rival's second skeleton when entering this matchup, never
-    // in the middle of a strike. E and the shuriken clone still own slot five.
+    // in the middle of a strike. E and the shuriken clone share rigs.extra.
     if (itachi && !portrait && !phantom && (b.mirrorUpdate || b.mirror)) {
       const id = b.p.find((f) => f !== itachi).id;
       if (!mirrors.has(id)) {
@@ -397,7 +567,7 @@ const Stage = (() => {
     for (const f of actors) {
       if (!f) continue;
       const reflection = f === mirror?.copy;
-      const r = reflection ? rigs.mirror : rigs[f === extra ? 5 : f.id],
+      const r = reflection ? rigs.mirror : f === extra ? rigs.extra : rigs[f.id],
         body = r.root;
       if (b.solo && f === b.p[1 - b.localSeat]) {
         body.position.set(f.x * unit, 0, f.z * unit);
@@ -486,6 +656,7 @@ const Stage = (() => {
         spot.rotation.z = body.rotation.y;
       }
     }
+    drawLimbo(b, time, dt, sub, reset, portrait || phantom || privateView);
     lastExtra = extraPose;
     // Keep input, hit detection and rollback on the real roster. Frame
     // the reflection in the caster's slot so his movement stays private.
@@ -498,6 +669,7 @@ const Stage = (() => {
         })
       : b;
     direct(cameraView, rigs, time, dt, reset, portrait);
+    fadeLimbo(b);
     for (const f of b.p) {
       const r = rigs[f.id];
       if (!r.root.visible) continue;
@@ -538,7 +710,7 @@ const Stage = (() => {
       draw(b, time - b.time, true);
       // The sparkle lives on a point along the actual prop. Even on a
       // camera move it can never drift over the fingers or off the blade.
-      const cycle = (time - b.arrived + (victory ? 154 - [18, 29, 0, 9, 12][id] : 6)) % 154;
+      const cycle = (time - b.arrived + (victory ? 154 - [18, 29, 0, 9, 12, 24][id] : 6)) % 154;
       if (cycle < 37) {
         const rig = rigs[id];
         const u = cycle / 37;
@@ -552,7 +724,9 @@ const Stage = (() => {
               : id === 3
                 ? 0.07 + 0.12 * u
                 : 0.099 + 0.19 * u;
-        if (id === 4)
+        if (id === 5)
+          shine.set(0.035, 0.007, 0.104).applyMatrix4(rig.head.matrixWorld).project(camera);
+        else if (id === 4)
           shine.set(-0.044, 0.005, 0.112).applyMatrix4(rig.head.matrixWorld).project(camera);
         else if (id === 3)
           shine.set(-0.037, -0.011, 0.085).applyMatrix4(rig.head.matrixWorld).project(camera);
@@ -624,9 +798,30 @@ function arena(b, sub = 0, clean = false) {
   if (!view.cut) drawDuelHUD(view);
   if (b.cut) {
     const namesByMove = {
-      super: ['Rasengan', 'Divine Light', 'Chidori', 'Amaterasu', 'Vortex Fireball'],
-      barrage: ['Yellow Flash', 'Pillar of Light', 'Rinnegan Barrage', 'Tsukuyomi'],
-      nova: ['Rasengan Drop', 'Temporal Do-Over', 'Genjutsu', 'Susanoo', 'Forest Eruption'],
+      super: [
+        'Rasengan',
+        'Divine Light',
+        'Chidori',
+        'Amaterasu',
+        'Vortex Fireball',
+        'Majestic Flame',
+      ],
+      barrage: [
+        'Yellow Flash',
+        'Pillar of Light',
+        'Rinnegan Barrage',
+        'Tsukuyomi',
+        null,
+        'Limbo Assault',
+      ],
+      nova: [
+        'Rasengan Drop',
+        'Temporal Do-Over',
+        'Genjutsu',
+        'Susanoo',
+        'Forest Eruption',
+        'Heavenfall',
+      ],
       absorb: [null, null, null, null, 'Kamui Absorption'],
       susanoo: [null, null, 'Susanoo'],
       kirin: [null, null, 'Kirin'],

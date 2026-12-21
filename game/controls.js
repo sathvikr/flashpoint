@@ -105,7 +105,7 @@ class FightControls {
     // A new direction while blocking is distinct from blocking mid-walk.
     // The direction can still be the modifier for a same-frame swap or grab.
     if (guardKit && edge && this.held & 1024) {
-      if (index < 4 && (fighter === 0 || fighter === 2) && actor.mode !== 'hit')
+      if (index < 4 && (fighter === 0 || fighter === 2 || fighter === 5) && actor.mode !== 'hit')
         this.guardStep = true;
       // Obito can start with J, then hold E to phase the ongoing string.
       if (index === 4 && !(fighter === 4 && actor.move)) {
@@ -142,7 +142,10 @@ class FightControls {
     }
     if (
       typeof actor === 'object' &&
-      (((!fighter || fighter === 4) && actor.mode === 'hit' && actor.hp > 0 && !actor.tsuku) ||
+      (((!fighter || fighter === 4 || fighter === 5) &&
+        actor.mode === 'hit' &&
+        actor.hp > 0 &&
+        !actor.tsuku) ||
         canCounter(actor))
     ) {
       const modifier = fighter === 3 ? 2 : 3;
@@ -153,7 +156,7 @@ class FightControls {
       ) {
         this.techniqueAt = -Infinity;
         this.queue.length = 0;
-        const press = fighter === 3 ? 'eyeCounter' : fighter === 4 ? 'step' : 'groundWarp';
+        const press = fighter === 3 ? 'eyeCounter' : fighter ? 'step' : 'groundWarp';
         this.queue.push({ press, dir: lateral() });
         return;
       }

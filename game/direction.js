@@ -54,6 +54,7 @@ window.makeDirector = function (camera) {
   let arcWeight = 0,
     shotSide = 1,
     safety = 0,
+    limboRoom = 0,
     framingThree = false,
     handoff = 0;
   const danceFocus = new V();
@@ -108,6 +109,7 @@ window.makeDirector = function (camera) {
     [-0.33, 0.49, -0.24, 0.27, 0.085], // ankle sweep to pommel
     [0.51, -0.37, 0.08, -0.18, -0.06], // peek around the rising seal
     [0.38, -0.47, -0.39, 0.76, 0.082], // lift into Kamui, then look down
+    [-0.45, 0.33, 0.38, -0.21, -0.064], // turn under the staff
   ];
   let yaw = 0,
     distance = 0,
@@ -162,14 +164,14 @@ window.makeDirector = function (camera) {
     // The Rinnegan shows three bodies. Only a private Itachi camera
     // switches shoulders. Shared play still frames the two combatants.
     const local = b.p[b.localSeat ?? 0];
-    const visibleItachi = !portrait && !b.film && rigs[5]?.root.visible && (a.veil || b2.veil);
+    const visibleItachi = !portrait && !b.film && rigs.extra?.root.visible && (a.veil || b2.veil);
     const reflection = b.mirror && rigs.mirror?.root.visible ? rigs.mirror : null;
     const owner = b.kind !== 1 && visibleItachi && local.veil && b.showTruth(local) ? local : null;
     const pilot = (f) => (f === owner || (b.kind === 1 && visibleItachi && f.veil) ? f.veil : f);
     // In the victim's shot the two actors share a fighter ID, but their
     // skeletons have independent positions, motion and camera bounds.
     const rigFor = (f) =>
-      reflection && f === b.mirror.copy ? reflection : rigs[f === owner ? 5 : f.id];
+      reflection && f === b.mirror.copy ? reflection : f === owner ? rigs.extra : rigs[f.id];
     // Minato touches the remote kunai for just one tick between flashes.
     // Follow the departure into the defender and pick up the actual landing
     // during the return. A single-hop finish still follows the full trip.
@@ -223,11 +225,13 @@ window.makeDirector = function (camera) {
       wood?.mode === 'nova' && wood.focusPoint?.line && !wood.broken
         ? curve(0, 9, wood.t) * (1 - curve(15, 29, wood.t))
         : 0;
+    const meteor = b.p.find((f) => f.id === 5 && f.mode === 'nova' && f.focusPoint && !f.broken);
+    const falling = meteor && !b.cut ? curve(2, 21, meteor.t) * (1 - curve(28, 46, meteor.t)) : 0;
     const pillar =
       whis.mode === 'barrage' && !b.cut && whis.focusPoint ? 1 - curve(39, 57, whis.t) : 0;
     const rewind = b.rewind && !b.cut ? 1 - curve(18, b.rewind.duration, whis.t) : 0;
     const dodge = whis.dodge > 0 ? curve(0, 8, whis.dodge) * (1 - curve(8, 14, whis.dodge)) : 0;
-    const slicing = ninja.id !== 3 && ninja.mode === 'barrage';
+    const slicing = (ninja.id === 0 || ninja.id === 2) && ninja.mode === 'barrage';
     const move =
       dancer && dancer === ninja
         ? ['cross', 'heavy', 'rise', 'finish'][dancer.slice]
@@ -239,7 +243,9 @@ window.makeDirector = function (camera) {
               : ninja.route === 'up'
                 ? 'rise'
                 : 'cross'
-            : ninja.mode;
+            : ninja.id === 5 && ninja.mode === 'barrage'
+              ? 'tag'
+              : ninja.mode;
     const angel =
       whis.id === 1 && !!angelKeys[whis.mode] && (!cameraKeys[move] || b.beat?.attacker === 1);
     const attacker = angel ? whis : ninja;
@@ -474,6 +480,7 @@ window.makeDirector = function (camera) {
         : 0;
     margin -= 0.52 * slamWeight;
     margin += 0.57 * pillar + 0.48 * rewind - 0.37 * dodge + 0.34 * reveal + 1.96 * eruption;
+    margin += 2.72 * falling;
     const blast = boom ? curve(3, 17, clock - boom.born) * (1 - curve(19, 36, boom.t)) : 0;
     // The line turns twice past the lens on a full circle. Hold room
     // for the radius, avoiding a zoom and height pump on each crossing.
@@ -539,6 +546,13 @@ window.makeDirector = function (camera) {
         .clampLength(0, 2.6);
       look.addScaledVector(hook, 0.16 * pillar);
     }
+    if (falling) {
+      hook
+        .set(meteor.focusPoint.x / 143, 2.45, meteor.focusPoint.z / 143)
+        .sub(look)
+        .clampLength(0, 3.5);
+      look.addScaledVector(hook, 0.28 * falling);
+    }
     if (dodge) {
       rigs[1].bones.head.getWorldPosition(trace);
       look.lerp(trace, 0.14 * dodge);
@@ -546,7 +560,7 @@ window.makeDirector = function (camera) {
     if (framingThree && !(reflection && b.p.includes(b.mirror.copy))) {
       // Ease toward the third subject before the safety pullback. A
       // distant reveal should not yank the frame away from Sasuke.
-      hook.copy((reflection || rigs[5]).root.position);
+      hook.copy((reflection || rigs.extra).root.position);
       hook.y = look.y;
       // At range the copy is usually between the two real bodies.
       // A small correction keeps a nearby reflection in the action.
@@ -601,13 +615,13 @@ window.makeDirector = function (camera) {
       const hero = rigs[a.id];
       const u = curve(0, 53, clock - b.arrived);
       const arc =
-        [0.31, -0.11, -0.24, 0.067, 0.15][a.id] +
+        [0.31, -0.11, -0.24, 0.067, 0.15, -0.13][a.id] +
         (a.id === 2 ? 0.78 : -0.6) * (1 - u) +
         0.032 * sin(0.84 * seconds);
       front.set(sin(arc), 0, cos(arc)).applyQuaternion(hero.root.quaternion);
       side.set(front.z, 0, -front.x);
       hero.bones.head.getWorldPosition(look);
-      const range = [1.65, 2.03, 1.74, 1.82, 1.81][a.id] + 0.85 * (1 - u);
+      const range = [1.65, 2.03, 1.74, 1.82, 1.81, 2.04][a.id] + 0.85 * (1 - u);
       look.addScaledVector(side, -0.285 * range);
       look.y -= 0.208 + 0.13 * (1 - u);
       camera.position.copy(look).addScaledVector(front, range);
@@ -776,7 +790,7 @@ window.makeDirector = function (camera) {
     // Keep the controlled body close to the lens and the target clear of
     // its shoulder. The decoy can fall out of frame. Ease back on release.
     if (shoulder > 0) {
-      const anchor = rigs[owner ? 5 : local.id].root.position;
+      const anchor = (owner ? rigs.extra : rigs[local.id]).root.position;
       const rival = track(local === a ? b2 : a);
       front.set(sin(yaw), 0, cos(yaw));
       side.set(front.z, 0, -front.x);
@@ -922,7 +936,7 @@ window.makeDirector = function (camera) {
       }
       // W+U can coexist with the older E / combo rig. Neither changes
       // the camera's steering lane or which body owns the controller.
-      for (const extra of [owner ? null : rigs[5], reflection]) {
+      for (const extra of [owner ? null : rigs.extra, reflection]) {
         if (!extra?.root.visible) continue;
         const height = extra === reflection && b.mirror.copy.id === 1 ? 1.22 : 1;
         eyeSpace.copy(extra.root.position).y += height;
@@ -934,8 +948,23 @@ window.makeDirector = function (camera) {
         );
       }
       safety = max(need, reset || entering ? 0 : safety * Math.exp(-dt * 0.115));
-      if (safety > 0.001) {
-        camera.translateZ(safety);
+      // Leave a little room for a nearby swap destination. The dolly never
+      // turns the steering axis or tracks a shadow hidden from this viewer.
+      let room = 0;
+      for (const shade of rigs.limbo || []) {
+        if (!shade.root.visible) continue;
+        eyeSpace.copy(shade.root.position).y += 0.95;
+        eyeSpace.applyMatrix4(camera.matrixWorldInverse);
+        room = max(
+          room,
+          eyeSpace.z + (abs(eyeSpace.x) + 0.38) / (0.94 * tanX),
+          eyeSpace.z + (abs(eyeSpace.y) + 0.91) / (0.95 * tanY),
+        );
+      }
+      const extra = clamp(room - safety, 0, 3.75);
+      limboRoom = lerp(limboRoom, extra, approach(extra > limboRoom ? 0.18 : 0.11));
+      if (safety + limboRoom > 0.001) {
+        camera.translateZ(safety + limboRoom);
         camera.updateMatrixWorld();
       }
     }
@@ -952,7 +981,7 @@ window.makeDirector = function (camera) {
         // point while the CPU attacks on the other side of the screen.
         const body = pilot(f);
         const lane = body.steering || b.moveAxis;
-        eyeSpace.copy(body === f ? track(f) : rigs[5].root.position).y += 1;
+        eyeSpace.copy(body === f ? track(f) : rigs.extra.root.position).y += 1;
         eyeSpace.applyMatrix4(camera.matrixWorldInverse);
         offset.set(-lane.z, 0, lane.x).transformDirection(camera.matrixWorldInverse);
         return sign(eyeSpace.x * offset.z - eyeSpace.z * offset.x);

@@ -59,7 +59,7 @@
   const expressions = ['neutral', 'blink', 'hurt', 'shout', 'smile', 'lower', 'brace'];
   const swordExpressions = [...expressions, 'focus', 'exhale'];
   const faceFrames = new Map();
-  function features(whis, sasuke, itachi) {
+  function features(whis, sasuke, itachi, madara) {
     const frames = sasuke ? swordExpressions : expressions;
     const columns = (frames.length - 1) / 2;
     return canvasTexture(1024 + columns * 512, 1280, (c) => {
@@ -73,7 +73,8 @@
         c.clip();
         c.translate(512, 640);
         c.scale(5.12, 5.12);
-        paintFace(c, whis, pose, sasuke, itachi);
+        if (madara) sixPathsFace(c, pose);
+        else paintFace(c, whis, pose, sasuke, itachi);
         c.restore();
       });
     });
@@ -133,7 +134,18 @@
         const x = 36,
           y = 0,
           r = whis ? 8.8 : 9.64;
-        if (id === 3) {
+        if (id === 5) {
+          ellipse(x, y, 32, 32, grad(-11, 10, ['#5f4d8d', '#b398eb', '#d2bff4']));
+          for (const radius of [4.5, 9.1, 13.8, 18.5, 23.2, 27.9]) {
+            c.beginPath();
+            c.arc(x, y, radius, 0, tau);
+            c.strokeStyle = '#403255';
+            c.lineWidth = 0.9;
+            c.stroke();
+          }
+          ellipse(x, y, 2.65, 2.65, '#140e25');
+          ellipse(x + side * 3.6, y - 1.7, 1, 1, '#fffdfa');
+        } else if (id === 3) {
           c.translate(x, y);
           ellipse(0, 0, 10.6, 10.6, ink);
           ellipse(0, 0, 9.3, 9.3, grad(-7, 9, ['#950925', '#fe1e32', '#ff5b5a']));
@@ -224,6 +236,113 @@
     });
     pupils.set(id, texture);
     return texture;
+  }
+  // The forehead eye lives in the facial atlas. Its tomoe stay fixed as
+  // the two lower eyes track the rival independently of the head turn.
+  function sixPathsFace(c, pose) {
+    const { path, grad, ellipse } = brushes(c);
+    const ink = '#202436',
+      shade = '#677b7c';
+    const closed = pose === 'hurt' || pose === 'blink',
+      focus = pose === 'focus';
+    c.lineCap = c.lineJoin = 'round';
+    c.fillStyle = grad(-90, 110, ['#93a8b3', '#c9dedc', '#e5f0e8', '#d3e1df']);
+    c.fillRect(-101, -126, 202, 252);
+    path(
+      'M-94 -86 H94 L90 10 L68 -11 L57 -42 L36 -47 L5 -47 L-26 -44 L-43 -44 L-62 -22 L-79 31 L-98 10Z',
+      '#5a697e80',
+    );
+    path(
+      'M-64 -48 Q-40 -28 -49 13 L-33 -31 L-23 -52Z M-28 -51 L-20 -27 L-20 -14 L-14 3 L-14 -26 L-17 -53Z',
+      '#4456774d',
+    );
+    for (const side of [-1, 1]) {
+      c.save();
+      c.scale(side, 1);
+      path('M74 -20 Q83 4 73 40 L57 67 L82 47 L92 23 V-40Z', '#52657340');
+      path('M9 5 L17 -11 L60 -12 L66 -7 L56 6 L21 11Z', '#77829a55');
+      path('M8 -5 L14 -4 Q40 -14 57 -14 L48 -11 L62 -11 Q43 -10 15 0 L10 -1Z', '#586470');
+      path('M10 -2 L14 -2 Q35 -11 59 -13 L44 -12 L33 -9 L14 -4Z', '#eff8fa');
+      path('M13 14 L23 19 L39 20 L29 21 L19 18Z M52 14 L65 6 L59 13Z', shade);
+      path('M21 22 Q37 26 49 19 M58 16 L62 14 M57 18 L61 16', null, '#667778bb', 0.82);
+      if (closed) {
+        path('M11 9 Q31 14 61 4 Q40 17 11 9Z', ink);
+        path('M18 5 Q36 -1 55 1 M45 11 L59 8', null, shade, 1.1);
+      } else {
+        let lid =
+          pose === 'lower'
+            ? 'M13 10 Q34 6 60 6 L54 10 Q36 17 13 10Z'
+            : 'M12 10 Q27 -1 60 0 L54 10 Q36 19 12 10Z';
+        const opening = path(lid, '#b7a5dc', ink, 1.37);
+        openIris(c, opening);
+        if (pose !== 'lower') {
+          path('M11 11 Q25 -2 59 -1 L64 -3 L55 10 L58 1 Q28 1 11 11Z', ink);
+          path('M13 5 Q24 -4 54 -5 Q30 -5 13 5Z', shade);
+        }
+        path('M15 12 Q35 17 53 11 Q36 19 15 12Z', ink);
+      }
+      c.restore();
+    }
+    path('M-6 8 L-7 1 L-3 10Z M9 -3 L7 5 L7 0Z', shade);
+    path('M2 20 L5 36 L10 50 L3 58 L-1 59 L4 52 Z', '#91a6a5');
+    path('M1 25 L3 42 L7 50 L0 58 M-10 55 L-7 57 M8 55 L10 54', null, '#455052', 1.1);
+    path('M-1 34 L-2 49 L-8 51Z', '#fafffc');
+    if (pose === 'exhale' || pose === 'shout' || pose === 'brace' || pose === 'hurt') {
+      const open = pose === 'shout' || pose === 'exhale';
+      const mouth = path(
+        open
+          ? 'M-19 77 Q0 62 19 75 L16 85 Q0 81 -15 86Z'
+          : 'M-23 76 Q-5 67 22 74 L20 79 Q2 76 -22 80Z',
+        open ? '#55243e' : '#fff8ec',
+        ink,
+        1.6,
+      );
+      if (open) {
+        c.save();
+        c.clip(mouth);
+        path('M-20 62 H23 V77 Q0 71 -20 78Z', '#f7f9fc');
+        ellipse(1, 85, 13, 5, '#bb5262');
+        c.restore();
+      }
+    } else if (pose === 'smile') {
+      path('M-27 71 Q-11 78 8 74 Q20 74 29 68 Q17 79 -8 77 Q-20 76 -27 71Z', ink);
+      path('M26 69 L29 67 L30 71Z', shade);
+    } else {
+      path('M-25 76 Q-9 72 1 74 Q14 75 26 72 Q19 76 1 76 Q-11 74 -25 76Z', ink);
+    }
+    path('M-9 84 Q2 82 10 84 L-2 86Z', '#8da3a5');
+    path('M-16 -30 Q-16 -51 0 -51 Q14 -51 16 -30 Q12 -17 0 -13 Q-14 -19 -16 -30Z', '#67748388');
+    c.save();
+    c.translate(0, -33);
+    c.scale(1, 1.12);
+    ellipse(0, 0, 13, 13, '#251529');
+    ellipse(
+      0,
+      0,
+      11.7,
+      11.7,
+      grad(-12, 10, focus ? ['#8d092b', '#ff2446', '#ff8876'] : ['#4f0828', '#cb1038', '#fb4052']),
+    );
+    for (let k = 0; k < 3; k++) {
+      const r = 4 + k * 3.2;
+      c.beginPath();
+      c.arc(0, 0, r, 0, tau);
+      c.strokeStyle = '#500d28';
+      c.lineWidth = 0.85;
+      c.stroke();
+      c.rotate(pi / 3);
+      for (let j = 0; j < 3; j++) {
+        c.rotate(tau / 3);
+        c.save();
+        c.translate(0, -r);
+        ellipse(0, 0, 1.02, 1.02, ink);
+        path('M-1 0 Q-.8 -2 1.8 -2 Q.8 -1 1 0Z', ink);
+        c.restore();
+      }
+    }
+    ellipse(0, 0, 2.5, 2.5, '#18081a');
+    ellipse(-4, -5, 1.4, 1.2, '#ffddd3');
+    c.restore();
   }
   function paintFace(c, whis, pose, sasuke, itachi) {
     // Canvas coordinates increase toward the chin.
@@ -620,7 +739,7 @@
         return blink((age + 43) % 223, id === 2 ? 'neutral' : 'smile');
       }
       const rest = id === 1 ? 'smile' : 'neutral';
-      return blink((time + [27, 100, 153, 114][id]) % (205 + id * 8), rest);
+      return blink((time + [27, 100, 153, 114, 88, 70][id]) % (205 + id * 8), rest);
     }
     if (b?.intro && b.kind !== 2 && b.round === 1) {
       const cue = time - (f.side === 1 ? 0 : ENTRANCE_TICKS);
@@ -628,6 +747,11 @@
     }
     if (b?.ending && b.win >= 0 && b.p?.[b.win] === f) return 'smile';
     if (f.mode === 'hit' || f.mode === 'down') return 'hurt';
+    if (id === 5) {
+      if (f.mode === 'fan' || f.mode === 'step' || f.mode === 'barrage') return 'focus';
+      if (f.mode === 'super' && f.t >= 9 && f.t < 25) return 'exhale';
+      if (f.mode === 'nova') return f.t < 24 ? 'focus' : 'brace';
+    }
     if (id === 3) {
       if (f.mode === 'super' || f.mode === 'barrage') return f.t < 3 && !b?.cut ? 'blink' : 'focus';
       if (f.mode === 'nova') return f.t < 18 ? 'focus' : 'shout';
@@ -785,11 +909,12 @@
       whis = id === 1,
       itachi = id === 3,
       masked = id === 4,
+      madara = id === 5,
       sasuke = id === 2,
       uchiha = sasuke || itachi,
       darkHair = uchiha || masked;
     const group = new T.Group();
-    group.name = ['Minato', 'Whis', 'Sasuke', 'Itachi', 'Obito'][id] + ' head';
+    group.name = ['Minato', 'Whis', 'Sasuke', 'Itachi', 'Obito', 'Madara'][id] + ' head';
     const ramp = new T.DataTexture(
       new Uint8Array([35, 60, 86, 178, 191, 208, 236, 248]),
       8,
@@ -804,10 +929,16 @@
     hair.name = 'Hair';
     const flat = new T.MeshBasicMaterial({ vertexColors: true });
     const ink = new T.MeshBasicMaterial({
-      color: darkHair ? '#0a0d1d' : whis ? '#312c48' : '#321d25',
+      color: madara ? '#283246' : darkHair ? '#0a0d1d' : whis ? '#312c48' : '#321d25',
       side: T.BackSide,
     });
-    const textures = masked ? null : toon({ map: features(whis, uchiha, itachi) });
+    const textures = masked
+      ? null
+      : toon({ map: features(whis, uchiha || madara, itachi, madara) });
+    if (madara) {
+      // Use cool cel shadows on both the pale skin and white locks.
+      hair.defines.ANGEL_HAIR = 1;
+    }
     // Merge the many sculpted pieces by material, including their ink shells.
     const buffers = new Map();
     function bucket(mat) {
@@ -860,9 +991,9 @@
       );
     }
     const nullUV = [0, 0];
-    const skin = color(sasuke ? '#ffd9c0' : whis ? '#b8d5fa' : '#ffc4a2'),
+    const skin = color(madara ? '#dceae4' : sasuke ? '#ffd9c0' : whis ? '#b8d5fa' : '#ffc4a2'),
       shadow = color(whis ? '#7a8fbe' : '#bf6c58');
-    const dark = color(whis ? '#3e405d' : '#823f36');
+    const dark = color(madara ? '#425260' : whis ? '#3e405d' : '#823f36');
     // Ear-to-ear radius, forward and rear profile, lateral offset.
     const head = whis
       ? [
@@ -1016,7 +1147,11 @@
         [5, -52],
         [-1, -54],
       ];
-      const inside = whis ? color('#6a76a7') : color(sasuke ? '#cf8477' : '#bd6756');
+      const inside = madara
+        ? color('#8ca5aa')
+        : whis
+          ? color('#6a76a7')
+          : color(sasuke ? '#cf8477' : '#bd6756');
       const center = [-2, -26];
       const ear = (z, y, raise) => [
         d * (85 + 0.26 * (y + 43) - 0.21 * z + raise),
@@ -1102,13 +1237,14 @@
       const vdir = unit(add(tip, root, -1));
       const across = unit(cross(vdir, normal));
       const out = unit(cross(across, vdir));
-      const low = darkHair ? raven : whis ? silver : honey;
+      const low = darkHair ? raven : whis || madara ? silver : honey;
       const lockAt = (u, t) => {
         const a = tau * u,
           sa = sin(a),
           ca = cos(a);
-        const f =
-          darkHair || whis
+        const f = madara
+          ? (1 - t) * (0.94 + 0.35 * t)
+          : darkHair || whis
             ? pow(1 - t, darkHair ? 1.03 : 0.87) * (0.82 + 1.1 * t)
             : pow(1 - t, 0.937) * (0.99 + 0.28 * t);
         const n = out.map((l) => l * ca);
@@ -1120,8 +1256,8 @@
         // Large connected planes of colour survive the transition from
         // a face close-up to a long shot. Darken the roots and undersides.
         const under = smooth((0.46 - ca + 0.24 * sa) * 2.6);
-        const occlusion = (darkHair || whis ? 0.18 : 0.36) * (1 - smooth(t * 3.5));
-        let tint = mix(tone, low, under * (darkHair || whis ? 0.53 : 0.68) + occlusion);
+        const occlusion = (darkHair || whis || madara ? 0.18 : 0.36) * (1 - smooth(t * 3.5));
+        let tint = mix(tone, low, under * (darkHair || whis || madara ? 0.53 : 0.68) + occlusion);
         // A tapered lighter plane and a second, narrower brush stroke.
         const plane = smooth((ca - 0.68 - 0.21 * sa) * 5) * smooth(t * 4);
         tint = mix(tint, darkHair ? sheen : white, plane * (darkHair ? 0.16 : 0.074));
@@ -1132,10 +1268,10 @@
         patch(flat, 1, 6, (u, v) => {
           const a = 0.24 + 0.64 * v;
           const p = lockAt(0.865 + 0.054 * v + u * 0.013 * sin(pi * v), a)[0];
-          return [add(p, out, 0.35), darkHair ? sheen : whis ? graphite : darkGold];
+          return [add(p, out, 0.35), darkHair ? sheen : whis || madara ? graphite : darkGold];
         });
       }
-      if (!whis && !darkHair) {
+      if (!whis && !darkHair && !madara) {
         // Brush strokes run along each lock's ridge. The highlight
         // narrows towards the point and breaks across the hairline.
         for (const k of [0, 1])
@@ -1281,6 +1417,236 @@
       lock([5, 97, -54], [-5, 117, -100], [-9, 111, -144], [0, 1, -0.26], 33, 23, crown, false);
       lock([16, 123, 15], [1, 149, 33], [-18, 178, 27], [0, 0.35, 1], 28, 17, crown, false);
       lock([-17, 117, -24], [3, 134, -44], [19, 170, -67], [0, 1, -0.36], 33, 20, crown, false);
+    } else if (madara) {
+      const frost = color('#f5faff'),
+        pearl = color('#dbe9f6'),
+        ice = color('#aabbd8');
+      const ivory = color('#fffce6');
+      // The bone crest curves clear of the forehead eye. The two pointed
+      // temples continue upwards as broad, slightly hooked horns.
+      const crest = (u, v) => {
+        const a = (u - 0.5) * 2.84;
+        const temple = pow(max(0, (abs(a) - 0.64) / 0.78), 2.55);
+        const y = 51 - 17 * sq(sin(a)) + v * (24 + 9 * sq(sin(a)) + temple * 53);
+        const r = 1 + 0.035 * sin(pi * v) + 0.06 * temple * v;
+        return [
+          [sin(a) * 98 * r, y, cos(a) * 107 * r + 5 + temple * 15 * v],
+          mix(color('#a9bbbe'), ivory, smooth(v * 3)),
+          nullUV,
+          [sin(a), 0.19, cos(a)],
+        ];
+      };
+      patch(paint, 48, 7, crest, 1.6);
+      for (const v of [0, 0.28, 1]) {
+        patch(flat, 48, 1, (u, t) => {
+          const [p, , , n] = crest(u, v);
+          const edge = add(p, n, 1.4);
+          edge[1] += (t - (v ? 1 : 0)) * 1.15;
+          return [edge, color(v === 0.28 ? '#c1beb1' : '#536173')];
+        });
+      }
+      // A narrow return along the upper horn edge keeps the outline intact
+      // as the head turns from front view through profile.
+      patch(
+        paint,
+        48,
+        2,
+        (u, v) => {
+          const [p, , , n] = crest(u, 1);
+          return [add(p, n, -v * 6), ivory, nullUV, [0, 1, 0]];
+        },
+        0.95,
+      );
+      // Only the locks past the crest take wind, keeping the bone rim rigid.
+      hairOutlineStart = bucket(ink).pos.length / 3;
+      patch(
+        hair,
+        56,
+        24,
+        (u, v) => {
+          const a = tau * u,
+            c = cos(a),
+            s = sin(a);
+          const theta = lerp(-1.15 + 1.27 * smooth((c + 0.5) / 1.46), pi / 2, v);
+          const f = cos(theta),
+            h = sin(theta);
+          return [
+            [s * 107 * f, 43 + 112 * h, -21 + c * (c < 0 ? 136 : 117) * f],
+            mix(ice, frost, smooth(0.53 + h)),
+            nullUV,
+            [s * f, h, c * f],
+          ];
+        },
+        1.3,
+        true,
+      );
+      // A curved nape connects the two tiers of feathered locks. Its centre
+      // recedes behind the collar before the tips fan out over the back.
+      const mane = [
+        [-546, 16, -269, -290],
+        [-455, 149, -217, -343],
+        [-312, 194, -189, -373],
+        [-192, 177, -124, -329],
+        [-95, 148, -61, -271],
+        [5, 113, -28, -187],
+        [77, 74, -18, -150],
+        [107, 30, -40, -100],
+        [117, 2, -59, -69],
+      ];
+      patch(
+        hair,
+        36,
+        29,
+        (u, v) => {
+          const [y, w, front, rear] = section(mane, lerp(-546, 117, v));
+          const a = tau * u,
+            c = cos(a),
+            s = sin(a);
+          const furrow = 0.04 * cos(10 * a + v * 5);
+          const z = (front + rear) / 2 + (front - rear) * 0.5 * c * (1 + furrow);
+          return [
+            [s * w * (1 + furrow), y, z],
+            mix(ice, pearl, smooth(0.57 - c)),
+            nullUV,
+            [s, v - 0.62, c],
+          ];
+        },
+        1.05,
+        true,
+      );
+      for (const d of [-1, 1]) {
+        const tuft = (root, guide, tip, w, h, normal, tone = frost, inked = false) => {
+          const mirror = ([x, y, z]) => [d * x, y, z];
+          lock(mirror(root), mirror(guide), mirror(tip), mirror(normal), w, h, tone, inked);
+        };
+        const off = d < 0 ? -9 : 11;
+        // Short backward sweeps above the ear and long cheek-framing locks.
+        tuft([35, 87, 7], [97, 138, -23], [136, 158 + off, -88], 32, 20, [0.84, 0.62, 0.45]);
+        tuft([57, 83, -14], [123, 120, -57], [182, 80 + off, -155], 35, 23, [0.8, 0.4, 0.5]);
+        tuft([66, 58, -22], [122, 80, -73], [162, 1 + off, -175], 39, 22, [0.89, 0.22, 0.41]);
+        tuft(
+          [80, 35, -17],
+          [136, 31, -84],
+          [156, -27 + off, -181],
+          32,
+          20,
+          [0.89, 0.05, 0.34],
+          pearl,
+        );
+        tuft([65, 44, -33], [156, 15, -54], [183, -132 + off, -114], 39, 34, [0.72, 0.3, 0.8]);
+        tuft(
+          [98, -31, -75],
+          [178, -64, -87],
+          [215, -224 + off, -162],
+          40,
+          36,
+          [0.69, 0.26, 0.79],
+          pearl,
+          true,
+        );
+        tuft(
+          [103, -115, -124],
+          [204, -162, -156],
+          [271, -328 + off, -221],
+          47,
+          32,
+          [0.55, 0.26, 0.91],
+          frost,
+        );
+        tuft(
+          [141, -220, -173],
+          [232, -246, -182],
+          [271, -453 + off, -274],
+          54,
+          37,
+          [0.47, 0.26, 1],
+          pearl,
+        );
+        tuft([48, 109, 14], [105, 75, 59], [106, 11 + off, 10], 22, 13, [0.74, 0.3, 0.93]);
+        tuft([78, 46, 17], [105, 15, 18], [99, -75 + off, -29], 16, 12, [0.84, 0, 0.51], pearl);
+        // Three overlapping layers graduate to waist-length sweeps.
+        for (const [j, y] of [31, -22, -83, -153, -213, -287].entries()) {
+          const x = [70, 91, 106, 132, 143, 134][j];
+          const z = [-92, -113, -147, -188, -218, -251][j];
+          const tx = [175, 215, 237, 259, 263, 254][j];
+          const ty = y - 148 - j * 14 + off;
+          tuft(
+            [x, y, z],
+            [tx - 28, y - 42, z - 48],
+            [tx, ty, z - 109],
+            50 + 2 * j,
+            38,
+            [0.76, 0, 0.69],
+            j % 3 === 0 ? pearl : frost,
+            j % 2 === 1,
+          );
+          tuft(
+            [x - 27, y, z - 34],
+            [x + 67, y - 23, z - 109],
+            [tx - 27, ty + 22, z - 152],
+            51,
+            38,
+            [0.54, 0.2, -0.65],
+            j % 2 ? pearl : frost,
+          );
+        }
+        tuft([13, 70, -98], [43, 104, -168], [63, 140 + off, -223], 37, 25, [0.2, 0.94, -0.53]);
+        tuft([35, 61, -93], [67, 77, -187], [118, 63 + off, -225], 42, 23, [0.49, 0.82, -0.53]);
+        tuft([39, 29, -102], [72, 10, -211], [114, -42 + off, -267], 47, 32, [0.4, 0.41, -0.73]);
+        tuft([25, -38, -150], [57, -83, -290], [96, -135 + off, -315], 54, 36, [0.22, 0.45, -0.92]);
+        tuft(
+          [28, -127, -220],
+          [70, -148, -318],
+          [113, -258 + off, -381],
+          57,
+          39,
+          [0.31, 0.5, -0.93],
+          frost,
+          true,
+        );
+        tuft([36, -215, -280], [99, -245, -348], [139, -376 + off, -405], 51, 41, [0.15, 0.2, -1]);
+        tuft(
+          [109, -266, -267],
+          [204, -406, -327],
+          [218, -559 + off, -356],
+          66,
+          43,
+          [0.62, 0.4, -0.85],
+        );
+        tuft([64, -299, -312], [102, -423, -391], [108, -622 + off, -389], 65, 43, [0.2, 0.1, -1]);
+        tuft(
+          [35, -301, -236],
+          [133, -421, -262],
+          [159, -586 + off, -278],
+          66,
+          41,
+          [0.42, 0, 0.71],
+          pearl,
+        );
+        tuft([20, 100, 31], [63, 154, -31], [92, 173 + off, -163], 36, 27, [0.29, 0.94, 0.36]);
+      }
+      lock([12, 92, 58], [53, 146, 62], [69, 156, -24], [0.43, 0.74, 0.52], 25, 14, frost, false);
+      lock(
+        [-20, 81, 45],
+        [-62, 146, 77],
+        [-107, 132, -6],
+        [-0.61, 0.7, 0.63],
+        25,
+        15,
+        frost,
+        false,
+      );
+      lock([0, 98, 14], [-17, 155, 45], [-16, 184, -19], [0, 0.4, 1], 30, 22, frost);
+      lock([0, 111, 8], [25, 175, -67], [38, 165, -170], [0, 1, 0], 40, 24, frost, false);
+      lock([-6, 59, -95], [0, 48, -201], [-7, -47, -273], [0, 0.68, -1], 39, 27, pearl, false);
+      lock([12, -88, -209], [-15, -173, -349], [-34, -238, -386], [0, 0.42, -1], 58, 38, frost);
+      lock([12, -197, -289], [-15, -301, -392], [-12, -430, -414], [0, 0.37, -1], 54, 36, pearl);
+      lock([-6, -317, -312], [23, -457, -387], [-16, -653, -373], [0, 0.2, -1], 87, 54, frost);
+      // One forelock falls across the crest, passing between the iris
+      // and third eye. Keep the opposite temple exposed at three-quarter.
+      lock([-12, 114, 36], [-83, 72, 96], [-79, -108, 61], [-0.48, 0.02, 1], 25, 16, frost);
+      lock([-9, 121, 39], [-82, 98, 123], [-66, -47, 71], [-0.38, 0, 1], 22, 14, pearl, false);
+      lock([-12, 127, 66], [-31, 83, 175], [-11, -53, 101], [0, 0, 1], 16, 10, frost);
     } else if (sasuke) {
       // Continuous cap, with a receding front hairline and a full nape.
       patch(
@@ -1726,6 +2092,14 @@
             lift[3 * i + 2] = -ribbon * 0.02;
             continue;
           }
+          if (madara && z < -0.05 && y < -0.048) {
+            const tail = smooth((-y - 0.048) / 0.52) * smooth((-z - 0.05) / 0.15);
+            lift[i * 3 + 1] = tail * 0.192;
+            lift[i * 3 + 2] = -tail * 0.18;
+            sway[i * 3] = tail * 0.104;
+            sway[i * 3 + 1] = tail * 0.035 * Math.sign(x);
+            continue;
+          }
           if (material === paint) continue;
           const temple = smooth(-y / 0.126) * smooth((z + 0.108) / 0.15);
           const fringe = smooth((0.057 - y) / 0.08) * smooth((z - 0.03) / 0.062);
@@ -1780,7 +2154,10 @@
     head.scale.set(id === 1 ? 1.07 : 1.053, id === 1 ? 1.034 : 1.052, 1.018);
     const face = head.getObjectByName('Face');
     // A decoy and its owner can look in different directions.
-    if (face) face.material = face.material.clone();
+    if (face) {
+      face.material = face.material.clone();
+      if (id === 5) face.material.defines.ANGEL_FACE = 1;
+    }
     const variants = faceFrames.get(id);
     const hairParts = head.children.filter((m) => m.morphTargetInfluences?.length >= 2);
     const jawParts = head.children.filter((m) => m.morphTargetDictionary?.jaw !== undefined);

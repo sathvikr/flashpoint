@@ -109,7 +109,7 @@ class NetMatch {
       return (
         this.battle.guardKit === true &&
         v < NetMatch.guardStart + 144 &&
-        ((v - NetMatch.guardStart) % 2 === 0 || [0, 2].includes(this.battle.p[seat].id))
+        ((v - NetMatch.guardStart) % 2 === 0 || [0, 2, 5].includes(this.battle.p[seat].id))
       );
     if (v >= NetMatch.danceStart)
       return (
@@ -151,13 +151,18 @@ class NetMatch {
   snapshot() {
     const b = this.battle;
     const copy = (item) => ({ ...item });
+    // Limbo bodies are simulated locally on both peers. Give every predicted
+    // frame its own positions and attack timers without adding legacy keys.
+    const shadows = (f) => f.limbo && { limbo: f.limbo.map(copy) };
     const copyActor = (f) =>
       Object.assign(Object.create(Object.getPrototypeOf(f)), f, {
+        ...shadows(f),
         followUps: f.followUps.slice(),
         trail: f.trail.map(copy),
       });
     const actors = b.p.map((f) => ({
       ...f,
+      ...shadows(f),
       // A blade in flight during Flash Dance has left b.anchors. A late
       // dodge can put it back, so preserve its retry state independently.
       ...(f.dance?.anchor && { dance: { ...f.dance, anchor: copy(f.dance.anchor) } }),

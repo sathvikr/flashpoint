@@ -76,6 +76,10 @@ class DuelSession {
     this.connected = false;
     this.helloSent = false;
     this.phaseKit = false;
+    this.limboKit = false;
+    this.limboFour = false;
+    this.limboCombat = false;
+    this.limboHalfDamage = false;
     this.closed = false;
     this.localReady = false;
     this.remoteReady = false;
@@ -119,17 +123,24 @@ class DuelSession {
     }, 1000);
     // Protocol 8 peers already understand ping. Older games send their
     // capabilities immediately, so we can reply with compatible eye rules.
-    this.send({ t: 'ping', at: Math.floor(this.lastPacket), wantHello: true, phaseKit: true });
+    this.send({
+      t: 'ping',
+      at: Math.floor(this.lastPacket),
+      wantHello: true,
+      phaseKit: true,
+      limboKit: true,
+    });
   }
-  sendHello(rinneganSight, phaseKit) {
+  sendHello(rinneganSight, phaseKit, limboKit) {
     if (this.helloSent || !this.link) return;
     this.helloSent = true;
-    // A 3.6.2 game requests our hello before sending its own. Its parser
-    // closes on fighter 4, so negotiate the roster on that first ping.
-    if (!phaseKit && this.fighter === 4) {
+    // Older parsers close immediately on unknown fighter IDs. Negotiate
+    // the roster on the first ping, before sending the selected fighter.
+    if ((!phaseKit && this.fighter === 4) || (!limboKit && this.fighter === 5)) {
+      if (this.fighter === 5) this.limboFallback = true;
+      else this.phaseFallback = true;
       this.fighter = 0;
       this.rival = 1;
-      this.phaseFallback = true;
     }
     this.send({
       t: 'hello',
@@ -159,6 +170,10 @@ class DuelSession {
       arcDash: true,
       flashPriority: true,
       balance318: true,
+      limboKit: true,
+      limboFour: true,
+      limboCombat: true,
+      limboHalfDamage: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -180,7 +195,8 @@ class DuelSession {
       this.lastPacket = performance.now();
       if (m.t === 'leave') return this.fail('Your rival left the match.');
       if (m.t === 'ping' && Number.isSafeInteger(m.at)) {
-        if (m.wantHello === true) this.sendHello(true, m.phaseKit === true);
+        if (m.wantHello === true)
+          this.sendHello(true, m.phaseKit === true, m.phaseKit === true && m.limboKit === true);
         return this.send({ t: 'pong', at: m.at });
       }
       if (m.t === 'pong' && Number.isSafeInteger(m.at)) {
@@ -196,7 +212,6 @@ class DuelSession {
           m.t !== 'hello' ||
           m.v !== DuelSession.protocol ||
           m.seat !== 1 - this.seat ||
-          !this.validFighter(m.fighter, m.phaseKit === true) ||
           m.seed !== m.seed >>> 0
         )
           return this.fail('Both players need the same game version.');
@@ -214,14 +229,6 @@ class DuelSession {
         // A 3.8 peer already understands every command, but expects the
         // old timers. Both players must simulate the same dimension rules.
         this.kamuiUpdate = this.phaseOnHit && this.mirrorUpdate && m.kamuiUpdate === true;
-        this.sendHello(this.rinneganSight, this.phaseKit);
-        if (this.closed) return;
-        if (this.seat) {
-          const selected = this.fighter;
-          this.fighter = m.fighter;
-          this.rival = selected !== m.fighter ? selected : m.fighter === 0 ? 1 : 0;
-          this.seed = m.seed;
-        }
         this.guardSpacing = m.guardSpacing === true;
         this.timedKunai = m.timedKunai === true;
         // Pre-3.10 peers spend a seeded random draw on untargeted warps.
@@ -238,6 +245,23 @@ class DuelSession {
         this.arcDash = this.escapeKit && m.arcDash === true;
         this.flashPriority = this.arcDash && m.flashPriority === true;
         this.balance318 = this.flashPriority && m.balance318 === true;
+        this.limboKit = this.balance318 && m.limboKit === true;
+        // A 3.19 peer can select Madara but simulates only the original two shadows.
+        this.limboFour = this.limboKit && m.limboFour === true;
+        // A 3.20 peer simulates four shadows with single jabs and no dashes.
+        this.limboCombat = this.limboFour && m.limboCombat === true;
+        // A 3.21 peer uses the same combos but deals a flat 1 HP per shadow hit.
+        this.limboHalfDamage = this.limboCombat && m.limboHalfDamage === true;
+        if (!this.validFighter(m.fighter) || (this.helloSent && !this.validFighter(this.fighter)))
+          return this.fail('Both players need the same game version.');
+        this.sendHello(this.rinneganSight, this.phaseKit, this.limboKit);
+        if (this.closed) return;
+        if (this.seat) {
+          const selected = this.fighter;
+          this.fighter = m.fighter;
+          this.rival = selected !== m.fighter ? selected : m.fighter === 0 ? 1 : 0;
+          this.seed = m.seed;
+        }
         this.lockOnSteering = m.lockOnSteering === true;
         this.gravityKit = m.gravityKit === true;
         this.instinctCounter = m.instinctCounter === true;
@@ -269,8 +293,11 @@ class DuelSession {
       this.fail('Invalid game data.');
     }
   }
-  validFighter(id, phaseKit = this.phaseKit) {
-    return Number.isInteger(id) && id >= 0 && id < (phaseKit ? 5 : 4);
+  get fighterCount() {
+    return this.limboKit ? 6 : this.phaseKit ? 5 : 4;
+  }
+  validFighter(id) {
+    return Number.isInteger(id) && id >= 0 && id < this.fighterCount;
   }
   ready() {
     if (!this.connected || this.closed || this.localReady || this.playing) return;
@@ -308,6 +335,9 @@ class DuelSession {
     game.arcDash = this.arcDash;
     game.flashPriority = this.flashPriority;
     game.balance318 = this.balance318;
+    game.limboFour = this.limboFour;
+    game.limboCombat = this.limboCombat;
+    game.limboHalfDamage = this.limboHalfDamage;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

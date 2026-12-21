@@ -7,7 +7,14 @@ const image = {},
   black = '#080d1a',
   paper = '#fff6da',
   gold = '#ffc03a';
-const fighterNames = ['Minato Namikaze', 'Whis', 'Sasuke Uchiha', 'Itachi Uchiha', 'Obito Uchiha'];
+const fighterNames = [
+  'Minato Namikaze',
+  'Whis',
+  'Sasuke Uchiha',
+  'Itachi Uchiha',
+  'Obito Uchiha',
+  'Madara Uchiha',
+];
 const display = 'Impact, "Arial Black", sans-serif',
   brushName = '"Trade Winds", Georgia, serif',
   brushTitle = 'Knewave, Impact, sans-serif',

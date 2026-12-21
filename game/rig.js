@@ -681,7 +681,8 @@
           v.z *= crease;
         }
       };
-      if (cloak) cloakSleeve(s, sleeve, fore, tailor);
+      if (cloak === 'paths') sageSleeve(s, sleeve, fore, tailor);
+      else if (cloak) cloakSleeve(s, sleeve, fore, tailor);
       else
         cut(
           sleeve,
@@ -817,7 +818,7 @@
       // Trouser volume pinches into bandages at the calves.
       cut(
         legs,
-        cloak ? midnight : sasuke ? 0x333a57 : id ? wine : navy,
+        cloak === 'paths' ? 0x241e34 : cloak ? midnight : sasuke ? 0x333a57 : id ? wine : navy,
         !id
           ? profile(
               [
@@ -1117,7 +1118,7 @@
           0.001,
         );
       } else {
-        const flesh = sasuke ? ivory : skin[0];
+        const flesh = cloak === 'paths' ? 0xdceae4 : sasuke ? ivory : skin[0];
         egg(foot, flesh, 0, -0.031, 0.121, 0.057, 0.021, 0.036, 0.0008);
         for (const [offset, z, w, h] of [
           [-0.039, 0.14, 0.017, 0.018],
@@ -3614,6 +3615,256 @@
   }
 
   let cloudMap;
+  // Six Paths robe. Paint the wrap, seams and tomoe into the same moving
+  // surface as the skirt so the ink follows each fold through a pivot.
+  let sageMap;
+  function sageFabric() {
+    if (sageMap) return sageMap;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1536;
+    canvas.height = 1408;
+    const c = canvas.getContext('2d');
+    const silk = c.createLinearGradient(0, 0, 0, 1408);
+    ['#ffffff', '#f6f4ff', '#edf0fd', '#d9daef'].forEach((v, i) => silk.addColorStop(i / 3, v));
+    c.fillStyle = silk;
+    c.fillRect(0, 0, 1536, 1408);
+    function patch(color, path) {
+      c.fillStyle = color;
+      c.fill(new Path2D(path));
+    }
+    function line(color, path, width) {
+      c.strokeStyle = color;
+      c.lineWidth = width;
+      c.stroke(new Path2D(path));
+    }
+    function tomoe(x, y, angle, size = 1) {
+      c.save();
+      c.translate(x, y);
+      c.rotate(angle);
+      c.scale(size, size);
+      patch('#100e24', 'M-3 21 C-39 16 -30 -28 0 -28 C38 -29 42 26 -12 46 Q4 32 5 21Z');
+      c.fillStyle = '#e5e2f0';
+      c.beginPath();
+      c.arc(-1, -4, 5, 0, 2 * pi);
+      c.fill();
+      c.restore();
+    }
+    for (const side of [-1, 1]) {
+      c.save();
+      c.translate(side === 1 ? 0 : 1536, 0);
+      c.scale(side, 1);
+      patch('#d4d6e6', 'M275 61 L411 198 317 409 350 261 218 344 310 225Z');
+      patch('#c0c4da', 'M237 245 L330 199 270 251 364 219 288 257 307 247Z');
+      patch('#d2d4e6', 'M67 522 L266 430 175 498 316 493 181 516 261 528Z');
+      patch('#c1c4da', 'M160 553 L239 521 115 541 187 522 281 516Z');
+      for (let i = 0; i < 5; i++) {
+        const x = 110 + 136 * i;
+        patch(
+          '#d1d3e5',
+          'M' + x + ' 1410 l' + (-27 - i * 4) + ' ' + (-450 - i * 44) + ' q39 320 83 483Z',
+        );
+      }
+      patch('#30142f', 'M0 0 H356 Q98 61 0 161Z');
+      line('#343046', 'M0 164 Q100 63 356 0', 5);
+      for (let k = 0; k < 3; k++) tomoe(53 + 77 * k, 214 - k * 38, -0.33 * side, 1.05);
+      c.restore();
+    }
+    patch('#c8cada', 'M0 404 L239 262 146 340 284 282 0 437Z');
+    line(
+      '#817e9b',
+      'M270 260 Q106 360 0 419 M1536 419 L1357 562 M1337 538 Q1491 569 1536 655 M0 655 Q103 777 255 897',
+      3,
+    );
+    line(
+      '#1a172b',
+      'M367 0 Q155 35 0 189 M1536 189 L1326 552 M1326 552 Q1438 599 1536 676 M0 676 Q144 828 300 930',
+      4,
+    );
+    for (const r of [62, 49, 34, 21, 10]) {
+      c.beginPath();
+      c.arc(768, 156, r, 0, 2 * pi);
+      c.lineWidth = 6;
+      c.strokeStyle = '#19162a';
+      c.stroke();
+    }
+    for (let i = 0; i < 9; i++) tomoe(668 + (i % 3) * 100, 303 + Math.floor(i / 3) * 82, 0, 0.89);
+    c.fillStyle = '#231a32';
+    c.fillRect(0, 1400, 1536, 8);
+    sageMap = new T.CanvasTexture(canvas);
+    sageMap.colorSpace = T.SRGBColorSpace;
+    sageMap.anisotropy = 4;
+    return sageMap;
+  }
+
+  function sageSleeve(s, sleeve, fore, { cut, sheet, cord }) {
+    const rim = 0x38182f;
+    cut(
+      sleeve,
+      0xf3f2fb,
+      profile([
+        [-0.49, 0.136, 0.138],
+        [-0.445, 0.13, 0.13],
+        [-0.359, 0.109, 0.113],
+        [-0.325, 0.108, 0.107],
+        [-0.3, 0.099, 0.103],
+        [-0.276, 0.107, 0.107],
+        [-0.223, 0.093, 0.104],
+        [-0.193, 0.102, 0.104],
+        [-0.134, 0.096, 0.098],
+        [-0.045, 0.1, 0.108],
+        [0.008, 0.097, 0.102],
+        [0.046, 0.071, 0.079],
+        [0.061, 0.017, 0.018],
+      ]),
+      0.0018,
+      0.92,
+      32,
+      (v, t) => {
+        const fold = 1 + 0.034 * Math.cos(t * 5 + v.y * 8) + 0.018 * Math.sin(3 * t - v.y * 11);
+        v.x = v.x * fold - s * 0.042 * smooth(v.y / 0.06);
+        v.z *= fold;
+      },
+      'silk',
+    );
+    const bell = ([y, r], u) => {
+      const t = 2 * pi * u;
+      return [r * Math.sin(t), y + 0.023 * Math.cos(t + 0.25 * s), r * Math.cos(t)];
+    };
+    sheet(
+      fore,
+      0xf8f5ff,
+      rim,
+      [
+        [-0.248, 0.156],
+        [-0.209, 0.146],
+        [-0.153, 0.133],
+      ],
+      32,
+      bell,
+    );
+    cord(
+      fore,
+      ink,
+      Array.from({ length: 33 }, (_, i) => bell([-0.248, 0.156], i / 32)),
+      0.002,
+    );
+    cut(
+      fore,
+      rim,
+      [
+        [-0.214, 0.137],
+        [-0.192, 0.14],
+      ],
+      0,
+    );
+    cut(
+      fore,
+      0x221b31,
+      [
+        [-0.286, 0.038],
+        [-0.263, 0.043],
+        [-0.17, 0.061],
+      ],
+      0.0015,
+    );
+  }
+
+  function sageFighter(root) {
+    root.name = 'Six Paths Madara';
+    const bones = makeBones(root, 0, 0.418),
+      body = atelier(bones);
+    const { cut, cord, sheet } = body;
+    limbs(0, bones, body, false, 'paths');
+    freeHand(bones, body, false, true, false, true);
+    kunaiGrip(bones, body, true, true);
+    cut(bones.chest, 0xdceae4, [
+      [0.19, 0.089, 0.078],
+      [0.3, 0.074, 0.067],
+      [0.41, 0.078, 0.078],
+    ]);
+    // Raised plum shawl, with the two visible lapels tapering at his sternum.
+    const lapel = ([height, w, d], u) => {
+      const t = 2 * pi * u;
+      const opening = Math.pow(Math.max(0, Math.cos(t)), 4);
+      return [w * Math.sin(t), height - 0.114 * opening, d * Math.cos(t) - 0.024 + 0.067 * opening];
+    };
+    sheet(
+      bones.chest,
+      0x39142d,
+      0x58263e,
+      [
+        [0.219, 0.175, 0.129],
+        [0.264, 0.211, 0.131],
+        [0.328, 0.158, 0.121],
+      ],
+      52,
+      lapel,
+    );
+    cord(
+      bones.chest,
+      0x180e20,
+      Array.from({ length: 53 }, (_, i) => lapel([0.328, 0.158, 0.121], i / 52)),
+      0.003,
+    );
+    body.finish(root);
+    const staff = new T.Group();
+    staff.name = 'Six Paths staff';
+    bones.handR.add(staff);
+    const tool = atelier();
+    const iron = 0x1c1629;
+    tool.rod(null, iron, [0, -0.922, 0], [0, 0.865, 0], 0.014, 0.019, 0.002);
+    tool.rod(null, iron, [0, -0.944, 0], [0, -0.884, 0], 0.001, 0.017, 0.002);
+    tool.cord(
+      null,
+      iron,
+      Array.from({ length: 30 }, (_, i) => {
+        const angle = -pi / 2 + (1.51 * pi * i) / 29;
+        return [0.118 * Math.cos(angle), 0.86 + 0.117 * (1 + Math.sin(angle)), 0];
+      }),
+      0.017,
+      0.002,
+    );
+    tool.finish(staff);
+    const orbs = new T.Group();
+    orbs.name = 'Truth-Seeking Orbs';
+    root.add(orbs);
+    const orbGeo = new T.SphereGeometry(0.071, 24, 16);
+    const obsidian = new T.ShaderMaterial({
+      vertexShader: `varying vec3 vN;
+        void main(){vN=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader: `varying vec3 vN;
+      void main(){
+        vec3 n=normalize(vN);
+        float edge=1.-smoothstep(0.,.47,n.z);
+        float shine=smoothstep(.955,.969,dot(n,normalize(vec3(-.41,.53,.78))));
+        vec3 color=mix(vec3(.005,.0023,.016),vec3(.47,.24,.88),edge*edge);
+        gl_FragColor=vec4(mix(color,vec3(.23,.19,.34),shine*.76),1.);
+        #include <colorspace_fragment>
+      }`,
+    });
+    for (let i = 0; i < 6; i++) orbs.add(new T.Mesh(orbGeo, obsidian));
+    const robe = cloudCloak(bones, true);
+    function updateCloth(t, f, seal) {
+      robe(t, f, seal);
+      const air = Math.sin(t * 2.45) * 0.015;
+      orbs.position.y = bones.hips.position.y + 0.405 + air;
+      orbs.position.z = -0.505;
+      const expand = f.mode === 'charge' ? 0.055 : 0;
+      orbs.visible = f.mode !== 'down' && f.mode !== 'caught';
+      orbs.children.forEach((o, i) => {
+        const k = Math.floor(i / 2),
+          s = i % 2 ? 1 : -1;
+        o.position.set(
+          s * ([0.368, 0.526, 0.471][k] + expand + 0.018 * Math.sin(t * 1.51 + k)),
+          0.433 - 0.32 * k + 0.018 * Math.sin(2.61 * t + i),
+          0.06 * Math.cos(t * 1.28 + i) - k * 0.026,
+        );
+      });
+    }
+    updateCloth(0, {});
+    return { root, bones, updateCloth, staff, orbs, sword: null, kunai: null };
+  }
+
   function cloudFabric() {
     if (cloudMap) return cloudMap;
     const fabric = document.createElement('canvas');
@@ -3674,10 +3925,10 @@
 
   // One continuous mesh follows the ribcage, hips and both legs. The slit
   // widens for a raised knee and the heavier hem trails pivots and dashes.
-  function cloudCloak(bones) {
+  function cloudCloak(bones, paths = false) {
     const rows = profile(
       [
-        [-0.613, 0.331, 0.252],
+        [paths ? -0.774 : -0.613, paths ? 0.394 : 0.331, paths ? 0.306 : 0.252],
         [-0.46, 0.313, 0.224],
         [-0.297, 0.288, 0.201],
         [-0.175, 0.261, 0.181],
@@ -3702,7 +3953,7 @@
       index = [];
     for (const [j, [y]] of rows.entries())
       for (let i = 0; i <= cols; i++) {
-        uv.push(i / cols, (y + 0.613) / 1.189);
+        uv.push(i / cols, paths ? (y + 0.774) / 1.35 : (y + 0.613) / 1.189);
         if (i < cols && j > 0) {
           const a = (j - 1) * stride + i;
           index.push(a, a + 1, a + stride, a + 1, a + 1 + stride, a + stride);
@@ -3711,11 +3962,24 @@
     geometry.setIndex(index);
     geometry.setAttribute('position', pos);
     geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-    const outer = new T.MeshToonMaterial({ map: cloudFabric(), gradientMap: ramp });
-    const lining = new T.MeshToonMaterial({ color: crimson, gradientMap: ramp, side: T.BackSide });
+    const outer = new T.MeshToonMaterial({
+      map: paths ? sageFabric() : cloudFabric(),
+      gradientMap: ramp,
+    });
+    const lining = new T.MeshToonMaterial({
+      color: paths ? 0x3c1a38 : crimson,
+      gradientMap: ramp,
+      side: T.BackSide,
+    });
     for (const mat of [outer, lining]) {
       const panel = new T.Mesh(geometry, mat);
-      panel.name = mat === outer ? 'Cloud cloak' : 'Carmine lining';
+      panel.name = paths
+        ? mat === outer
+          ? 'Six Paths wrap'
+          : 'Plum lining'
+        : mat === outer
+          ? 'Cloud cloak'
+          : 'Carmine lining';
       panel.castShadow = mat === outer;
       panel.frustumCulled = false;
       bones.hips.add(panel);
@@ -3766,6 +4030,10 @@
             0.003 * Math.cos(11 * a + y * 5);
           const inflate = ripple + u * flare;
           v.set((w + inflate) * sa, y, (r + inflate) * ca);
+          if (paths) {
+            v.y += u * (0.038 * Math.cos(7 * a) + 0.058 * Math.max(0, ca) + 0.048 * flow);
+            v.z -= 0.083 * u;
+          }
           v.x += lag * 0.11 * u;
           v.y += u * (0.041 * flow + 0.022 * Math.sin(3 * a - time * 4) + Math.abs(lag) * 0.096);
           v.y += u * Math.max(0, ca + 0.38) * (sa > 0 ? kickL : kickR) * 0.245;
@@ -3804,6 +4072,7 @@
 
   window.makeFighter3D = function makeFighter3D(id) {
     const root = new T.Group();
+    if (id === 5) return sageFighter(root);
     if (id === 3 || id === 4) {
       const mask = id === 4;
       root.name = mask ? 'Obito' : 'Itachi';

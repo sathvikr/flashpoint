@@ -704,6 +704,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
 
   const flashBeats = ['cross', 'kick', 'rise', 'finish'];
   function bladeMode(f) {
+    if (f.id === 5 && f.mode === 'barrage') return 'tag';
     if (f.mode === 'dance') return ['cross', 'step', 'rise', 'heavy'][f.slice];
     if (f.id === 4 && ['cross', 'arc', 'absorb'].includes(f.mode)) return 'tag';
     if (f.id === 4 && ['wheel', 'dive'].includes(f.mode)) return 'kick';
@@ -2214,6 +2215,58 @@ window.makeEffects3D = function (scene, camera, rigs) {
     mesh.rotation.set(0.026 * t, 0.046 * t, 0.012 * t);
     mesh.material.uniforms.heat.value = 0.13 + 0.9 * ease(13, 29, t);
     if (drop > 0.01) inferno(p, r, drop * 2, 0.88 * drop, t, 19);
+    return mesh;
+  }
+  function heavenfall(f, t, time) {
+    const focus = f.focusPoint;
+    if (!focus || f.broken) return;
+    const p = new V(focus.x / meter, 0.028, focus.z / meter);
+    const radius = f.move[3] / meter;
+    const hit = f.contactTick;
+    const at = t - hit;
+    // The shadow sweeps out the full hitbox as the rock falls. The centre
+    // never follows a fighter who has already jumped clear of the strike.
+    if (at < 3) {
+      const fall = clamp((t - 6) / (hit - 6), 0, 1) ** 2;
+      const fade = ease(0, 5, t) * (1 - ease(0, 3, at));
+      const patch = simple(sphere, 'umbra', 0x200d2d, fade * (0.24 + 0.51 * fall));
+      patch.position.copy(p);
+      patch.scale.set(radius, 0.013, radius);
+      const rim = simple(ring, 'ember rim', 0xff862e, fade * (0.36 + 0.54 * fall));
+      rim.rotation.x = pi / 2;
+      rim.position.copy(p);
+      rim.scale.setScalar(radius);
+      for (let i = 0; i < 18; i++) {
+        const a = 2.4 * i + time * 0.03;
+        const height = ((time * 0.043 + noise(i)) % 1) * (0.4 + 0.8 * fall);
+        offset.set(cos(a) * radius, height, sin(a) * radius).add(p);
+        glint(offset, 0.012, 0.062, brass, fade);
+      }
+      if (t >= 12) {
+        const intact = 1 - ease(0, 3, at);
+        const core = p.clone();
+        core.y = 1.21 * intact + (1 - fall) * 6.74;
+        const meteor = meteorCore(core, radius * 0.81 * intact, t, fall);
+        meteor.name = 'Heavenfall';
+      }
+    }
+    if (at < 0) return;
+    // Burst even on a miss. All fragments are ballistic and use the same
+    // seed at the same locked point after a rollback.
+    const elapsed = clamp(at / (f.move[2] - hit), 0, 1);
+    const burst = 1 - ease(0, 12, at);
+    debris(p, elapsed, 1.24, 33, 513);
+    if (burst) {
+      inferno(p, radius * (1.2 - burst * 0.33), 2.7 * burst, burst, time, 24);
+      spark.position.copy(p).y = 0.87;
+      spark.color.setHex(0xff9924);
+      spark.intensity = 1.55 * burst;
+    }
+    for (let i = 0; i < 6; i++) {
+      const d = radius * (0.61 + 1.3 * Math.sqrt(elapsed));
+      offset.set(p.x + d * cos(i * 1.05), 0, p.z + d * sin(i * 1.05));
+      dust(offset, elapsed, 1.22, i * 3.18);
+    }
   }
   function gravityWell(p, t, time) {
     const collect = ease(-9, 17, t),
@@ -3279,11 +3332,27 @@ window.makeEffects3D = function (scene, camera, rigs) {
       if (!warp) hand.lerp(rig.bones.handL.getWorldPosition(aim), ease(4, 10, t));
       aperture(hand, 0.11 + (warp ? 0.73 : 0.42) * fade, -t * 0.4, fade);
     }
-    if (m === 'super') {
-      const heat = b.cut ? 0.52 * ease(0, 20, 38 - b.cut) : ease(1, 12, t) * (1 - ease(13, 17, t));
-      hand.set(0, -0.052, 0.242).applyMatrix4(rig.bones.head.matrixWorld);
-      fireSphere(hand, 0.24 * heat, time, heat);
+  }
+  function limboCast(f, rig, b, t, time) {
+    if (!b.cut && f.mode === 'nova') heavenfall(f, t, time);
+    if (f.mode !== 'fan' && f.mode !== 'barrage') return;
+    const age = b.cut ? (38 - b.cut) * 0.23 : t;
+    const weight = ease(0, 8, age) * (1 - ease(10, 18, age));
+    const eye = new V(0.035, 0.009, 0.109).applyMatrix4(rig.bones.head.matrixWorld);
+    glint(eye, 0.011 * weight, 0.102, lilac, weight);
+    sprites.push({ kind: 'light', p: eye, color: '#b793ff', size: 0.19, alpha: weight });
+    if (!b.cut && weight > 0) {
+      const p = rig.bones.chest.getWorldPosition(new V());
+      orbitMotes(p, 0.75, time, 27, weight, lilac, false);
     }
+  }
+  function chargeFlame(f, rig, b, t, time) {
+    const release = f.move[0];
+    const heat = b.cut
+      ? 0.52 * ease(0, 20, 38 - b.cut)
+      : ease(1, release - 1, t) * (1 - ease(release, release + 4, t));
+    hand.set(0, -0.052, 0.242).applyMatrix4(rig.bones.head.matrixWorld);
+    fireSphere(hand, 0.24 * heat, time, heat);
   }
 
   function fighter(f, b, time) {
@@ -3295,6 +3364,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
     const t = f.t + (!b.cut && !b.stop ? time - b.time : 0);
     if (f.id === 2) sasuke(f, rig, b, t, time);
     if (f.id === 4) phaseArts(f, rig, b, t, time);
+    if (f.id === 5) limboCast(f, rig, b, t, time);
+    if ((f.id === 4 || f.id === 5) && f.mode === 'super') chargeFlame(f, rig, b, t, time);
     if (f.id === 3 && ['barrage', 'super'].includes(f.mode)) {
       const u = ease(0, 7, t) * (1 - ease(f.move[0], f.move[0] + 6, t));
       hand.set(0.042, 0.012, 0.105).applyMatrix4(rig.bones.head.matrixWorld);
@@ -3342,7 +3413,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
         root,
         heat * (f.id ? 1 : 0.61),
         time,
-        [0xffb007, 0x50e7ff, 0xb073ff, 0xff3a15, 0xff9343][f.id],
+        [0xffb007, 0x50e7ff, 0xb073ff, 0xff3a15, 0xff9343, 0xcabaff][f.id],
       );
     }
     if (f.id < 2 && special && (!flashCombo || b.cut || f.slice === 3)) {
@@ -3778,11 +3849,46 @@ window.makeEffects3D = function (scene, camera, rigs) {
     }
   }
 
+  function blackOrb(age, time) {
+    const orb = simple(sphere, 'black orb', 0x0c0918, 1);
+    orb.position.copy(point);
+    orb.scale.setScalar(0.128);
+    const halo = simple(ring, 'orb edge', 0xc4acff, 0.89);
+    halo.position.copy(point);
+    halo.quaternion.copy(camera.quaternion);
+    halo.scale.set(0.132, 0.132, 0.26);
+    normal.crossVectors(aim, up).normalize();
+    lateral.crossVectors(aim, normal).normalize();
+    for (let j = 0; j < 3; j++) {
+      for (let i = 0; i <= 14; i++) {
+        const u = i / 14;
+        const a = 2.094 * j + time * 0.29 - 4 * u;
+        const r = 0.11 * (1 - u);
+        tangent.copy(lateral).multiplyScalar(cos(a)).addScaledVector(normal, sin(a));
+        offset
+          .copy(point)
+          .addScaledVector(aim, -u * min(1.63, age * 0.25))
+          .addScaledVector(tangent, r);
+        pair(
+          !i,
+          offset,
+          tangent,
+          -0.53 * r,
+          0.14 * r,
+          lilac,
+          0.21 * (1 - u),
+          silver,
+          0.82 * (1 - u),
+        );
+      }
+    }
+  }
   function projectile(s, time, sub) {
     point.set(s.x + s.vx * sub, s.y + s.vy * sub, s.z + s.vz * sub).divideScalar(meter);
     aim.set(s.vx, s.vy, s.vz).normalize();
     if (s.type === 'vortex') return vortexFlame(point, aim, time, s.age + sub);
     if (s.type === 'lance') return lance(point, aim, s.age + sub);
+    if (s.id === 5) return blackOrb(s.age + sub, time);
     if (s.id === 3) {
       if (s.mode === 'blackfire') {
         const length = min(2.68, 0.36 + s.age * 0.182);
@@ -4054,7 +4160,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
                 : launch
                   ? -0.17
                   : 0.013);
-    const palette = guard || id === 1 ? 1 : id === 2 ? 2 : id === 3 || id === 4 ? 3 : cool ? 1 : 0;
+    const palette =
+      guard || id === 1 ? 1 : id === 2 || id === 5 ? 2 : id === 3 || id === 4 ? 3 : cool ? 1 : 0;
     const art = {
       style,
       angle,
@@ -4135,7 +4242,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
     if (e.type === 'firecast')
       return finishingCast(e, p, clamp((e.t + time - b.time) / e.life, 0, 1), time, b);
     if (e.type === 'echo' && e.id === 3) {
-      const clone = rigs[5] || rigs[4];
+      const clone = rigs.extra;
+      if (!clone) return;
       const host = clone.root;
       if (!host.visible || !b.p.some((f) => f.id === 3 && f.mode === 'chain')) return;
       const victim = rigs[b.p.find((f) => f.id !== 3).id].root;
@@ -4245,13 +4353,13 @@ window.makeEffects3D = function (scene, camera, rigs) {
       const blast = ease(0, 0.68, u);
       const size = e.size;
       groundBlast(p, u, size, e.seed);
-      const red = b.p.some((f) => (f.id === 3 || f.id === 4) && f.mode === 'nova');
+      const red = b.p.some((f) => f.id >= 3 && f.mode === 'nova');
       shield(p, (0.21 + blast * 2.18) * size, 1 - u * u, red ? 0xff4a0d : 0x33dfff).scale.y *= 0.87;
       debris(p, u, size, b.impactSide ? 8 : 34, e.seed);
     } else if (e.type === 'hit') {
       if (elapsed > 16) return;
       if (e.attackerId === 1 && (e.attack === 'barrage' || e.attack === 'nova')) return;
-      if (e.attackerId === 4 && e.attack === 'super' && e.size >= 1) {
+      if ((e.attackerId === 4 || e.attackerId === 5) && e.attack === 'super' && e.size >= 1) {
         const life = ease(0, 16, elapsed);
         fireSphere(p, 0.67 + 0.47 * life, time, 1 - life);
         const base = p.clone().addScaledVector(up, -0.68);

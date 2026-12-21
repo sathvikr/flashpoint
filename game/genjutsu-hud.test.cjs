@@ -365,6 +365,44 @@ for (const seat of [0, 1]) {
 }
 
 for (const side of [0, 1]) {
+  test('Limbo count, timers and escape prompts stay on the owner’s HUD in seat ' + side, () => {
+    const { b, view, victim: f } = match(1 - side, 5);
+    const baseline = view(1 - side);
+    assert.match(view(side).text, /W\+U +LIMBO/);
+    assert.match(view(1 - side, 1 - side).text, /RINNEGAN/);
+    f.limbo = [{ life: 720 }, { life: 720 }];
+    assert.match(view(side).text, /LIMBO ×2 +12\.0s S\+U +SHIFT/);
+    f.limbo.push({ life: 720 }, { life: 720 });
+    assert.match(view(side).text, /LIMBO ×4 +12\.0s S\+U +SHIFT/);
+    assert.deepEqual(view(1 - side), baseline);
+    f.shiftCD = 90;
+    assert.match(view(side).text, /SHIFT +1\.5s/);
+    f.set('hit');
+    f.stun = 8;
+    assert.doesNotMatch(view(side).text, /ESCAPE/);
+    f.shiftCD = 0;
+    f.energy = 4;
+    assert.match(view(side).text, /SHIFT +4\/5/);
+    assert.doesNotMatch(view(side).text, /ESCAPE/);
+    f.energy = 5;
+    assert.match(view(side).text, /S\+U ESCAPE/);
+    assert.match(view(side, side, 3, true).text, /↓\+X ESCAPE/);
+    assert.match(view(side, side, 1).text, side ? /↓\+4 ESCAPE/ : /S\+U ESCAPE/);
+    b.realm = 240;
+    assert.doesNotMatch(view(side).text, /ESCAPE|SHIFT/);
+    b.realm = 0;
+    f.suppressed = 200;
+    assert.match(view(side).text, /LIMBO SEALED/);
+    assert.doesNotMatch(view(side).text, /ESCAPE|SHIFT/);
+    f.suppressed = 0;
+    f.limbo.length = 0;
+    f.limboCD = 360;
+    assert.match(view(side).text, /LIMBO +6\.0s/);
+    assert.doesNotMatch(view(1 - side).text, /6\.0s|SHIFT|ESCAPE/);
+    f.limboCD = 0;
+    assert.match(view(side).text, /LIMBO +5\/25/);
+  });
+
   test('only trips have a timer and cooldown, no E meter on seat ' + side, () => {
     const { b, view, clock, victim: f } = match(1 - side, 4);
     const baseline = view(1 - side);

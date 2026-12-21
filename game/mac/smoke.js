@@ -125,7 +125,7 @@
         duel.localSeat = seat;
         arena(duel, 0.5);
         const { rigs, renderer } = Stage.view;
-        if (rigs[5].root.visible !== !seat || renderer.getContext().getError())
+        if (rigs.extra.root.visible !== !seat || renderer.getContext().getError())
           throw Error('Genjutsu visibility or render failure');
       }
     }
@@ -156,7 +156,7 @@
       const { rigs, renderer } = Stage.view;
       if (
         !rigs[3].root.visible ||
-        rigs[5].root.visible !== !seat ||
+        rigs.extra.root.visible !== !seat ||
         renderer.getContext().getError()
       )
         throw Error('Attacking double leaked the hidden body or failed to render');
@@ -189,7 +189,7 @@
       const { rigs, renderer } = Stage.view;
       if (
         !rigs[3].root.visible ||
-        !rigs[5].root.visible ||
+        !rigs.extra.root.visible ||
         rigs[3].doubleRim.value !== 1 ||
         renderer.getContext().getError()
       )
@@ -488,7 +488,7 @@
   }
   function checkThrows() {
     kind = 3;
-    for (let id = 0; id < 5; id++) {
+    for (let id = 0; id < names.length; id++) {
       clearControls();
       battle = new Battle(3, id, 1, true, id ? 0 : 2);
       battle.localSeat = battle.intro = 0;
@@ -527,7 +527,7 @@
         throw Error('Throw timing or rendering ' + id);
     }
     clearControls();
-    report('Verified five charge auras, guarded dash, E+J throws and Minato cross-up.');
+    report('Verified six charge auras, guarded dash, E+J throws and Minato cross-up.');
   }
   function checkForest() {
     kind = 3;
@@ -556,6 +556,87 @@
       throw Error('Forest Eruption failed to recover or render');
     report('Verified moving S+I target, full-range eruption on tick 9, 10 HP and recovery.');
     clearControls();
+  }
+  function checkLimbo() {
+    kind = 3;
+    clearControls();
+    for (const rivalId of [2, 0]) {
+      battle = new Battle(3, 5, 1, true, rivalId);
+      battle.time = 250;
+      battle.localSeat = battle.intro = 0;
+      battle.netSeed = 5319;
+      openScreen('fight');
+      const [madara, rival] = battle.p;
+      const tick = () => battle.tick([readControls(keys[0], 0), {}]);
+      const chord = (keyCode) => {
+        key(keyCode, true);
+        tap('KeyU');
+        key(keyCode, false);
+      };
+      chord('KeyW');
+      for (let n = 0; n < 30; n++) tick();
+      const show = (seat, count) => {
+        battle.localSeat = seat;
+        play();
+        const { rigs, renderer, camera } = Stage.view;
+        if (
+          !camera.matrixWorld.elements.every(Number.isFinite) ||
+          rigs.limbo.filter((r) => r.root.visible).length !== count ||
+          rigs.limbo.some((r) => r.root.visible && r.orbs.visible) ||
+          renderer.getContext().getError()
+        )
+          throw Error('Limbo render for seat ' + seat + ' against ' + rivalId);
+      };
+      if (madara.limbo.length !== 4 || madara.energy !== 25) throw Error('Missing Limbo summon');
+      show(0, 4);
+      show(1, rivalId === 2 ? 4 : 0);
+      show(0, 4);
+      const { x, z } = battle.limboTarget(madara, rival);
+      chord('KeyS');
+      tick();
+      if (Math.hypot(madara.x - x, madara.z - z) > 1 || madara.energy !== 20)
+        throw Error('S+U did not reach preview');
+      for (let i = 0; i < 5; i++) {
+        show(0, 4);
+        tick();
+      }
+      if (!Stage.view.rigs[5].root.visible || !Stage.view.rigs[5].orbs.visible)
+        throw Error('Lost Madara after shift');
+      clearControls();
+    }
+    // Observe the actual pursuit, then sample a chained strike in WebGL.
+    const chase = new Battle(3, 5, 1, true, 0);
+    chase.intro = chase.localSeat = 0;
+    chase.netSeed = 319;
+    const [owner, target] = chase.p;
+    owner.x = owner.lastX = -600;
+    target.x = target.lastX = 600;
+    const seen = new Set();
+    for (let n = 0; n < 660 && seen.size < 2; n++) {
+      chase.tick([{ press: n ? '' : 'fan' }, {}]);
+      for (const shade of owner.limbo) {
+        const follow = ['kick', 'cross', 'finish'].includes(shade.mode);
+        if (shade.t < 2 || (!follow && shade.mode !== 'dash')) continue;
+        const move = follow ? 'follow' : 'dash';
+        if (seen.has(move)) continue;
+        Stage.draw(chase, 0.5);
+        const { rigs, renderer } = Stage.view;
+        const rig = rigs.limbo.find((r) => r.root.visible && r.source === shade);
+        if (
+          rig?.lastMode !== shade.mode ||
+          rig.puppet.t !== shade.t ||
+          !rig.bones.chest.matrixWorld.elements.every(Number.isFinite) ||
+          renderer.getContext().getError()
+        )
+          throw Error('Limbo pose failed for ' + shade.mode);
+        seen.add(move);
+      }
+    }
+    if (seen.size < 2) throw Error('Missing Limbo dash or combo');
+    Stage.portrait(5, 32);
+    Stage.portrait(5, 52, true);
+    if (Stage.view.renderer.getContext().getError()) throw Error('Madara portraits');
+    report('Verified four Limbo shadows, dashes, combos, Sasuke sight, Minato concealment and S+U.');
   }
   function checkKamui() {
     kind = 3;
@@ -721,7 +802,7 @@
         !rigs[0].root.visible ||
         rigs[3].root.visible !== (seat === 0) ||
         rigs[3].shadow.visible !== (seat === 0) ||
-        rigs[5].root.visible ||
+        rigs.extra.root.visible ||
         rigs.mirror === rigs[0]
       )
         throw Error('Missing mirror or fighter on seat ' + seat);
@@ -799,7 +880,7 @@
         if (!first) {
           probe(renderer);
           if (document.fonts.size < 2) throw Error('Offline fonts missing');
-          if (rigs.length !== 6) throw Error('Incomplete roster');
+          if (rigs.length !== names.length || !rigs.extra) throw Error('Incomplete roster');
           for (const r of rigs) {
             let skinned = false;
             r.root.traverse((m) => {
@@ -1122,8 +1203,7 @@
             'ArrowDown',
             'ArrowDown',
             'Enter',
-            'ArrowLeft',
-            'ArrowLeft',
+            ...Array(names.length - 3).fill('ArrowLeft'),
             'Enter',
             'KeyR',
           ])
@@ -1181,7 +1261,7 @@
         } else if (stage === 31 && actor.veil && actor.veil.t > 25) {
           sideRight = new THREE.Vector3(1, 0, 0).applyQuaternion(Stage.view.camera.quaternion);
           if (
-            !rigs[5].root.visible ||
+            !rigs.extra.root.visible ||
             (actor.veil.x - sideStart.x) * sideRight.x +
               (actor.veil.z - sideStart.z) * sideRight.z <
               65
@@ -1193,14 +1273,14 @@
         } else if (stage === 32 && !actor.veil && actor.t > 28) {
           const right = new THREE.Vector3(1, 0, 0).applyQuaternion(Stage.view.camera.quaternion);
           if (
-            rigs[5].root.visible ||
+            rigs.extra.root.visible ||
             right.dot(sideRight) < 0.92 ||
             (actor.x - sideStart.x) * right.x + (actor.z - sideStart.z) * right.z < 75
           )
             throw Error(
               'Reveal sidestep failed: ' +
                 JSON.stringify({
-                  extra: rigs[5].root.visible,
+                  extra: rigs.extra.root.visible,
                   alignment: right.dot(sideRight),
                   from: sideStart,
                   to: [actor.x, actor.z],
@@ -1222,8 +1302,9 @@
           checkThrows();
           checkForest();
           checkKamui();
+          checkLimbo();
           report(
-            'PASS Mirror Genjutsu and moving charge. Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all five fighters, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, projected damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
+            'PASS Mirror Genjutsu and moving charge. Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all six fighters, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, projected damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
               (((frames - 1) * 1000) / (now - first)).toFixed(1) +
               ' display frames/s over ' +
               ((now - first) * 0.001).toFixed(2) +

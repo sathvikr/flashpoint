@@ -123,7 +123,7 @@ const Online = (() => {
   function change(dir) {
     if (state === 'home') choice = nextFighter(choice, dir);
     else if (state === 'ready' && session.seat && !session.localReady) {
-      session.rival = nextFighter(session.rival, dir, session.fighter, session.phaseKit ? 5 : 4);
+      session.rival = nextFighter(session.rival, dir, session.fighter, session.fighterCount);
     } else return;
     Sound.play('move');
   }
@@ -182,7 +182,7 @@ const Online = (() => {
     brush(591, 541, 544, 69, '#050b22ee');
     txt(label, 855, 575, 41, paper, 'center', brushName, 5, 0.04);
     txt(
-      ['Flying Raijin', 'Ultra Instinct', 'Rinnegan', 'Tsukuyomi', 'Kamui'][id],
+      ['Flying Raijin', 'Ultra Instinct', 'Rinnegan', 'Tsukuyomi', 'Kamui', 'Limbo'][id],
       855,
       629,
       23,
@@ -311,7 +311,9 @@ const Online = (() => {
       else if (canPick) line('Choose your fighter with ← and →.', 365, 18, '#bdd4f3');
       const itachi = id === 3 || theirId === 3;
       let rule;
-      if (session.phaseFallback) {
+      if (session.limboFallback) {
+        rule = names[5] + ' unavailable.';
+      } else if (session.phaseFallback) {
         rule = names[4] + ' unavailable.';
       } else if (session.phaseKit && !session.phaseOnHit && (id === 4 || theirId === 4)) {
         rule = 'Use S+U to escape a combo.';
@@ -344,10 +346,18 @@ const Online = (() => {
         rule = 'Minato’s W+I can lose attack clashes.';
       } else if (!session.balance318) {
         rule = 'Earlier damage and energy costs.';
+      } else if (!session.limboKit) {
+        rule = names[5] + ' unavailable.';
+      } else if (!session.limboFour && (id === 5 || theirId === 5)) {
+        rule = 'Limbo summons two shadows.';
+      } else if (!session.limboCombat && (id === 5 || theirId === 5)) {
+        rule = 'Limbo shadows only jab.';
+      } else if (!session.limboHalfDamage && (id === 5 || theirId === 5)) {
+        rule = 'Limbo hits deal 1 HP.';
       }
       if (rule) {
         line('Older rules  /  ' + rule, 405, 18, gold);
-        line('Use 3.18 on both Macs for the latest rules.', 431, 16, '#bdd4f3');
+        line('Update both Macs for the latest roster and rules.', 431, 16, '#bdd4f3');
       }
       if (session.localReady) heading('Waiting for rival…', 486, 31);
       else action(result ? 'Rematch' : 'Ready');
@@ -390,6 +400,20 @@ const Online = (() => {
       ? `RT  Phase     B  Strike     ↑+X  Warp     ↓+X  ${solo}     ↑+Y  Absorb / Return`
       : `E  Phase     J  Strike     W+U  Warp     S+U  ${solo}     W+I  Absorb / Return`;
   }
+  function controlHint(local, pad) {
+    if (local.id === 5)
+      return pad
+        ? '↑+X  Limbo     ↓+X  Shift     Y  Flame     ↑+Y  Assault     ↓+Y  Heavenfall     LB  Charge'
+        : 'W+U  Limbo     S+U  Shift     I  Flame     W+I  Assault     S+I  Heavenfall     M  Charge';
+    if (local.id === 4) return kamuiHint(local, pad);
+    if (local.id === 3 && battle.mirrorUpdate)
+      return pad
+        ? 'RT  Double     ↑+X  Mirror     ↑+RB  Spread     ↓+X  Crows     ↑+Y  Tsukuyomi     LB  Charge'
+        : 'E  Double     W+U  Mirror     W+O  Spread     S+U  Crows     W+I  Tsukuyomi     M  Charge';
+    return pad
+      ? 'Stick  Move    RT  Defend    LB  Charge    B  Attack    A  Jump    LT  Dash    X  Technique    Y  Special    RB  Assist'
+      : 'W / S  Approach / Retreat     A / D  Circle     E  Defend     M  Charge     J K L   U I O';
+  }
   function hud() {
     if (!session?.playing) return;
     const pad = pads.active[0];
@@ -416,24 +440,7 @@ const Online = (() => {
     if (battle.cut) return;
     if (!leaving && battle.time < 357 && !battle.ending) {
       const local = battle.p[session.seat];
-      txt(
-        local.id === 4
-          ? kamuiHint(local, pad)
-          : local.id === 3 && battle.mirrorUpdate
-            ? pad
-              ? 'RT  Double     ↑+X  Mirror     ↑+RB  Spread     ↓+X  Crows     ↑+Y  Tsukuyomi     LB  Charge'
-              : 'E  Double     W+U  Mirror     W+O  Spread     S+U  Crows     W+I  Tsukuyomi     M  Charge'
-            : pad
-              ? 'Stick  Move    RT  Defend    LB  Charge    B  Attack    A  Jump    LT  Dash    X  Technique    Y  Special    RB  Assist'
-              : 'W / S  Approach / Retreat     A / D  Circle     E  Defend     M  Charge     J K L   U I O',
-        640,
-        678,
-        17,
-        paper,
-        'center',
-        plain,
-        4,
-      );
+      txt(controlHint(local, pad), 640, 678, 17, paper, 'center', plain, 4);
     }
     const ping = session.latency;
     brush(20, 656, 166, 39, '#060a20df');
