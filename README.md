@@ -8,6 +8,8 @@ A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke and Itachi. 
 
 The [source build](#build-from-source) adds Cypress Falls and keeps Fire Court available in the Arena row. It includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD. The download above and ZIP at the repository root are the published 3.5 release.
 
+Minato can plant any number of kunai with **W+U**. Each lasts seven seconds from landing. **S+U** uses up the selected blade, including during a combo escape. Whis can still clear the field with Temporal Do-Over. Online, both players need the updated playtest for timed kunai. Matches with an older 3.5 build keep reusable blades.
+
 In Training, use **G** to cycle through half, quarter and full speed. **Space** freezes or resumes, **.** steps one frame, **H** toggles the HUD and **V** resets the fighters. The [playtest guide](game/Play%20Guide.txt) covers controllers and combos.
 
 ## What’s new in 3.5

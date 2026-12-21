@@ -409,7 +409,7 @@ for (const seat of [0, 1]) {
     assert.equal(game.shots.length, 0);
     assert.equal(game.anchors.length, count);
   });
-  test(player + ' • random and steered warps leave the entire fan reusable', () => {
+  test(player + ' • random and steered warps spend just the selected blade', () => {
     for (const dir of [-1, 0, 1]) {
       const { game, tick, run, w, m } = duel(seat);
       tick('fan');
@@ -421,40 +421,45 @@ for (const seat of [0, 1]) {
       assert.equal(w.mark, false);
       const anchors = Array.from(game.anchors);
       tick('step', '', false, dir);
-      assert.ok(anchors.some((p) => m.x === p.x && m.z === p.z));
+      const used = anchors.find((p) => m.x === p.x && m.z === p.z);
+      assert.ok(used);
       if (dir) assert.equal(m.x * dir, Math.max(...anchors.map((p) => p.x * dir)));
-      assert.deepEqual([...game.anchors], anchors);
+      assert.deepEqual(
+        [...game.anchors],
+        anchors.filter((p) => p !== used),
+      );
       assert.equal(w.mark, false);
       run(421);
-      assert.deepEqual([...game.anchors], anchors);
+      assert.equal(game.anchors.length, 0);
       assert.equal(w.mark, false);
     }
   });
-  test(player + ' • a single missed throw stays reusable until the next round', () => {
+  test(player + ' • a missed throw lasts 420 active ticks from landing', () => {
     const { game, m, tick, run } = duel(seat);
     tick('shot', '', true);
-    run(60, true);
+    for (let i = 0; i < 60 && !game.anchors.length; i++) tick('', '', true);
     assert.equal(game.anchors.length, 1);
-    const { x, z } = game.anchors[0];
-    for (let i = 0; i < 2; i++) {
-      run(600);
-      assert.equal(game.anchors.length, 1);
-      assert.ok(Math.hypot(m.x - x, m.z - z) > 100);
-      tick('step');
-      assert.ok(m.hidden);
-      assert.deepEqual([m.x, m.z], [x, z]);
-      run(30);
-      tick('evade');
-      run(40);
-    }
+    const blade = game.anchors[0];
+    game.stop = 5;
+    game.cut = 8;
+    run(13);
+    run(419);
+    assert.equal(game.bladeTarget(m, true), blade);
+    tick();
+    assert.equal(game.anchors.length, 0);
+    assert.equal(game.bladeTarget(m, true), null);
+  });
+  test(player + ' • fresh blades cannot carry over to the next round', () => {
+    const { game, m, tick, run } = duel(seat);
+    game.plant({ owner: m, x: 810, z: 130 });
     game.clock = 1;
     tick();
-    assert.equal(game.anchors.length, 1);
+    assert.equal(game.anchors.length, 0);
     run(112);
     assert.equal(game.round, 2);
     assert.equal(game.anchors.length, 0);
   });
-  test(player + ' • further spreads keep nearby and older blades until Whis rewinds', () => {
+  test(player + ' • four overlapping spreads keep all 16 blades until Whis rewinds', () => {
     const { game, m, w, tick, run } = duel(seat);
     const positions = [];
     for (let i = 0; i < 4; i++) {
@@ -465,7 +470,6 @@ for (const seat of [0, 1]) {
       assert.deepEqual([...current.slice(0, positions.length)], positions);
       positions.push(...current.slice(positions.length));
     }
-    run(550);
     assert.equal(game.anchors.length, 16);
     w.energy = 90;
     tick('', 'nova');
@@ -492,18 +496,23 @@ for (const seat of [0, 1]) {
     run(110);
     assert.equal(game.fx.length, 0);
   });
-  test(player + ' • a second warp can leave a blade and warp back to it', () => {
+  test(player + ' • stacked blades expire and are consumed independently', () => {
     const { game, m, tick, run } = duel(seat);
-    for (const x of [-880, 840]) game.plant({ owner: m, x, z: 180 });
-    tick('step', '', false, 1);
-    assert.equal(m.x, 840);
+    const landing = { owner: m, x: 840, z: 180 };
+    game.plant(landing);
     run(30);
-    tick('step');
-    assert.equal(m.x, -880);
-    run(30);
-    tick('step');
-    assert.equal(m.x, 840);
+    game.plant(landing);
+    game.plant(landing);
+    assert.equal(game.anchors.length, 3);
+    const first = game.anchors[0];
+    run(390);
     assert.equal(game.anchors.length, 2);
+    assert.ok(!game.anchors.includes(first));
+    tick('step');
+    assert.deepEqual([m.x, m.z], [landing.x, landing.z]);
+    assert.equal(game.anchors.length, 1);
+    run(29);
+    assert.equal(game.anchors.length, 0);
   });
   test(
     player + ' • three light orbs and a stationary four-hit pillar that Minato can escape',
@@ -577,13 +586,13 @@ test('Exhibition uses legal inputs and demonstrates both kits without refused co
   for (let t = -82; t <= 918; t++) {
     game.tick(sequence(t));
     if (t >= 190) assert.equal(w.mark, t < 345 || t >= 806);
-    // The first dodged kunai and all four flanking blades are still planted.
-    if (t === 344) assert.equal(game.anchors.length, 5);
+    // The first dodged kunai and three flanking blades are still planted.
+    if (t === 344) assert.equal(game.anchors.length, 4);
     if (t === 345) {
       assert.ok(game.rewind);
       assert.equal(Math.floor(w.energy), 10);
       assert.ok(!w.mark && !game.anchors.length && !game.shots.some((s) => !s.id));
-      assert.equal(game.fx.filter((e) => e.type === 'unseal').length, 6);
+      assert.equal(game.fx.filter((e) => e.type === 'unseal').length, 5);
     }
     if (t >= 690)
       for (const e of game.fx) if (e.type === 'blink' && e.attack === 'dash') repeatWarps.add(e);

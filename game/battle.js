@@ -49,6 +49,7 @@ const REWIND_COST = 90,
 const SWAP_COST = 20,
   SWAP_COOLDOWN = 90,
   ILLUSION_TICKS = 180;
+const ANCHOR_TICKS = 7 * 60;
 const PILLAR_RADIUS = 147;
 const pillarHits = [12, 21, 30, 39];
 const onStage = (x) => clamp(x, -STAGE_HALF, STAGE_HALF);
@@ -416,8 +417,9 @@ class Battle {
       throw new RangeError('Choose two distinct fighters.');
     this.silent = silent;
     this.kind = kind;
-    // Online peers opt into the same movement rules during the handshake.
+    // The room handshake selects compatible rules for older 3.5 peers.
     this.guardSpacing = kind !== 3;
+    this.timedKunai = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -845,7 +847,8 @@ class Battle {
       owner: s.owner,
       born: this.time,
     };
-    // Landings are permanent for this round unless Whis rewinds.
+    // Each landing gets its own lifetime, even at the same spot.
+    if (this.timedKunai) blade.life = ANCHOR_TICKS;
     this.anchors.push(blade);
     this.effect('dust', blade.x, 4, 1, colors[0], 0.36, 12, blade.z);
   }
@@ -917,8 +920,7 @@ class Battle {
     const flying = groundOnly ? [] : this.shots.filter((s) => s.owner === a && !s.assist);
     const direct = flying.findLast((s) => s.mode === 'shot');
     if (direct) return direct;
-    // A reusable blade may be directly underfoot. Prefer a different
-    // destination when there is one, but still allow a lone escape point.
+    // Prefer a different destination over a blade directly underfoot.
     const planted = this.anchors.filter((p) => p.owner === a);
     const blades = flying.concat(planted.filter((p) => separation(p, a) > 1));
     if (!blades.length) return planted[0] ?? null;
@@ -931,9 +933,13 @@ class Battle {
     return blades[Math.floor(this.roll(blades.length))];
   }
   flyToBlade(a, b, p) {
-    // Catching an airborne kunai stops its flight. Ground warps leave it planted.
+    // Remove only the selected blade, even if several landed together.
     const index = this.shots.indexOf(p);
     if (index !== -1) this.shots.splice(index, 1);
+    else if (this.timedKunai) {
+      const planted = this.anchors.indexOf(p);
+      if (planted !== -1) this.anchors.splice(planted, 1);
+    }
     a.set('dash');
     a.ttl = a.noticeTime = 0;
     a.tagged = true;
@@ -2517,6 +2523,8 @@ class Battle {
       return;
     }
     this.fx = this.fx.filter((e) => ++e.t < e.life);
+    if (this.timedKunai && this.anchors.length)
+      this.anchors = this.anchors.filter((p) => --p.life > 0);
     const [a, b] = this.p;
     if (this.ending) {
       this.ending++;
@@ -2698,6 +2706,7 @@ class Battle {
       if (this.win !== -1) this.score[this.win]++;
       this.ending = 1;
       this.shots = [];
+      if (this.timedKunai) this.anchors = [];
       this.zones = [];
       Sound.play('finish');
     }

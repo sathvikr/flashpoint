@@ -2509,39 +2509,47 @@ window.makeEffects3D = function (scene, camera, rigs) {
   }
   function plantedBlade(a, time, sparks) {
     const blade = bladeObject();
+    const fade = ease(0, 21, a.life ?? 21);
     const entry = 1 - ease(0, 16, time - a.born);
     const angle = a.x * 0.03 + a.z * 0.014;
     const pulse = 0.5 + 0.5 * sin(time * 0.088 + angle);
-    const scale = 1.14 + 0.14 * entry;
+    const scale = (1.14 + 0.14 * entry) * (0.75 + 0.25 * fade);
     axial.set(0.33 * cos(angle), -1, 0.33 * sin(angle)).normalize();
     centre.set(a.x / meter, 0.036, a.z / meter);
     blade.position.copy(centre).addScaledVector(axial, -0.218 * scale);
     blade.quaternion.setFromUnitVectors(up, axial);
     blade.rotateY(0.62 * angle);
     blade.scale.setScalar(scale);
-    sigil(centre, 0.422 + entry * 0.148, 0, 0.019 * time + angle, 0.82 + 0.18 * pulse, entry);
+    sigil(
+      centre,
+      0.422 + entry * 0.148,
+      0,
+      0.019 * time + angle,
+      fade * (0.82 + 0.18 * pulse),
+      entry,
+    );
     const tip = centre.clone().addScaledVector(axial, -0.365 * scale);
     sprites.push({
       kind: 'light',
       p: tip,
       color: '#ffab08',
       size: 0.255,
-      alpha: 0.57 + 0.19 * pulse,
+      alpha: fade * (0.57 + 0.19 * pulse),
     });
     sprites.push({
       kind: 'light',
       p: centre.clone(),
       color: '#ffae11',
       size: 0.54,
-      alpha: 0.31 + 0.33 * entry,
+      alpha: fade * (0.31 + 0.33 * entry),
     });
-    glint(tip, 0.012, 0.08 + 0.098 * pulse, lemon, 1);
+    glint(tip, 0.012, 0.08 + 0.098 * pulse, lemon, fade);
     for (let j = 0; j < sparks; j++) {
       const d = (noise(j + angle) + time * (0.016 + 0.011 * noise(j))) % 1;
       const radius = 0.27 * (1 - 0.6 * d);
       const v = angle + j * 2.4 + time * 0.039;
       offset.set(cos(v) * radius, 0.55 * d, sin(v) * radius).add(centre);
-      glint(offset, 0.008, 0.034 + entry * 0.057, goldEdge, sin(pi * d));
+      glint(offset, 0.008, 0.034 + entry * 0.057, goldEdge, fade * sin(pi * d));
     }
   }
   function bladeWake(s, time) {

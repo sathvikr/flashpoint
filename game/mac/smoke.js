@@ -472,12 +472,14 @@
           key('KeyS', false);
           stage++;
         } else if (stage === 20 && actor.hidden) {
+          const used = destinations.find((point) => point.x === actor.x && point.z === actor.z);
           if (
             actor.stun ||
             !target.mark ||
-            battle.anchors.length !== 4 ||
-            !destinations.every((point) => battle.anchors.includes(point)) ||
-            !destinations.some((point) => point.x === actor.x && point.z === actor.z)
+            destinations.length !== 4 ||
+            !used ||
+            battle.anchors.length !== 3 ||
+            !destinations.every((point) => battle.anchors.includes(point) === (point !== used))
           )
             throw Error('Mid-combo teleport missed a planted kunai');
           stage++;

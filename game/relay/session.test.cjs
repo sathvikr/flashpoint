@@ -118,6 +118,7 @@ async function start(peers, id) {
     assert.equal(session.id, id);
     assert.equal(games.at(-1).localSeat, session.seat);
     assert.equal(games.at(-1).guardSpacing, true);
+    assert.equal(games.at(-1).timedKunai, true);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
 }
@@ -209,6 +210,27 @@ test('a 3.5 peer without the spacing flag still plays with legacy collision', ()
   host.session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
   assert.deepEqual(host.failures, []);
   assert.equal(host.games[0].guardSpacing, false);
+  assert.equal(host.games[0].timedKunai, false);
+  host.session.close(false);
+});
+
+test('an earlier playtest keeps reusable kunai even with current movement rules', () => {
+  const host = client('ws://127.0.0.1', 0, 1);
+  const hello = { t: 'hello', v: 8, seat: 1, fighter: 0, seed: 1, guardSpacing: true };
+  host.session.receive(JSON.stringify(hello));
+  host.session.localReady = true;
+  host.session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+  const game = host.games[0];
+  assert.equal(game.guardSpacing, true);
+  assert.equal(game.timedKunai, false);
+  game.intro = 0;
+  const [whis, minato] = game.p;
+  game.plant({ owner: minato, x: 420, z: 125 });
+  for (let i = 0; i < 450; ++i) game.tick([{ dir: 0 }, { dir: 0 }]);
+  assert.equal(game.anchors.length, 1);
+  game.flyToBlade(minato, whis, game.anchors[0]);
+  assert.equal(minato.x, 420);
+  assert.equal(game.anchors.length, 1);
   host.session.close(false);
 });
 
@@ -235,6 +257,7 @@ test('private room negotiates seats, exchanges attacks and reports a deliberate 
   );
   assert.ok(game.p.every((f) => f.hp < 100));
   assert.equal(game.anchors.length, 4);
+  assert.ok(game.anchors.every((a) => a.life > 0 && a.life <= 420));
   sameGame(peers);
   guest.session.close();
   await until([], 'leave notification', () => host.session.closed);

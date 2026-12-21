@@ -352,7 +352,24 @@ test('delayed lateral steering through E release and a diagonal crow pass replay
   }
 });
 
-test('rollback keeps early and overlapping spreads usable for repeated warps late in a round', () => {
+test('rollback restores the remaining lifetime of planted blades', () => {
+  const { battle, NetMatch } = page(0, 1);
+  const match = new NetMatch({ battle, seed, seat: 0 });
+  battle.intro = 0;
+  battle.plant({ owner: battle.p[0], x: 350, z: 100 });
+  for (let i = 0; i < 419; ++i) battle.tick([idle(), idle()]);
+  const saved = match.snapshot();
+  battle.tick([idle(), idle()]);
+  assert.equal(battle.anchors.length, 0);
+  match.restore(saved);
+  assert.equal(battle.anchors.length, 1);
+  assert.equal(battle.anchors[0].life, 1);
+  assert.equal(battle.anchors[0].owner, battle.p[0]);
+  battle.tick([idle(), idle()]);
+  assert.equal(battle.anchors.length, 0);
+});
+
+test('peers agree on overlapping spreads, two warps and a failed warp after expiry', () => {
   const { battle, warps } = play(
     0,
     (b) => {
@@ -362,14 +379,14 @@ test('rollback keeps early and overlapping spreads usable for repeated warps lat
     },
     (i, t) => ({
       walk: true,
-      press: i ? '' : { 0: 'fan', 90: 'fan', 180: 'fan', 670: 'step', 735: 'step' }[t] || '',
+      press: i
+        ? ''
+        : { 0: 'fan', 90: 'fan', 180: 'fan', 270: 'step', 335: 'step', 735: 'step' }[t] || '',
     }),
     1,
   );
   assert.equal(warps, 2);
-  assert.equal(battle.anchors.length, 12);
-  const m = battle.p[0];
-  assert.ok(battle.anchors.some((a) => a.x === m.x && a.z === m.z));
+  assert.equal(battle.anchors.length, 0);
 });
 
 test('both peers replay one planted escape through the middle of a Rinnegan barrage', () => {
@@ -383,7 +400,7 @@ test('both peers replay one planted escape through the middle of a Rinnegan barr
         b.p[0].x = -65;
         b.p[1].x = 65;
         b.p[1 - seat].energy = 100;
-        b.anchors.push({ x: 900, z: -420, born: 0, owner: b.p[seat] });
+        b.anchors.push({ x: 900, z: -420, born: 0, life: 420, owner: b.p[seat] });
       },
       (i, t) => ({
         walk: true,
@@ -397,7 +414,7 @@ test('both peers replay one planted escape through the middle of a Rinnegan barr
     assert.equal(warps, 1);
     assert.deepEqual([m.x, m.z], [900, -420]);
     assert.equal(m.hp, 96.64);
-    assert.equal(battle.anchors.length, 1);
+    assert.equal(battle.anchors.length, 0);
   }
 });
 

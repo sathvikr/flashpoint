@@ -46,13 +46,16 @@ T, R, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
 
-Both players need version 3.5 for online play.
-In Online Versus, press
-Left or Right to choose a fighter and select Create Room. Send your
-friend the six-character code. They choose Join Room, enter the code
-and press Enter. They can choose any remaining fighter with Left
-and Right. Press Ready on both computers to start. Room codes are
-single use and expire after ten minutes if nobody joins.
+Both players need version 3.5 for online play. Use the latest playtest
+on both computers for timed kunai. If either player uses an earlier
+3.5 build, planted kunai remain reusable until a rewind or round end.
+
+In Online Versus, press Left or Right to choose a fighter and select
+Create Room. Send your friend the six-character code. They choose
+Join Room, enter the code and press Enter. They can choose any
+remaining fighter with Left and Right. Press Ready on both computers
+to start. Room codes are single use and expire after ten minutes if
+nobody joins.
 
 Both players use the Player 1 keys, even on the right side. Look for
 YOU next to your fighter. Only Itachi sees his hidden position.
@@ -161,11 +164,12 @@ first chains four strikes and the second hits from above. Rasengan
 warps to a marked rival at any distance. Without a mark it lunges a
 short way. Each of Minato's specials costs 50 Ki.
 
-Outside combos, the counter includes flying and planted blades. Every
-kunai that lands stays on the ground for the rest of the round unless
-Whis uses Temporal Do-Over. You can reuse each blade as often as you
-like. Throwing more blades leaves the others in place. Echo shots and
-reflected kunai cannot serve as warp points.
+Outside combos, the counter includes flying and planted blades.
+Plant as many kunai as you like. Each lasts seven seconds of combat
+from landing and fades just before it expires. Warping uses up only
+the blade you chose, even when several land together. Whis can clear
+them all with Temporal Do-Over. Echo shots and reflected kunai cannot
+serve as warp points.
 
 Warp to a blade prioritizes a single kunai in flight. Otherwise it
 picks a random flying or planted blade. Hold A or D as you warp to
@@ -370,7 +374,7 @@ planted kunai. On the second local controller, press Down+4.
 You can tap during the hit pause. The warp fires as combat resumes,
 even if U registered just before S. It breaks tracking so Sasuke's
 next barrage strike cannot swap you back. You can also cancel
-your own combo by warping to a planted kunai.
+your own combo by warping to a planted kunai. Each warp uses one.
 During a combo the counter shows only planted blades. Hold A or D
 to pick the leftmost or rightmost blade, or let the warp pick one
 at random. Player 2 holds Left or Right. When other destinations

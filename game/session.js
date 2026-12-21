@@ -61,7 +61,7 @@ class RoomLink {
 // Both players run the match in the same seat order. A rematch can only
 // start after two independent confirmations for its own match number.
 class DuelSession {
-  // Both clients must agree on stun duration and persistent warp points.
+  // Protocol 8 fixes the stun duration. Negotiate the kunai rules separately.
   static protocol = 8;
   constructor({ seat, fighter, server, onStatus, onGame, onEnd, onFail }) {
     this.seat = seat;
@@ -119,6 +119,7 @@ class DuelSession {
       t: 'hello',
       v: DuelSession.protocol,
       guardSpacing: true,
+      timedKunai: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -163,6 +164,7 @@ class DuelSession {
           this.seed = m.seed;
         }
         this.guardSpacing = m.guardSpacing === true;
+        this.timedKunai = m.timedKunai === true;
         this.connected = true;
         this.onStatus('ready');
         return;
@@ -197,6 +199,7 @@ class DuelSession {
     const id = ++this.id;
     const game = new Battle(3, this.fighter, 1, false, this.rival);
     game.guardSpacing = this.guardSpacing;
+    game.timedKunai = this.timedKunai;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

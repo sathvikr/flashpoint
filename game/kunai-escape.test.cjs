@@ -97,7 +97,10 @@ for (const seat of [0, 1]) {
           for (let i = 0; i < 65; i++) frame();
           assert.deepEqual([m.x, m.y, m.z], [landing.x, 0, landing.z]);
           assert.equal(m.hp, health);
-          assert.deepEqual([...game.anchors], blades);
+          assert.deepEqual(
+            [...game.anchors],
+            blades.filter((p) => p !== landing),
+          );
         }
   });
 
@@ -109,6 +112,7 @@ for (const seat of [0, 1]) {
       key(use);
       tick(sample());
       key(down);
+      const blades = [...game.anchors];
       let warps = 0;
       for (let i = 0; i < 35; i++) {
         key(use, true, true);
@@ -116,11 +120,12 @@ for (const seat of [0, 1]) {
         tick(sample());
         if (!hidden && m.hidden) {
           warps++;
-          assert.ok(game.anchors.some((p) => p.x === m.x && p.z === m.z));
+          const used = blades.find((p) => p.x === m.x && p.z === m.z);
+          assert.ok(used && !game.anchors.includes(used));
         }
       }
       assert.equal(warps, 1);
-      assert.equal(game.anchors.length, 4);
+      assert.equal(game.anchors.length, 3);
       assert.equal(m.stun, 0);
     }
   });

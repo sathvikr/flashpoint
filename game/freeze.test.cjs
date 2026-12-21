@@ -17,7 +17,7 @@ function effectsRuntime() {
   return runtime;
 }
 
-test('the ground marker settles, stays visible and shares one drawing for stacked blades', () => {
+test('stacked kunai share a marker until the last blade fades or Whis rewinds', () => {
   const runtime = effectsRuntime();
   const { THREE, makeEffects3D } = runtime;
   const b = vm.runInContext('new Battle(1, 0, 1, true, 1)', runtime);
@@ -46,10 +46,19 @@ test('the ground marker settles, stays visible and shares one drawing for stacke
   const settled = blades()[0].scale.x;
   assert.ok(landing > settled);
   for (const x of [0, 0, 45, 150]) b.plant({ owner: b.p[0], x, z: 0 });
-  advance(600);
+  advance(330);
   assert.equal(b.anchors.length, 5);
   assert.equal(blades().length, 3);
   assert.equal(blades()[0].scale.x, settled);
+  advance(60);
+  assert.equal(b.anchors.length, 4);
+  assert.equal(blades().length, 3);
+  advance(29);
+  assert.ok(blades().every((blade) => blade.scale.x < settled));
+  advance(1);
+  assert.equal(blades().length, 0);
+  b.plant({ owner: b.p[0], x: 0, z: 0 });
+  assert.equal(blades().length, 1);
   b.p[1].energy = 90;
   b.tick([{ dir: 0 }, { dir: 0, press: 'nova' }]);
   advance(100);

@@ -295,7 +295,7 @@ test('a planted blade escapes a branched attack before the rear strike can retar
   }
   assert.ok(hp < 100);
   assert.equal(hp, b.hp);
-  assert.equal(g.anchors.length, 1);
+  assert.equal(g.anchors.length, 0);
   assert.equal(b.x, 1300);
   assert.ok(Math.abs(a.x - b.x) > 800);
 });
