@@ -1,12 +1,12 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.5 for Mac](https://github.com/sathvikr/flashpoint/releases/download/v3.5/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.6 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke and Itachi. Play against the CPU, practice in Training or challenge a friend locally or online.
 
 ## Cypress Falls playtest 3.6
 
-The [source build](#build-from-source) adds Cypress Falls and keeps Fire Court available in the Arena row. It includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD. The download above and ZIP at the repository root are the published 3.5 release.
+Flashpoint 3.6 adds Cypress Falls and keeps Fire Court available in the Arena row. It includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD. For online matches, both players should download 3.6 and relaunch the game before opening a room.
 
 Minato can plant any number of kunai with **W+U**. Each lasts 30 seconds from landing. **S+U** uses up the selected blade, including during a combo escape. Whis can still clear the field with Temporal Do-Over.
 
@@ -26,21 +26,17 @@ Sasuke’s **S+I** costs 50 Ki. Land it, then choose one follow-up within six se
 
 In Training, use **G** to cycle through half, quarter and full speed. **Space** freezes or resumes, **.** steps one frame, **H** toggles the HUD and **V** resets the fighters. The guide also covers controllers and combos.
 
-## What’s new in 3.5
-
-- Minato’s planted kunai stay on the field until the round ends or Whis uses Temporal Do-Over. Scatter blades with **W+U** and reuse them with **S+U**, even when escaping a combo. New throws leave earlier blades in place.
-- Itachi’s **W+U** combo breaker now stuns a nearby opponent for **0.3 seconds** and still costs **15 chakra**. Only the opponent sees the false pause menu online. The CPU takes the same stun.
-
 ## Combat guide
 
+- Itachi’s **W+U** costs 15 chakra and stuns a nearby opponent for 0.3 seconds during a combo. Sasuke resists this false pause.
 - Hold **E** to defend on the move. Itachi leaves a double his rival can hit while he slips behind them. Release **E** to reveal his true position and health.
-- As Itachi, tap **S+U** to enter or leave crow flight, **I** for Amaterasu, **W+I** for Tsukuyomi or **S+I** for Susanoo. Tsukuyomi holds the target for three seconds. Follow up with your own attacks to deal damage.
+- As Itachi, tap **S+U** to enter or leave crow flight, **I** for Amaterasu, **W+I** for Tsukuyomi or **S+I** for Susanoo. Tsukuyomi holds the target for up to three seconds. Sasuke can break free with **Q**. Follow up with your own attacks to deal damage.
 - All four fighters have longer, lower-damage combos. Try **J J J** with Itachi or **J J J J** with another fighter. Continue with **J**, **W+J** or **S+J**, then tap **J** three more times.
 - Hold **M** while stationary to recharge. Press **R** in Training to practice with a normal energy meter.
 
 ## Start playing
 
-1. Download the 17 MB Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.6 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -60,6 +56,7 @@ Both online players use the same keys. The [play guide](Play-Guide.txt) covers l
 | Sidestep left or right | A / D |
 | Defend while moving | Hold E |
 | Charge while standing still | Hold M |
+| Break Tsukuyomi as Sasuke | Tap Q while trapped |
 | Attack, jump, dash | J, K, L |
 | Technique, special, assist | U, I, O |
 | Alternate moves | Hold W or S while pressing an action key |
@@ -79,7 +76,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root remains the published release.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.6 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 
