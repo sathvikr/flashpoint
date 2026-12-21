@@ -1,12 +1,16 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.9 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.9.1 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi and orange-mask Obito. Play against the CPU, practice in Training or challenge a friend locally or online.
 
+## Mirror Genjutsu in 3.9.1
+
+During **W+U**, the trapped player sees only their own fighter and their copy for 0.8 seconds, even with the Rinnegan. Itachi can still see himself online. Local versus uses the trapped player's view on the shared screen. Both players should update to 3.9.1 to see this effect when targeted.
+
 ## Kamui in 3.9
 
-Use **3.9 on both Macs** for the new rules. Older rooms keep their previous Kamui controls and timing.
+Use **3.9 or later on both Macs** for the new rules. Older rooms keep their previous Kamui controls and timing.
 
 - **S+U** escapes into Kamui alone for up to five seconds. Reposition and charge out of reach. Repeat to return at your new position.
 - **W+I** grabs a nearby opponent for up to 15 seconds in Kamui. Repeat to bring both fighters back early.
@@ -43,7 +47,7 @@ Hold **E** for Kamui. Walk through a rival or start a combo while intangible. Re
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.9
+## Cypress Falls playtest 3.9.1
 
 Choose Cypress Falls or Fire Court in the Arena row. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -76,7 +80,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.9 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.9.1 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -116,7 +120,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.9 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.9.1 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

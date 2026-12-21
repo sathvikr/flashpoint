@@ -338,8 +338,8 @@ window.makeCelLighting = (renderer, scene, matte) => {
     const { x, y, z } = spark.position;
     contact.value.set(x, y, z, spark.intensity);
     contactTint.value.copy(spark.color);
-    const left = rigs[b.p[0].id].root,
-      right = rigs[b.p[1].id].root;
+    const left = duelFocusRig(b, rigs, b.p[0]).root,
+      right = duelFocusRig(b, rigs, b.p[1]).root;
     // Track the pair with a square light frustum. Quantise extents to avoid
     // swimming shadows while the camera orbits stationary actors.
     let radius = 1.65;

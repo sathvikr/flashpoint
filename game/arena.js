@@ -9,6 +9,19 @@ function captiveView(b) {
   const target = shared ? b.p.find((f) => f.tsuku > 0) : b.p[b.localSeat ?? 0];
   return target?.tsuku > 0 ? target : null;
 }
+// Local versus has one display. Use the trapped player's view there,
+// otherwise only the target's own display should conceal the caster.
+function mirrorVictimView(b) {
+  return (
+    !!b.mirror &&
+    !b.portrait &&
+    !b.film &&
+    !b.cut &&
+    !b.ending &&
+    !b.mirror.target.tsuku &&
+    (b.kind === 1 || b.p[b.localSeat ?? 0] === b.mirror.target)
+  );
+}
 // Recreate both bodies from the captured attack line. Never move the live
 // combatants or let Sasuke's follow-up change what the victim is watching.
 function phantomView(b, sub = 0) {
@@ -347,17 +360,19 @@ const Stage = (() => {
     const mirror = !portrait && !phantom && !privateView && !b.cut && b.mirror;
     rigs.mirror = mirror ? mirrors.get(mirror.copy.id) : null;
     // Only the attacker and the reflection use this aim line and reach for
-    // inverse kinematics. Itachi's stance and the camera stay in the real duel.
+    // inverse kinematics. Itachi can still reposition and strike independently.
+    const concealed = mirror && mirrorVictimView(b);
     const pair =
       mirror &&
       Object.assign(Object.create(action), {
         p: [mirror.target, mirror.copy],
         axis: mirror.axis,
       });
-    const truth = itachi?.veil && b.showTruth(itachi) && !b.cut && !privateView;
+    const truth = !concealed && itachi?.veil && b.showTruth(itachi) && !b.cut && !privateView;
     // The hidden body owns the spare Itachi rig during genjutsu. A
     // combo from the public double must never move or expose that rig.
     const clone =
+      !concealed &&
       !itachi?.veil &&
       !privateView &&
       !b.cut &&
@@ -389,6 +404,7 @@ const Stage = (() => {
         continue;
       }
       body.visible =
+        !(concealed && f === itachi) &&
         !f.hidden &&
         !f.flashStep &&
         (!f.riftEscape || !!b.solo) &&
@@ -471,7 +487,17 @@ const Stage = (() => {
       }
     }
     lastExtra = extraPose;
-    direct(b, rigs, time, dt, reset, portrait);
+    // Keep input, hit detection and rollback on the real roster. Frame
+    // the reflection in the caster's slot so his movement stays private.
+    const cameraView = concealed
+      ? Object.assign(Object.create(b), {
+          p: b.p.map((f) => (f === itachi ? mirror.copy : f)),
+          axis: mirror.axis,
+          moveAxis: mirror.target.steering || mirror.axis,
+          settle: 0,
+        })
+      : b;
+    direct(cameraView, rigs, time, dt, reset, portrait);
     for (const f of b.p) {
       const r = rigs[f.id];
       if (!r.root.visible) continue;

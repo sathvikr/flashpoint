@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.9
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.9.1
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -47,7 +47,10 @@ T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
 
-Use 3.9 on both Macs for solo Kamui and fast charging inside.
+Use 3.9.1 on both Macs so either player can experience the new
+Mirror Genjutsu view. Each player sees the effects of their build.
+
+Use 3.9 or later on both Macs for solo Kamui and fast charging inside.
 With a 3.8 opponent, Obito gets the earlier brief S+U escape,
 eight-second W+I and five-second limit on E.
 
@@ -459,7 +462,10 @@ attacks to a copy of themselves for 0.8 seconds. A flock of crows
 marks the switch. The copy can intercept a shot in flight or stop a
 dash. Hits that landed before the switch still count.
 
-Both players see the copy and a timer. Your rival keeps control.
+Your rival sees only their own fighter and the copy for 0.8 seconds.
+Even Sasuke loses sight of you. Your screen still shows Itachi.
+In local versus, both players share the trapped fighter's view.
+Both players see the timer. Your rival keeps control.
 Every hit on the copy immediately costs the attacker the full damage
 in real HP. The last hit's recoil and stun land when the copy bursts.
 You can move and counterattack in the meantime. No cooldown applies,

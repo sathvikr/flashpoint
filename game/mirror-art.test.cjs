@@ -75,7 +75,10 @@ for (const [id, move] of [
       Stage.draw(b);
       const { rigs, camera } = Stage.view;
       const reflection = rigs.mirror;
-      assert.ok(reflection.root.visible && rigs[id].root.visible && rigs[3].root.visible);
+      assert.ok(reflection.root.visible && rigs[id].root.visible);
+      assert.equal(rigs[3].root.visible, seat === 1);
+      assert.equal(rigs[3].shadow.visible, seat === 1);
+      if (seat === 0) assert.ok(rigs[3].contact.every(({ spot }) => !spot.visible));
       assert.ok(!rigs[5].root.visible);
       assert.notEqual(reflection.bones.head, rigs[id].bones.head);
       if (id !== 4)
@@ -86,7 +89,7 @@ for (const [id, move] of [
       assert.ok(reflection.doubleRim.value > 0);
       assert.equal(rigs[id].doubleRim, undefined);
       assert.ok(Math.abs(reflection.root.position.x - copy.x / 143) < 1e-5);
-      for (const r of [rigs[3], rigs[id], reflection]) {
+      for (const r of [rigs[3], rigs[id], reflection].filter((r) => r.root.visible)) {
         const head = r.bones.head.getWorldPosition(new Vector3()).project(camera);
         assert.ok(Math.abs(head.x) < 1 && Math.abs(head.y) < 1);
       }
@@ -99,8 +102,12 @@ for (const [id, move] of [
     Stage.draw(b);
     assert.equal(Stage.view.rigs.mirror, reflection);
     assert.ok(Math.abs(reflection.root.position.x - 12 / 143) < 1e-5);
+    b.localSeat = 0;
+    Stage.draw(b);
+    assert.ok(!Stage.view.rigs[3].root.visible);
     b.mirror = null;
     Stage.draw(b);
+    assert.ok(Stage.view.rigs[3].root.visible && Stage.view.rigs[3].shadow.visible);
     assert.equal(Stage.view.rigs.mirror, null);
     assert.ok(!reflection.root.visible && !reflection.shadow.visible);
     assert.ok(reflection.contact.every(({ spot }) => !spot.visible));
@@ -123,13 +130,77 @@ test('A visible W+U target never exposes Itachi’s hidden E body to the attacke
     Stage.draw(b, 0.5);
     const { rigs } = Stage.view;
     assert.equal(rigs[5].root.visible, seat === 0);
-    assert.ok(rigs[0].root.visible && rigs[3].root.visible && rigs.mirror.root.visible);
+    assert.ok(rigs[0].root.visible && rigs.mirror.root.visible);
+    assert.equal(rigs[3].root.visible, seat === 0);
   }
   const reflection = Stage.view.rigs.mirror;
   b.endMirror();
   Stage.draw(b);
   assert.equal(reflection.root.visible, false);
   assert.equal(Stage.view.rigs[5].root.visible, false);
+  assert.equal(Stage.view.rigs[3].root.visible, true);
+});
+
+test('CPU matches, online seats and couch play hide Itachi and his combo clone on the victim’s screen', () => {
+  for (const [kind, seat, casterSeat, concealed] of [
+    [0, 0, 1, true],
+    [0, 0, 0, false],
+    [1, 0, 0, true],
+    [1, 0, 1, true],
+    [2, 0, 0, false],
+    [3, 0, 1, true],
+    [3, 1, 0, true],
+    [3, 1, 1, false],
+    [3, 0, 0, false],
+  ]) {
+    const b = new Battle(kind, casterSeat ? 2 : 3, 1, true, casterSeat ? 3 : 2);
+    b.localSeat = seat;
+    b.intro = 0;
+    b.time = 245;
+    const caster = b.p[casterSeat],
+      target = b.p[1 - casterSeat];
+    b.castMirror(caster, target);
+    caster.set('chain');
+    caster.route = 'neutral';
+    caster.stage = 0;
+    Stage.draw(b);
+    const { rigs } = Stage.view;
+    assert.ok(rigs[2].root.visible && rigs.mirror.root.visible);
+    for (const rig of [rigs[3], rigs[5]]) {
+      assert.equal(rig.root.visible, !concealed);
+      assert.equal(rig.shadow.visible, !concealed);
+      if (concealed) assert.ok(rig.contact.every(({ spot }) => !spot.visible));
+    }
+    b.endMirror();
+    Stage.draw(b);
+    assert.ok(rigs[3].root.visible && rigs[5].root.visible && !rigs.mirror);
+  }
+});
+
+test('Sasuke cannot see through the mirror with Rinnegan or track the hidden body through the camera', () => {
+  const composition = (x, z) => {
+    const b = new Battle(3, 3, 1, true, 2);
+    b.localSeat = 1;
+    b.intro = 0;
+    b.time = 336;
+    const [caster, target] = b.p;
+    caster.x = -155;
+    target.x = 155;
+    b.castMirror(caster, target);
+    b.conceal(caster);
+    caster.veil.x = x + 25;
+    caster.lastX = caster.x = x;
+    caster.lastZ = caster.z = z;
+    b.orient();
+    Stage.draw(b);
+    const { rigs, camera } = Stage.view;
+    assert.ok(!rigs[3].root.visible && !rigs[5].root.visible);
+    assert.ok(rigs.mirror.root.visible && rigs[2].root.visible);
+    return [...camera.matrixWorld.elements, camera.fov];
+  };
+  const left = composition(-1080, 350),
+    right = composition(1180, -600);
+  assert.ok(left.every((n, i) => Math.abs(n - right[i]) < 1e-9));
 });
 
 test('The long-range counter separates the two heads in either online camera', () => {

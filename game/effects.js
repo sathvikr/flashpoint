@@ -1,6 +1,11 @@
 'use strict';
 // Solid attacks, shock fronts and debris are generated in the arena. Bloom,
 // speed lines and ink flashes are drawn at their projected positions.
+// Keep the shadow map and focal depth on the same two bodies the victim sees.
+function duelFocusRig(b, rigs, f) {
+  return rigs.mirror && b.mirror?.caster === f && mirrorVictimView(b) ? rigs.mirror : rigs[f.id];
+}
+
 window.makeEffects3D = function (scene, camera, rigs) {
   const T = THREE,
     V = T.Vector3,
@@ -3558,7 +3563,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
       pair(false, start, normal, 0, 0, hot, power);
     }
   }
-  function impact(e, time, b) {
+  function impact(e, time, b, hiddenCaster) {
     if (e.type === 'flashDash') {
       // Cinematic pauses and hit-stop do not advance collision or the dash.
       const p = new V(e.x, e.y, e.z).divideScalar(meter);
@@ -3729,6 +3734,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
       if (
         close &&
         attacker &&
+        attacker !== hiddenCaster &&
         elapsed < 6 &&
         attacker.mode === e.attack &&
         (e.attack !== 'barrage' || e.slice === attacker.slice)
@@ -3827,6 +3833,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     }
     const captive = captiveView(b);
     const privateScene = captive && b.kind !== 1 && !b.film;
+    const hiddenCaster = b.mirror && mirrorVictimView(b) ? b.mirror.caster : null;
     if (privateScene) {
       for (const e of b.fx)
         if (
@@ -3850,7 +3857,16 @@ window.makeEffects3D = function (scene, camera, rigs) {
           glint(p, 0.038, 0.33, garnet, 1 - u);
           sprites.push({ kind: 'light', p, color: '#ff0808', alpha: 1 - u, size: 0.47 });
         }
-    } else for (const f of b.p) fighter(f, action, time);
+    } else {
+      for (const f of b.p) {
+        // Crow flight renders even with a hidden rig. Drop its old trail
+        // along with previous blade positions so neither can reveal a path.
+        if (f === hiddenCaster) {
+          sweeps.delete(f);
+          flightPath.length = 0;
+        } else fighter(f, action, time);
+      }
+    }
     if (!b.cut && !privateScene) {
       if (b.mirror && rigs.mirror?.root.visible) mirrorFeathers(b.mirror, time);
       if (b.rewind) rewindTrail(b.rewind, b.stop ? 0 : time - b.time);
@@ -3871,7 +3887,13 @@ window.makeEffects3D = function (scene, camera, rigs) {
         swapRing(preview.self, false, sub, time);
         swapRing(preview.rival, true, sub, time);
       }
-      for (const e of b.fx) impact(e, time, b);
+      for (const e of b.fx) {
+        // Preserve hit sparks at contact and all live projectiles. Omit
+        // footsteps, crow bursts and status rings that trace Itachi.
+        if (hiddenCaster && (e.actorId === hiddenCaster.id || e.targetId === hiddenCaster.id))
+          continue;
+        impact(e, time, b, hiddenCaster);
+      }
     }
     commitStrips();
     for (const { items, index } of pools.values())

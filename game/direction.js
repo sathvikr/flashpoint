@@ -153,7 +153,11 @@ window.makeDirector = function (camera) {
     const reflection = b.mirror && rigs.mirror?.root.visible ? rigs.mirror : null;
     const owner = b.kind !== 1 && visibleItachi && local.veil && b.showTruth(local) ? local : null;
     const pilot = (f) => (f === owner || (b.kind === 1 && visibleItachi && f.veil) ? f.veil : f);
-    const track = (f) => rigs[f === owner ? 5 : f.id].root.position;
+    // In the victim's shot the two actors share a fighter ID, but their
+    // skeletons have independent positions, motion and camera bounds.
+    const rigFor = (f) =>
+      reflection && f === b.mirror.copy ? reflection : rigs[f === owner ? 5 : f.id];
+    const track = (f) => rigFor(f).root.position;
     // When the double dissolves, return to the pair from the last
     // three-body composition, including any extra room for the third rig.
     if (reset || owner || b.cut || portrait) handoff = 0;
@@ -410,7 +414,7 @@ window.makeDirector = function (camera) {
     // incoming wrist/heel through contact, then hand off to the launched body.
     if (!owner && shot && fightWeight > 0.01) {
       const weight = aim * fightWeight * (attacker.hidden ? 0 : 0.28);
-      rigs[attacker.id].bones[shot[3]].getWorldPosition(trace);
+      rigFor(attacker).bones[shot[3]].getWorldPosition(trace);
       const victim = reflection && attacker === b.mirror.target ? reflection : rigs[defender.id];
       hook.copy(victim.root.position);
       hook.y += 1.12;
@@ -419,7 +423,7 @@ window.makeDirector = function (camera) {
       look.lerp(trace, weight);
     }
     if (!owner && !shoulder && chase > 0.01) {
-      hook.copy(rigs[whis.id].root.position);
+      hook.copy(track(whis));
       hook.y += 0.81;
       look.lerp(hook, 0.19 * chase);
     }
@@ -435,7 +439,7 @@ window.makeDirector = function (camera) {
       rigs[1].bones.head.getWorldPosition(trace);
       look.lerp(trace, 0.14 * dodge);
     }
-    if (framingThree) {
+    if (framingThree && !(reflection && b.p.includes(b.mirror.copy))) {
       // Ease toward the third subject before the safety pullback. A
       // distant reveal should not yank the frame away from Sasuke.
       hook.copy((reflection || rigs[5]).root.position);
@@ -659,7 +663,7 @@ window.makeDirector = function (camera) {
     // its shoulder. The decoy can fall out of frame. Ease back on release.
     if (shoulder > 0) {
       const anchor = rigs[owner ? 5 : local.id].root.position;
-      const rival = rigs[local === a ? b2.id : a.id].root.position;
+      const rival = track(local === a ? b2 : a);
       front.set(sin(yaw), 0, cos(yaw));
       side.set(front.z, 0, -front.x);
       trace.subVectors(rival, anchor);
@@ -730,7 +734,7 @@ window.makeDirector = function (camera) {
         tanX = tanY * camera.aspect;
       let need = 0;
       for (const f of b.p) {
-        const rig = rigs[f === owner ? 5 : f.id];
+        const rig = rigFor(f);
         const showStaff =
           f.id === 1 &&
           (f.mode === 'nova' ||
@@ -782,7 +786,7 @@ window.makeDirector = function (camera) {
         // point while the CPU attacks on the other side of the screen.
         const body = pilot(f);
         const lane = body.steering || b.moveAxis;
-        eyeSpace.copy(rigs[body === f ? f.id : 5].root.position).y += 1;
+        eyeSpace.copy(body === f ? track(f) : rigs[5].root.position).y += 1;
         eyeSpace.applyMatrix4(camera.matrixWorldInverse);
         offset.set(-lane.z, 0, lane.x).transformDirection(camera.matrixWorldInverse);
         return sign(eyeSpace.x * offset.z - eyeSpace.z * offset.x);

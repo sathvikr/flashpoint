@@ -625,7 +625,7 @@ class Battle {
       b.set('idle');
       b.vx = b.vy = b.vz = 0;
       b.guardLatch = false;
-      this.effect('flock', b.x, b.y + 110, b.face, colors[3], 1, 18, b.z);
+      this.effect('flock', b.x, b.y + 110, b.face, colors[3], 1, 18, b.z).actorId = b.id;
     }
     if (key === 'shot') {
       // Absolute Suppression dispels the double at the hidden body's position.
@@ -1414,7 +1414,7 @@ class Battle {
     const speeds = movement[a.id];
     a.vx = heading * (retreat ? speeds.retreat : speeds.dash);
     if (!a.id) this.effect('flashDash', a.x, a.y + 125, heading, colors[0], 1, 16, a.z);
-    this.effect('dust', a.x, a.y + 4, heading, colors[a.id], 0.9, 15, a.z);
+    this.effect('dust', a.x, a.y + 4, heading, colors[a.id], 0.9, 15, a.z).actorId = a.id;
     Sound.play('dash', this.pan(a.x));
   }
   // Use the combat frame, including during hit-stop, for both the Rinnegan
@@ -2018,6 +2018,8 @@ class Battle {
     this.orient();
     copy.face = this.direction(copy, target);
     target.face = -copy.face;
+    // The copy's entrance belongs to both views. Only motion effects
+    // attached to an actor carry its actorId for per-seat masking.
     this.effect('flock', copy.x, copy.y + 110, copy.face, colors[3], 1, 16, copy.z);
     Sound.play('flock', this.pan(copy.x));
   }
@@ -2433,7 +2435,7 @@ class Battle {
     const real = a.veil;
     if (!real) return;
     if (separation(real, a) > 2 || a.hp !== real.hp || a.mark !== real.mark || a.stun) {
-      this.effect('reveal', a.x, a.y + 105, a.face, colors[3], 1, 28, a.z);
+      this.effect('reveal', a.x, a.y + 105, a.face, colors[3], 1, 28, a.z).actorId = a.id;
       Sound.play('reveal', this.pan(a.x));
     }
     if (this.illusoryDouble) {
@@ -2502,7 +2504,7 @@ class Battle {
     a.releaseDown = input.depth > 0;
     a.guardLatch = true;
     a.set('flock');
-    this.effect('flock', a.x, a.y + 110, a.face, colors[3], 1, 20, a.z);
+    this.effect('flock', a.x, a.y + 110, a.face, colors[3], 1, 20, a.z).actorId = a.id;
     Sound.play('flock', this.pan(a.x));
     return true;
   }
@@ -2513,7 +2515,7 @@ class Battle {
       a.set('reform');
       a.inv = 6;
       a.vx = a.vz = a.vy = 0;
-      this.effect('flock', a.x, a.y + 110, a.face, colors[3], 1, 15, a.z);
+      this.effect('flock', a.x, a.y + 110, a.face, colors[3], 1, 15, a.z).actorId = a.id;
       Sound.play('flock', this.pan(a.x));
       return;
     }
@@ -2562,7 +2564,7 @@ class Battle {
       this.beside(a, b, true, 156, b.y + (route === 'down' && a.finisher ? 113 : 16));
     }
     if (t === 2 && a.id === 3 && route === 'down' && stage === 2) {
-      this.effect('flock', a.x, a.y + 116, a.face, colors[3], 1, 18, a.z);
+      this.effect('flock', a.x, a.y + 116, a.face, colors[3], 1, 18, a.z).actorId = a.id;
       const x = onStage(b.x + this.axis.x * a.face * 112),
         z = depthLimit(b.z + this.axis.z * a.face * 112);
       if (Math.hypot(x - b.x, z - b.z) > 86) {
@@ -2570,11 +2572,11 @@ class Battle {
         a.z = z;
         a.face = -a.face;
         this.orient();
-        this.effect('flock', x, a.y + 116, a.face, colors[3], 1, 14, z);
+        this.effect('flock', x, a.y + 116, a.face, colors[3], 1, 14, z).actorId = a.id;
       }
     }
     if (a.id === 3 && route === 'up' && stage === 1 && t === 2)
-      this.effect('flock', a.x, a.y + 90, a.face, colors[3], 1, 22, a.z);
+      this.effect('flock', a.x, a.y + 90, a.face, colors[3], 1, 22, a.z).actorId = a.id;
     if (a.id === 3 && route !== 'up' && stage === 1 && t === 1) {
       const clone = this.effect('echo', a.x, a.y, a.face, colors[3], 1, 23, a.z + 58);
       clone.id = 3;
@@ -3140,7 +3142,7 @@ class Battle {
       a.y = Math.max(1, a.y);
       a.ttl = 0;
       a.set('jump');
-      this.effect('dust', a.x, a.y, a.face, '#a2c9ed', 1, 24, a.z);
+      this.effect('dust', a.x, a.y, a.face, '#a2c9ed', 1, 24, a.z).actorId = a.id;
       Sound.play('jump');
     } else if (kits[a.id][follow]) {
       a.ttl = 0;
@@ -3261,7 +3263,7 @@ class Battle {
     const landing = Math.floor((f.stride + step) * 2) !== Math.floor(f.stride * 2);
     f.stride = (f.stride + step) % 1;
     if (!this.guardSpacing && landing && distance > 3)
-      this.effect('dust', f.x, 0, sign(f.vx), '#98b8da', 0.45, 14, f.z);
+      this.effect('dust', f.x, 0, sign(f.vx), '#98b8da', 0.45, 14, f.z).actorId = f.id;
   }
   drawRival(a, b) {
     if (a.mode !== 'pull' || !a.connected || a.broken || b.mode !== 'hit' || a.t > 21) return;
@@ -3318,6 +3320,7 @@ class Battle {
         a.y = a.vy = a.jumps = 0;
         Sound.play('land', this.pan(a.x));
         const cloud = this.effect('dust', a.x, 0, a.face, '#c7d8fb', 1.3, 24, a.z);
+        cloud.actorId = a.id;
         if (slam) cloud.slam = true;
         // A confirmed aerial cut retains its follow-up window on landing.
         if (a.mode === 'jump' || (a.mode === 'air' && !a.connected && !a.feint)) a.set('idle');
@@ -4247,7 +4250,7 @@ class Battle {
         const front = 0.146 * gait.length;
         const x = f.x + front * Math.sin(gait.yaw) + side * 15 * Math.cos(gait.yaw);
         const z = f.z + front * Math.cos(gait.yaw) - side * 15 * Math.sin(gait.yaw);
-        this.effect('dust', x, 0, sign(f.vx), '#ceb596', 0.36, 13, z);
+        this.effect('dust', x, 0, sign(f.vx), '#ceb596', 0.36, 13, z).actorId = f.id;
       }
     }
     // Resolve simultaneous contacts from one snapshot. Heavy trades keep their knockback.

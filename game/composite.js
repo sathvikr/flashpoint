@@ -411,8 +411,8 @@ window.makeComposite = (renderer, matte) => {
       T.MathUtils.smoothstep(age, 0, 9) * T.MathUtils.smoothstep(remaining, 0, 22),
       age / 60,
     );
-    const a = rigs[b.p[0].id].root.position,
-      d = rigs[b.p[1].id].root.position;
+    const a = duelFocusRig(b, rigs, b.p[0]).root.position,
+      d = duelFocusRig(b, rigs, b.p[1]).root.position;
     const distance = close
       ? 2.1
       : b.solo

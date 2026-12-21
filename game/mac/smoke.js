@@ -406,7 +406,9 @@
         pauseIllusion() ||
         !rigs.mirror?.root.visible ||
         !rigs[0].root.visible ||
-        !rigs[3].root.visible ||
+        rigs[3].root.visible !== (seat === 0) ||
+        rigs[3].shadow.visible !== (seat === 0) ||
+        rigs[5].root.visible ||
         rigs.mirror === rigs[0]
       )
         throw Error('Missing mirror or fighter on seat ' + seat);
@@ -416,11 +418,14 @@
     if (
       battle.time - start !== 47 ||
       Stage.view.rigs.mirror ||
+      !Stage.view.rigs[3].root.visible ||
       !attacker.stun ||
       Stage.view.renderer.getContext().getError()
     )
       throw Error('Mirror expiry failed');
-    report('Verified W+U during impact, self-damage, both views, delayed recoil and cleanup.');
+    report(
+      'Verified W+U during impact, hidden caster on the victim’s screen, self-damage, delayed recoil and reveal.',
+    );
     battle.reset();
     battle.localSeat = battle.intro = 0;
     clearControls();

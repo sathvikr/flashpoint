@@ -647,7 +647,7 @@ const guides = [
         'Mirror Genjutsu  ·  15 chakra',
         'W+U',
         '↑+4',
-        'For 0.8s, hits on your rival’s copy cost them real HP.',
+        'Vanish for 0.8s. Hits on the copy cost your rival real HP.',
       ],
       [
         'Crow flight  ·  20 chakra',
@@ -960,8 +960,7 @@ function play() {
         technique = sealed
           ? 'U  Lance    S+I  Forest'
           : 'S+U  Escape    W+I  ' + (battle.realm ? 'Return' : 'Absorb');
-      else if (fighter === 3)
-        technique = 'W+U  Mirror    S+U  Crows    W+I  Tsukuyomi';
+      else if (fighter === 3) technique = 'W+U  Mirror    S+U  Crows    W+I  Tsukuyomi';
       else if (fighter === 2)
         technique = battle.gravityKit
           ? 'W+U  Pull    S+U  Swap    E+U/I  Objects'
@@ -1124,7 +1123,10 @@ function swapPreview(b) {
   if (!a || (b.kind !== 1 && a !== b.p[b.localSeat ?? 0])) return null;
   const control = controls[b.kind === 1 ? b.p.indexOf(a) : 0];
   if (!control?.guarded() || a.swapCD || a.energy < b.swapCost() || a.mode === 'down') return null;
-  const foe = b.p.find((f) => f !== a);
+  const foe = b.targetFor(
+    a,
+    b.p.find((f) => f !== a),
+  );
   const dir = control.axis(0, false);
   return {
     self: b.swapTarget(a, foe, 'selfSwap', dir),
