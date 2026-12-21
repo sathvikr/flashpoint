@@ -137,11 +137,18 @@
     const [itachi, minato] = duel.p;
     const start = itachi.x;
     let dashed = false;
-    for (let frame = 0; frame < 150 && minato.hp === 100; frame++) {
+    for (let frame = 0; frame < 180 && !minato.illusionDamage; frame++) {
       duel.tick([{ walk: true, guard: true, dir: 0, depth: 1 }, { dir: 0 }]);
       if (itachi.mode === 'dash') dashed = true;
     }
-    if (!dashed || minato.hp >= 100 || itachi.x <= start || !(itachi.veil?.x < start))
+    if (
+      !dashed ||
+      minato.hp !== 100 ||
+      !(itachi.veil?.x < start) ||
+      itachi.x <= start ||
+      !minato.illusionDamage ||
+      duelPerception(duel, minato).hp >= 100
+    )
       throw Error('Itachi and the double did not move and attack independently');
     for (const seat of [0, 1]) {
       duel.localSeat = seat;
@@ -154,11 +161,15 @@
       )
         throw Error('Attacking double leaked the hidden body or failed to render');
     }
-    const hp = minato.hp;
     for (let frame = 0; frame < 30 && itachi.veil; frame++) duel.tick([{ dir: 0 }, { dir: 0 }]);
-    if (itachi.veil || itachi.x >= start || minato.hp > hp)
-      throw Error('Revealing Itachi lost his position or undid the double’s damage');
-    report('Verified attacking double, hidden retreat and damage after reveal.');
+    if (
+      itachi.veil ||
+      itachi.x >= start ||
+      minato.hp !== 100 ||
+      duelPerception(duel, minato).hp !== 100
+    )
+      throw Error('Revealing Itachi lost his position or left false damage on screen');
+    report('Verified attacking double, hidden retreat and HP restored on reveal.');
   }
   function checkRinnegan() {
     kind = 3;
@@ -168,9 +179,10 @@
     battle.time = 210;
     openScreen('fight');
     const [sasuke, itachi] = battle.p;
-    for (let t = 0; t < 100 && sasuke.hp === 100; t++)
+    for (let t = 0; t < 180 && !sasuke.illusionDamage; t++)
       battle.tick([{ dir: 0 }, { walk: true, dir: 1, guard: true }]);
-    if (!itachi.veil || sasuke.hp === 100) throw Error('Rinnegan cancelled the attacking double');
+    if (!itachi.veil || !sasuke.illusionDamage || sasuke.hp !== 100)
+      throw Error('Rinnegan lost the double or took lasting damage');
     for (const seat of [0, 1]) {
       battle.localSeat = seat;
       play();
@@ -218,7 +230,7 @@
       Stage.view.renderer.getContext().getError()
     )
       throw Error('Invalid blade after Q release');
-    report('Verified both Itachis, double damage, private Tsukuyomi, Q escape and sword strike.');
+    report('Verified both Itachis, illusory hits, private Tsukuyomi, Q escape and sword strike.');
   }
   function checkCounter() {
     kind = 3;
@@ -648,7 +660,10 @@
         } else if (stage === 27 && actor.energy >= 55) {
           if (!muted || actor.mode !== 'charge') throw Error('M did not charge');
           key('KeyM', false);
-          sideStart = { x: actor.x, z: actor.z };
+          // Repeat a line where the double takes the dummy shot. A block
+          // otherwise keeps W held until Itachi runs into the arena wall.
+          battle.netSeed = 1;
+          sideStart = { x: actor.x, z: actor.z, energy: actor.energy };
           key('KeyE', true);
           key('KeyW', true);
           tap('KeyT');
@@ -658,7 +673,7 @@
             !actor.veil ||
             actor.veil.hp !== 100 ||
             actor.veil.x <= sideStart.x ||
-            actor.veil.energy >= actor.energy
+            actor.veil.energy >= sideStart.energy
           )
             throw Error('Double leaked damage or failed to move under cover');
           key('KeyW', false);
@@ -702,7 +717,11 @@
             right.dot(sideRight) < 0.92 ||
             (actor.x - sideStart.x) * right.x + (actor.z - sideStart.z) * right.z < 75
           )
-            throw Error('D or camera reversed on reveal');
+            throw Error(
+              'Reveal sidestep failed: ' +
+                JSON.stringify({ extra: rigs[4].root.visible, alignment: right.dot(sideRight),
+                  from: sideStart, to: [actor.x, actor.z], tick: actor.t }),
+            );
           const heading = new THREE.Vector3(0, 0, 1).applyQuaternion(rigs[3].root.quaternion);
           const toward = new THREE.Vector3(target.x - actor.x, 0, target.z - actor.z).normalize();
           if (heading.dot(toward) < 0.96) throw Error('Itachi facing stale target');
@@ -712,7 +731,7 @@
           checkRinnegan();
           checkCounter();
           report(
-            'PASS W+U pause counter, both views and recovery. Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all four rigs, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, double damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
+            'PASS W+U pause counter, both views and recovery. Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all four rigs, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, projected damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
               (((frames - 1) * 1000) / (now - first)).toFixed(1) +
               ' display frames/s over ' +
               ((now - first) * 0.001).toFixed(2) +

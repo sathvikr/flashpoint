@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.6
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.6.1
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -47,8 +47,9 @@ T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
 
-Use version 3.6 on both computers for the new Itachi vs Sasuke
-matchup. Sasuke sees both bodies and can break Tsukuyomi with Q.
+Use 3.6.1 on both computers for Itachi's new double. With a 3.6
+player, the double still uses slow single jabs that deal real damage.
+From 3.6 onward Sasuke sees both bodies and can break Tsukuyomi with Q.
 If one player has an older build with Rinnegan sight, Sasuke
 automatically blocks both techniques. Earlier builds without
 Rinnegan sight treat Sasuke like any other fighter.
@@ -267,8 +268,8 @@ your rival. Hold RT and tap X to move yourself, Y to move your rival
 or RB to call Kirin.
 
 Your Rinnegan reveals both bodies when Itachi holds E. Watch the
-red outline on the double. It can hurt you, and your attacks still
-target it. The main health bar shows Itachi's real HP. Track his
+red outline on the double. Your attacks still target it. Its hits
+can stagger you, but the HP loss is an illusion. Track Itachi's real
 position so you can strike as soon as the double vanishes. His
 false pause cannot interrupt your combos.
 
@@ -390,11 +391,14 @@ Amaterasu (25)           I                 5
 Tsukuyomi (50)           W+I               Up+5
 Susanoo (75)             S+I               Down+5
 
-Hold E before a strike lands. Your double dashes in once, hesitates
-and throws a single jab. It leaves a long opening after each punch
-and cannot chain hits or break a guard. Damage it deals stays when
-you reveal yourself. Your rival can hit, launch or mark the double
-while you steer the real Itachi.
+Hold E before a strike lands. Steer the real Itachi while your
+double fights at Normal CPU skill. It can dash, block, chain attacks
+and use techniques. Its hits stagger your rival and lower the HP
+bar on both screens. When the illusion ends, the bar shows their
+real HP again. The double cannot score a KO or win on time.
+Its shuriken and flames vanish with it. Attacks you launched before
+holding E still deal real damage. Your rival can hit, launch or
+mark the double while you move into position.
 
 Sasuke can see both bodies, but his attacks still hit the double.
 He resists the false pause. Use S+U to escape his combos. He can

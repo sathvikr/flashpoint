@@ -214,3 +214,43 @@ test('Minato keeps his mark without a disabled slash prompt under suppression', 
   b.clearGenjutsu(victim);
   assert.match(view(1).text, /U SLASH/);
 });
+
+for (const seat of [0, 1]) {
+  test('P' + (seat + 1) + ' sees the same HP bar, number and delayed trace as a genuine hit', () => {
+    const fake = match(seat, 3);
+    const real = match(seat, 3);
+    const view = (g, viewer, kind) => g.view(viewer, seat, kind);
+    const full = view(fake, seat, 3);
+    fake.b.conceal(fake.victim);
+    for (const g of [fake, real]) {
+      g.victim.set('heavy');
+      g.b.strike(g.victim, g.sasuke, g.victim.move, 'heavy');
+    }
+    assert.equal(fake.sasuke.hp, 100);
+    assert.equal(real.sasuke.hp, 96.7);
+    for (const kind of [0, 1, 2, 3]) {
+      for (const viewer of [0, 1]) {
+        const hit = view(fake, viewer, kind);
+        assert.match(hit.text, /97 HP/);
+        assert.equal(hit.hp, view(real, viewer, kind).hp);
+        assert.equal(hit.red, full.red);
+      }
+    }
+    for (let t = 0; t < 32; t++) {
+      for (const g of [fake, real]) g.b.control(g.sasuke, g.victim, { dir: 0 }, false);
+    }
+    const delayed = view(fake, seat, 3);
+    assert.ok(delayed.red < full.red && delayed.red > delayed.hp);
+    assert.equal(delayed.red, view(real, seat, 3).red);
+    fake.b.reveal(fake.victim, fake.sasuke);
+    const restored = view(fake, seat, 3);
+    assert.match(restored.text, /100 HP/);
+    assert.equal(restored.hp, full.hp);
+    assert.equal(restored.red, full.red);
+    fake.sasuke.hp = 2;
+    fake.b.conceal(fake.victim);
+    fake.b.strike(fake.victim, fake.sasuke, [0, 0, 0, 0, 15], 'heavy');
+    assert.match(view(fake, seat, 3).text, /\b1 HP/);
+    assert.equal(fake.sasuke.hp, 2);
+  });
+}

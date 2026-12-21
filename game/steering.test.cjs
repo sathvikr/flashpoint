@@ -322,6 +322,8 @@ test('Itachi sees over his real shoulder on either side of a pass, even through 
   for (const seat of [0, 1])
     for (const through of [false, true]) {
       const { b, player, rival, tick } = match(seat);
+      // This chain leaves a gap for Minato's buffered Rasengan to land.
+      b.netSeed = 13;
       const camera = new THREE.PerspectiveCamera(43, 16 / 9, 0.042, 240);
       const frame = makeDirector(camera);
       const rigs = Array.from({ length: 5 }, () => ({

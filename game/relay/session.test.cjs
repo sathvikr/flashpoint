@@ -127,6 +127,7 @@ async function start(peers, id) {
     assert.equal(games.at(-1).genjutsuKit, true);
     assert.equal(games.at(-1).duelUpdate, true);
     assert.equal(games.at(-1).rinneganBreak, true);
+    assert.equal(games.at(-1).illusoryDouble, true);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
 }
@@ -292,6 +293,39 @@ test('a prior Rinnegan peer keeps its original moves and cannot send object swap
   assert.ok(swap >= 0);
   host.session.receive(JSON.stringify({ t: 'input', id: 1, n: NetMatch.delay, v: swap }));
   assert.deepEqual(host.failures, ['The other player sent invalid match data.']);
+});
+
+test('the illusory double requires explicit support and manual Rinnegan escape', () => {
+  for (const features of [
+    { rinneganBreak: true }, // 3.6
+    { rinneganBreak: true, illusoryDouble: 'true' },
+    { illusoryDouble: true },
+  ]) {
+    const host = client('ws://127.0.0.1', 0, 3);
+    const hello = {
+      t: 'hello',
+      v: 8,
+      seat: 1,
+      fighter: 0,
+      seed: 6,
+      duelUpdate: true,
+      rinneganSight: true,
+      ...features,
+    };
+    host.session.receive(JSON.stringify(hello));
+    host.session.localReady = true;
+    host.session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+    const game = host.games[0];
+    assert.equal(game.rinneganBreak, features.rinneganBreak === true);
+    assert.equal(game.illusoryDouble, false);
+    game.intro = 0;
+    game.p[0].x = -65;
+    game.p[1].x = 65;
+    for (let n = 0; n < 75; n++) game.tick([{ guard: true, walk: true }, {}]);
+    assert.ok(game.p[1].hp < 100);
+    assert.equal(game.p[1].illusionDamage, undefined);
+    host.session.close(false);
+  }
 });
 
 test('previous attacking-double clients retain Rinnegan immunity and never receive Q', () => {
@@ -529,9 +563,12 @@ test('a Whis guest holding guard dodges five attacks without starting a counter'
   assert.equal(minato.hp, 100);
 });
 
+// Exercise the same double AI decisions each time, including on the guest.
+const doubleRuntime = { crypto: { getRandomValues: (array) => array.fill(0x90234531) } };
+
 for (const itachi of [0, 1]) {
   test('Itachi’s attacking double stays in sync as ' + (itachi ? 'guest' : 'host'), async (t) => {
-    const peers = await pair(t, itachi ? 0 : 3);
+    const peers = await pair(t, itachi ? 0 : 3, doubleRuntime);
     peers[1].session.rival = itachi ? 3 : 0;
     await start(peers, 1);
     for (const { games } of peers) games[0].intro = 0;
@@ -545,7 +582,8 @@ for (const itachi of [0, 1]) {
         double = game.p[itachi];
       assert.ok(double.veil && Math.abs(double.z - double.veil.z) > 90);
       assert.equal(game.showTruth(double), game.localSeat === itachi);
-      assert.ok(game.p[1 - itachi].hp < 100);
+      assert.equal(game.p[1 - itachi].hp, 100);
+      assert.ok(game.p[1 - itachi].illusionDamage > 0);
     }
   });
 }
@@ -556,7 +594,7 @@ for (const sasuke of [0, 1]) {
       (sasuke ? 'guest' : 'host') +
       ' breaks Tsukuyomi and sees both bodies during the attack',
     async (t) => {
-      const peers = await pair(t, sasuke ? 3 : 2);
+      const peers = await pair(t, sasuke ? 3 : 2, doubleRuntime);
       peers[1].session.rival = sasuke ? 2 : 3;
       await start(peers, 1);
       for (const { games } of peers) {
@@ -586,7 +624,8 @@ for (const sasuke of [0, 1]) {
           rival = game.p[sasuke];
         assert.equal(rival.tsuku, 0);
         assert.ok(itachi.veil && game.showTruth(itachi));
-        assert.ok(rival.hp < 100);
+        assert.equal(rival.hp, 100);
+        assert.ok(rival.illusionDamage > 0);
       }
     },
   );

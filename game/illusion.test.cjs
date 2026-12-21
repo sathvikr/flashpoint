@@ -98,7 +98,9 @@ for (const owner of [0, 1]) {
       }
       const real = itachi.veil;
       assert.ok(real && real.hp === 100 && real.energy < 50);
-      assert.ok(itachi.hp < 100 && itachi.energy > 50);
+      // The double can spend its own chakra on a counterattack.
+      assert.ok(itachi.hp < 100 && itachi.energy !== real.energy);
+      assert.ok(hud(1 - owner).includes('CHAKRA ' + Math.floor(itachi.energy)));
       if (key === 'S') assert.ok(real.x * side > 200);
       else if (key === 'W') assert.ok(real.x * side < -100);
       else assert.ok(Math.abs(real.z) > 40);

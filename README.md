@@ -1,26 +1,26 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.6 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.6.1 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke and Itachi. Play against the CPU, practice in Training or challenge a friend locally or online.
 
-## Cypress Falls playtest 3.6
+## Cypress Falls playtest 3.6.1
 
-Flashpoint 3.6 adds Cypress Falls and keeps Fire Court available in the Arena row. It includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD. For online matches, both players should download 3.6 and relaunch the game before opening a room.
+Choose Cypress Falls or Fire Court in the Arena row. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
 Minato can plant any number of kunai with **W+U**. Each lasts 30 seconds from landing. **S+U** uses up the selected blade, including during a combo escape. Whis can still clear the field with Temporal Do-Over.
 
 A/D and lateral dashes follow the camera through crossovers. W/S still close the gap or retreat. New diagonals use the opponent’s current position.
 
-Against Itachi, **Sasuke’s Rinnegan** reveals both the real fighter and the double. The red outline marks the double. It can still hit Sasuke and absorb his attacks. Sasuke resists the false pause. If Tsukuyomi lands, tap **Q** to break free at no cost. Local Player 2 uses **8**. On a controller, click the right stick (**R3**).
+Against Itachi, **Sasuke’s Rinnegan** reveals both the real fighter and the double. The red outline marks the double. Its hits can stagger Sasuke and it still absorbs his attacks. Sasuke resists the false pause. If Tsukuyomi lands, tap **Q** to break free at no cost. Local Player 2 uses **8**. On a controller, click the right stick (**R3**).
 
 Sasuke’s **W+U** spends 15 Ki on Universal Pull. Release **W** and tap **J** as the rival slides into reach. **U** leaves a shuriken on the ground for seven seconds. Hold **E** to preview targets, including enemy projectiles. **E+U** swaps you with an object and **E+I** swaps your rival with one. Try **E+I** to send an attacker away mid-combo or bring a distant rival closer. These moves and the direct **S+U** swap cost 5 Ki each and share a 1.5-second recharge. Kirin moves to **E+O** after Great Fire Assault. Online, both players need this update for these moves.
 
 Whis automatically dodges and counters the fifth clean hit. Misses, dodges and barrier absorbs leave the count unchanged. Hold **E** for Ultra Instinct or **S** to back away. In Training, press **C** to toggle the Whis dummy’s counter.
 
-Hold **E** as Itachi to steer his real body while a CPU-controlled double dashes in, hesitates, and throws a single jab. It leaves a long opening between punches and never chains attacks. Damage your double deals is real. Damage it takes disappears when you release **E**.
+Hold **E** as Itachi to move while your double fights at Normal CPU skill. Its combos, shuriken and Amaterasu cause hit reactions and apparent HP loss on both screens. Release **E** to reveal your position and both fighters’ real HP. The double cannot score a KO or change the result on time. Attacks the real Itachi launched before the split still count.
 
-For the new Itachi vs Sasuke matchup online, both players need **3.6**. Mixed rooms use the rules both players support. An older build can restore Sasuke’s automatic immunity or leave Itachi with a stationary double.
+Both players need **3.6.1** online. A match with a 3.6 player keeps the older double’s slow jabs and real damage. Earlier builds can restore Sasuke’s automatic immunity or leave Itachi with a stationary double.
 
 Sasuke’s **S+I** costs 50 Ki. Land it, then choose one follow-up within six seconds. **J** shows the victim a phantom Chidori and locks them for up to 1.2 seconds. **S+I** again fakes available energy, expired kunai and Whis’s counter readiness. **U** suppresses signature abilities for four seconds. The [playtest guide](game/Play%20Guide.txt) covers matchups and controls. Both players need this update for the new choices online.
 
@@ -36,7 +36,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.6 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.6.1 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -76,7 +76,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.6 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.6.1 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

@@ -309,16 +309,14 @@ const Online = (() => {
           363,
         );
       else if (canPick) line('Choose your fighter with ← and →.', 365, 18, '#bdd4f3');
-      if (!session.rinneganBreak) {
-        line(
-          session.duelUpdate
-            ? 'Older rules  /  Sasuke blocks Tsukuyomi.'
-            : 'Older rules  /  Itachi’s double stays still.',
-          405,
-          18,
-          gold,
-        );
-        line('Use 3.6 on both Macs for the new moves.', 431, 16, '#bdd4f3');
+      if (!session.illusoryDouble) {
+        const rule = !session.duelUpdate
+          ? 'Itachi’s double stays still.'
+          : !session.rinneganBreak
+            ? 'Sasuke blocks Tsukuyomi.'
+            : 'Itachi’s double deals real damage.';
+        line('Older rules  /  ' + rule, 405, 18, gold);
+        line('Both players need 3.6.1 for the new double.', 431, 16, '#bdd4f3');
       }
       if (session.localReady) heading('Waiting for rival…', 486, 31);
       else action(result ? 'Rematch' : 'Ready');

@@ -405,7 +405,7 @@ test('rollback reproduces Itachi walking unseen, a false hit, crow escape, charg
   }
 });
 
-test('E drives an attacking double while the concealed player moves independently through rollback', () => {
+test('rollback preserves the concealed player’s movement and clears fake damage on release', () => {
   for (const seat of [0, 1]) {
     let dash = false,
       hit = false,
@@ -431,22 +431,27 @@ test('E drives an attacking double while the concealed player moves independentl
       (b) => {
         const double = b.p[seat],
           victim = b.p[1 - seat];
+        assert.equal(victim.hp, 99);
         if (double.veil) {
           dash ||= double.mode === 'dash';
           walked ||= Math.abs(double.veil.z - double.z) > 100;
-          hit ||= victim.hp < 99;
-        } else if (hit && !b.ending) released = true;
+          hit ||= victim.illusionDamage > 0;
+        } else if (hit && !b.ending) {
+          assert.equal(victim.illusionDamage, undefined);
+          released = true;
+        }
       },
     );
     assert.ok(dash && walked && hit && released);
     assert.ok(!battle.p[seat].veil);
-    assert.ok(battle.p[1 - seat].hp < 99, 'damage from the double survives release');
+    assert.equal(battle.p[1 - seat].hp, 99);
+    assert.equal(battle.p[1 - seat].illusionDamage, undefined);
   }
 });
 
-test('the double opens with one jab in 125 live ticks while mixed rooms replay the old six hits', () => {
+test('mixed rooms replay either the 3.6 single jab or the earlier six hits with real damage', () => {
   for (const seat of [0, 1])
-    for (const current of [true, false]) {
+    for (const manualBreak of [true, false]) {
       let jabs = 0,
         peak = 0,
         hp,
@@ -455,7 +460,8 @@ test('the double opens with one jab in 125 live ticks while mixed rooms replay t
       play(
         seat ? 0 : 3,
         (b) => {
-          b.rinneganBreak = current;
+          b.illusoryDouble = false;
+          b.rinneganBreak = manualBreak;
           b.intro = 0;
           b.clock = 215;
           b.score = [1, 1];
@@ -480,9 +486,9 @@ test('the double opens with one jab in 125 live ticks while mixed rooms replay t
         },
       );
       assert.equal(jabs, 1);
-      assert.equal(peak, current ? 1 : 6);
-      assert.equal(hp, current ? 98.68 : 90.3);
-      assert.deepEqual([...moves], current ? ['jab'] : ['jab', 'kick', 'cross', 'chain', 'heavy']);
+      assert.equal(peak, manualBreak ? 1 : 6);
+      assert.equal(hp, manualBreak ? 98.68 : 90.3);
+      assert.deepEqual([...moves], manualBreak ? ['jab'] : ['jab', 'kick', 'cross', 'chain', 'heavy']);
     }
 });
 
@@ -626,6 +632,7 @@ test('rollback replays a delayed Q release and the visible attacking double in b
         b.p[0].x = -68;
         b.p[1].x = 68;
         b.p[itachi].energy = 100;
+        b.p[itachi].hp = 99; // Sasuke wins on time even after apparent hits.
       },
       (i, t) =>
         i === itachi
@@ -642,12 +649,15 @@ test('rollback replays a delayed Q release and the visible attacking double in b
           sasuke = b.p[1 - itachi];
         if (sasuke.tsuku) trapped++;
         if (trapped && !sasuke.tsuku && Math.abs(sasuke.z) > 30 && b.time < 90) free = true;
-        if (caster.veil && sasuke.hp < 100) attacked = true;
+        if (caster.veil && sasuke.illusionDamage > 0) attacked = true;
+        assert.equal(sasuke.hp, 100);
       },
     );
     assert.ok(trapped > 0 && trapped < 50);
     assert.ok(free && attacked);
-    assert.ok(!battle.p[itachi].veil && battle.p[1 - itachi].hp < 100);
+    assert.ok(!battle.p[itachi].veil);
+    assert.equal(battle.win, 1 - itachi);
+    assert.equal(battle.p[1 - itachi].illusionDamage, undefined);
   }
 });
 
@@ -656,6 +666,7 @@ test('legacy Rinnegan rooms replay immunity, an interrupted counter and a diagon
     const { battle } = play(
       seat ? 2 : 3,
       (b) => {
+        b.illusoryDouble = false;
         b.rinneganBreak = false;
         b.intro = 0;
         b.score = [1, 1];
@@ -692,6 +703,7 @@ test('legacy rooms: delayed W+U ignores the last locked jab and accepts the firs
       const { battle } = play(
         seat ? 2 : 3,
         (b) => {
+          b.illusoryDouble = false;
           b.rinneganSight = false;
           b.rinneganBreak = false;
           b.intro = 0;

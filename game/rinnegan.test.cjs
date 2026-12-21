@@ -146,7 +146,7 @@ test('an earlier online build keeps all three genjutsu in the Sasuke matchup', (
 
 for (const seat of [0, 1]) {
   const name = 'Itachi P' + (seat + 1);
-  test(name + ' stays visible to Sasuke while the CPU double attacks and keeps its damage', () => {
+  test(name + ' stays visible to Sasuke while the CPU double deals only apparent damage', () => {
     const { game, itachi, sasuke, tick } = duel(seat);
     const side = seat ? 1 : -1;
     itachi.x = side * 430;
@@ -156,7 +156,8 @@ for (const seat of [0, 1]) {
     assert.equal(game.showTruth(itachi), true);
     assert.ok(itachi.veil.x * side > 430);
     for (let i = 0; i < 145 && itachi.combo === 0; i++) tick({ guard: true, dir: 1 });
-    assert.ok(itachi.combo === 1 && sasuke.hp < 100);
+    assert.ok(itachi.combo === 1 && sasuke.illusionDamage > 0);
+    assert.equal(sasuke.hp, 100);
     assert.equal(itachi.veil.hp, 100);
     assert.ok(itachi.veil.energy < 50);
     const { x, z } = itachi.veil,
@@ -164,6 +165,7 @@ for (const seat of [0, 1]) {
     for (let i = 0; i < 20 && itachi.veil; i++) tick();
     assert.equal(itachi.veil, null);
     assert.deepEqual([itachi.x, itachi.z, sasuke.hp], [x, z, hp]);
+    assert.equal(sasuke.illusionDamage, undefined);
   });
   test(name + ' casts for 50 chakra and Sasuke needs a fresh Q to regain control', () => {
     const { game, itachi, sasuke, tick } = duel(seat);

@@ -379,7 +379,10 @@ function duelRibbon(x, y, width, height, taper, color) {
 // Project the victim’s view without touching either actor, even on rollback.
 // Use it for prices and prompts as well as for the numeric labels and bars.
 function duelPerception(b, f) {
-  if (b.ending || !(f.phantom || f.falseSecurity) || !b.seesDeception(f)) return f;
+  if (b.ending) return f;
+  // Both players see the same apparent combo, even in a shared-screen match.
+  if (f.illusionDamage) return { ...f, hp: apparentHP(f), red: f.illusionRed };
+  if (!(f.phantom || f.falseSecurity) || !b.seesDeception(f)) return f;
   if (f.phantom) {
     // Match the Chidori thrust on frame 16. Let the red damage trace
     // follow the health bar down as the victim falls to the ground.

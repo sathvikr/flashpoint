@@ -128,6 +128,7 @@ class DuelSession {
       genjutsuKit: true,
       duelUpdate: true,
       rinneganBreak: true,
+      illusoryDouble: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -184,6 +185,8 @@ class DuelSession {
         // The visible attack copy and manual escape need both players
         // to simulate Rinnegan sight and the attacking double.
         this.rinneganBreak = this.rinneganSight && this.duelUpdate && m.rinneganBreak === true;
+        // Both peers must agree on the double's AI and which hits count toward a KO.
+        this.illusoryDouble = this.rinneganBreak && m.illusoryDouble === true;
         this.connected = true;
         this.onStatus('ready');
         return;
@@ -227,6 +230,7 @@ class DuelSession {
     game.genjutsuKit = this.genjutsuKit;
     game.duelUpdate = this.duelUpdate;
     game.rinneganBreak = this.rinneganBreak;
+    game.illusoryDouble = this.illusoryDouble;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

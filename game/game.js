@@ -638,7 +638,7 @@ const guides = [
         'Genjutsu  ·  hold  ·  1.5 chakra per second',
         'E',
         '0',
-        'Steer your real body. The double dashes in and jabs slowly.',
+        'Steer Itachi. Your double fights and fakes damage until release.',
       ],
       ['Shuriken', 'U', '4', 'Throw a single blade.'],
       ['Shuriken spread', 'W+U', '↑+4', 'Cover a sidestep with ricocheting blades.'],

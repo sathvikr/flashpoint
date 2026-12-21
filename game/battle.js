@@ -25,6 +25,9 @@ const STAGE_HALF = 1480,
 const STAGE_DEPTH = 960;
 const depthLimit = (z) => clamp(z, -STAGE_DEPTH, STAGE_DEPTH);
 const separation = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+// A projected hit can empty the visible bar down to its last sliver, never score a KO.
+const apparentHP = (f) =>
+  Math.max(Math.min(1, f.hp), +(f.hp - (f.illusionDamage || 0)).toFixed(2));
 const TAG_REACH = 177;
 const canTag = (a, b) => !a.id && separation(a, b) <= TAG_REACH && Math.abs(a.y - b.y) < 114;
 // The HUD's combo count lingers after a player can move freely. Restrict
@@ -450,6 +453,7 @@ class Battle {
     this.instinctEvades = true;
     this.genjutsuKit = true;
     this.duelUpdate = true;
+    this.illusoryDouble = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -578,8 +582,7 @@ class Battle {
       this.effect('flock', b.x, b.y + 110, b.face, colors[3], 1, 18, b.z);
     }
     if (key === 'shot') {
-      // Only the paid Absolute Suppression follow-up dispels a live
-      // double. Its hits and the hidden body's position survive normally.
+      // Absolute Suppression dispels the double at the hidden body's position.
       if (this.rinneganBreak && b.veil) this.reveal(b, a);
       b.suppressed = SUPPRESSION_TICKS;
       b.dodge = 0;
@@ -652,8 +655,9 @@ class Battle {
     );
   }
   roll(n) {
-    if (this.kind !== 3) return random(n);
-    // The shared match seed advances only with combat, never with rendering.
+    // Local duels normally vary. A scripted replay can supply the same
+    // seed as a room, so combat decisions repeat without seeding rendering.
+    if (this.kind !== 3 && this.netSeed == null) return random(n);
     this.netSeed = (Math.imul(this.netSeed, 1664525) + 1013904223) >>> 0;
     return (this.netSeed / 4294967296) * n;
   }
@@ -723,16 +727,18 @@ class Battle {
     this.focus = clamp(clamp(follow, middle - allowance, middle + allowance), -bound, bound);
     if (this.impact) this.impact--;
   }
-  ai(a, b) {
+  ai(a, b, double = false) {
     const d = separation(a, b),
       face = this.direction(a, b),
       attack = b.move,
-      lv = this.level;
+      lv = double ? 1 : this.level;
+    // Double decisions run on both peers and must replay from the match seed.
+    const pick = (n = 1) => (double ? this.roll(n) : random(n));
     let press = '';
     const neutral = { dir: 0, depth: 0, press: '' };
     if (a.tsuku || a.mindPause || a.phantom) return neutral;
     if (a.id === 2 && !a.stun && b.genjutsu) {
-      const r = Math.random();
+      const r = pick();
       return { ...neutral, press: r < 0.4 ? 'jab' : r < 0.72 ? 'shot' : 'nova' };
     }
     if (b.phantom && !a.move) {
@@ -755,7 +761,7 @@ class Battle {
         b.combo >= 2 &&
         !a.swapCD &&
         a.energy >= this.swapCost() &&
-        Math.random() < 0.15 + 0.2 * lv
+        pick() < 0.15 + 0.2 * lv
       ) {
         const press = this.swapTarget(a, b, 'rivalSwap')
           ? 'rivalSwap'
@@ -766,15 +772,20 @@ class Battle {
       }
     }
     if (a.flight) return { ...neutral, walk: true, depth: -1, press: a.flight >= 24 ? 'step' : '' };
-    if (a.veil) return { ...neutral, walk: true, depth: -1, guard: --a.defend > 0 };
-    const canFool = !this.blocksIllusions(b);
+    if (a.veil && !double) {
+      // A CPU caster holds E independently of the double's own block decisions.
+      const caster = this.illusoryDouble ? a.veil : a;
+      return { ...neutral, walk: true, depth: -1, guard: --caster.defend > 0 };
+    }
+    // A double can block and attack, but cannot cast a second genjutsu.
+    const canFool = !double && !this.blocksIllusions(b);
     const useCounter = !this.piercesGenjutsu(b) && counterRange(a, b);
     if (
       canCounter(a) &&
       b.combo >= 3 &&
       a.energy >= (useCounter ? COUNTER_COST : FLIGHT_COST) &&
       a.stun === 6 &&
-      Math.random() < 0.18 + 0.18 * lv
+      pick() < 0.18 + 0.18 * lv
     )
       return {
         ...neutral,
@@ -782,6 +793,7 @@ class Battle {
       };
     // Only risk charging at a distance, and release before an incoming shot.
     if (
+      !double &&
       !b.tsuku &&
       d > 520 &&
       a.energy < (a.mode === 'charge' ? 50 : 21) &&
@@ -795,9 +807,9 @@ class Battle {
     if (--a.wait <= 0) {
       // Genjutsu delays only a CPU opponent's next decision. Both human
       // controllers retain their normal input timing, including online.
-      a.wait = Math.floor(24 - 7 * lv + random(13 - 3 * lv)) + Math.min(12, a.illusion);
-      a.intent = d >= 192 ? face : d < 124 && Math.random() < 0.3 ? -face : 0;
-      const r = Math.random();
+      a.wait = Math.floor(24 - 7 * lv + pick(13 - 3 * lv)) + Math.min(12, a.illusion);
+      a.intent = d >= 192 ? face : d < 124 && pick() < 0.3 ? -face : 0;
+      const r = pick();
       const incoming = this.shots.some((s) => s.owner === b && !s.evaded && separation(s, a) < 550);
       const pressure =
         (attack && b.t <= attack[1] && (d < 270 || specials.includes(b.mode))) || incoming;
@@ -821,7 +833,7 @@ class Battle {
       )
         press = 'step';
       else if (pressure && r < 0.19 + 0.23 * lv)
-        a.defend = (a.id === 3 ? (this.duelUpdate && canFool ? 72 : 28) : 14) + random(10);
+        a.defend = (a.id === 3 && !double ? (this.duelUpdate && canFool ? 72 : 28) : 14) + pick(10);
       else if (a.id === 2 && a.storm && a.energy >= 50 && b.mode !== 'down' && r < 0.56)
         press = this.gravityKit ? 'kirin' : 'fan';
       else if (
@@ -850,14 +862,14 @@ class Battle {
         press = 'super';
       else if (canTag(a, b) && !b.mark && r < 0.34 + 0.07 * lv) press = 'shot';
       else if (a.energy >= 50 && r < 0.21 + 0.096 * lv && (a.id || b.mark || d < 260)) {
-        if (a.id === 1) press = Math.random() < 0.45 ? 'super' : 'barrage';
+        if (a.id === 1) press = pick() < 0.45 ? 'super' : 'barrage';
         else if (a.id === 2)
           press =
             d > 980
               ? 'dash'
-              : d < kits[2].nova[3] && !b.illusion && Math.random() < 0.34
+              : d < kits[2].nova[3] && !b.illusion && pick() < 0.34
                 ? 'nova'
-                : Math.random() < 0.5
+                : pick() < 0.5
                   ? 'super'
                   : 'barrage';
         else if (a.id === 3)
@@ -867,7 +879,7 @@ class Battle {
               : canFool && !a.eyeCD && d < 540
                 ? 'barrage'
                 : 'super';
-        else press = b.mark ? ['super', 'barrage', 'nova'][Math.floor(random(3))] : 'super';
+        else press = b.mark ? ['super', 'barrage', 'nova'][Math.floor(pick(3))] : 'super';
       } else if (b.mark && canTag(a, b) && (a.mode === 'tag' || r < 0.43)) press = 'shot';
       else if (d < 192) press = r < 0.49 ? 'jab' : r < 0.85 ? 'heavy' : 'jump';
       else if (!a.id && b.mark && d > 220) press = 'chase';
@@ -882,15 +894,15 @@ class Battle {
       a.used &&
       a.t > a.move[1] &&
       ['jab', 'kick', 'cross'].includes(a.mode) &&
-      Math.random() < 0.03 + 0.12 * lv
+      pick() < 0.03 + 0.12 * lv
     )
       press = 'jab';
     if (a.airborne && d < 185 && a.y < 125 && a.vy < 0) press = 'jab';
     if (!a.ttl && !a.followUps.length && a.move) {
       if (a.id === 2 && a.mode === 'step' && a.t === 4) press = 'jab';
-      else if (a.connected && a.t === a.move[0] + 1 && Math.random() < 0.61 + 0.17 * lv) {
+      else if (a.connected && a.t === a.move[0] + 1 && pick() < 0.61 + 0.17 * lv) {
         if (a.mode === 'finish' || (a.id === 3 && a.mode === 'cross'))
-          press = ['rise', 'heavy', 'jab'][Math.floor(random(3))];
+          press = ['rise', 'heavy', 'jab'][Math.floor(pick(3))];
         else if (
           ['jab', 'kick', 'cross', 'air'].includes(a.mode) ||
           (a.mode === 'chain' && !a.finisher) ||
@@ -905,7 +917,7 @@ class Battle {
       a.mode === 'hit' &&
       b.combo >= 2 &&
       a.guard < 40 &&
-      Math.random() < 0.1 + 0.26 * lv
+      pick() < 0.1 + 0.26 * lv
     )
       a.defend = 13;
     const guard = a.defend > 0;
@@ -1122,6 +1134,7 @@ class Battle {
         owner: a,
         mode,
         ...(shuriken ? { shuriken } : {}),
+        ...(this.illusoryDouble && a.veil ? { illusory: true } : {}),
         ...(this.instinctEvades && b.id === 1 && mode === 'fan' ? { volley: this.time } : {}),
         plantAt: (!a.id && !assist) || shuriken ? flight : Infinity,
         damage: assist ? 6 : kits[a.id][mode][4],
@@ -1695,10 +1708,15 @@ class Battle {
   // Fixed targets stay in world space when combatants exchange positions.
   // Recasting Amaterasu replaces the earlier fire, limiting area denial.
   blackFire(point, id = 2) {
-    this.zones = this.zones.filter((z) => z.type !== 'fire' || (z.id ?? 2) !== id);
-    this.markFloor(point, 1.52, true);
+    // A double's flames must never replace real fire cast before concealment.
+    const illusory = !!point.illusory;
+    this.zones = this.zones.filter(
+      (z) => z.type !== 'fire' || (z.id ?? 2) !== id || !!z.illusory !== illusory,
+    );
+    if (!illusory) this.markFloor(point, 1.52, true);
     this.zones.push({
       type: 'fire',
+      ...(illusory ? { illusory } : {}),
       id,
       x: onStage(point.x),
       z: depthLimit(point.z),
@@ -1738,7 +1756,7 @@ class Battle {
       zone.wait = rift ? zone.life : 48;
       // An area attack can be dodged or absorbed. It has no projectile
       // velocity to reverse, and cannot mark an unrelated melee move used.
-      this.strike(a, b, [0, 0, 0, 0, damage], rift ? 'rift' : 'blaze', null, !rift && zone.age > 1);
+      this.strike(a, b, [0, 0, 0, 0, damage], rift ? 'rift' : 'blaze', null, zone);
       return true;
     });
   }
@@ -2017,16 +2035,25 @@ class Battle {
     a.steering = a.pass = a.drift = null;
     real.set('guard');
     a.veil = real;
+    if (this.illusoryDouble) {
+      a.wait = a.intent = a.defend = 0;
+    }
     a.set('idle');
     a.vx = a.vy = a.vz = a.ttl = 0;
     a.followUps.length = 0;
     a.backpedal = false;
   }
-  // Drive the visible actor through ordinary attacks and collisions. This
-  // policy reads only the public fight and the time since the split, so
-  // moving the hidden body cannot change what an opponent sees online.
   doubleInput(a, b) {
     const cmd = { dir: 0, depth: 0, press: '' };
+    if (this.illusoryDouble) {
+      // Keep the opening rush. Give a nearby rival a brief reaction window,
+      // then use the same reads, attacks and hit confirms as Normal CPU Itachi.
+      if (a.veil.t === 1 && separation(a, b) >= 280 && !a.cd)
+        return { ...cmd, dir: this.direction(a, b), press: 'dash' };
+      if (a.veil.t < 11 || a.mode === 'dash') return cmd;
+      return this.ai(a, b, true);
+    }
+    // Earlier peers must replay the original decisions exactly.
     if (a.stun || a.broken || !b.hp) return cmd;
     const gap = separation(a, b);
     if (this.rinneganBreak) {
@@ -2098,9 +2125,17 @@ class Battle {
       this.effect('reveal', a.x, a.y + 105, a.face, colors[3], 1, 28, a.z);
       Sound.play('reveal', this.pan(a.x));
     }
-    // The opponent really took these hits. Keep the active combo and
-    // its gain cap across the handoff, never a pre-cast combo snapshot.
-    if (this.duelUpdate) {
+    if (this.illusoryDouble) {
+      // Discard the projection, never restore a snapshot of the rival.
+      // A real shot fired before E still counts even if it lands during E.
+      delete b.illusionDamage;
+      delete b.illusionRed;
+      delete b.illusionExposure;
+      this.shots = this.shots.filter((s) => !s.illusory);
+      this.zones = this.zones.filter((z) => !z.illusory);
+      real.combo = real.link = real.gained = 0;
+    } else if (this.duelUpdate) {
+      // Earlier rooms carry the double's real combo across the handoff.
       real.combo = a.combo;
       real.link = a.link;
       real.gained = a.gained;
@@ -2337,7 +2372,10 @@ class Battle {
       'noticeTime',
     ])
       if (a[k] > 0) a[k]--;
-    if (!a.lastHit) a.red = lerp(a.red, a.hp, 0.08);
+    if (!a.lastHit) {
+      a.red = lerp(a.red, a.hp, 0.08);
+      if (a.illusionDamage) a.illusionRed = lerp(a.illusionRed, apparentHP(a), 0.08);
+    }
     if (!a.link) a.combo = 0;
     // A CPU attack is not the player's release of E. Only human inputs
     // (including releases buffered during hit-stop) control the reveal.
@@ -2538,7 +2576,7 @@ class Battle {
     }
     if (
       input.guard &&
-      !canConceal &&
+      (!canConceal || (drivingDouble && this.illusoryDouble)) &&
       ((a.id === 1 && !a.suppressed) || !a.airborne) &&
       (!key || (dashCommands.includes(key) && dashCooling) || key === 'assist')
     ) {
@@ -2909,8 +2947,14 @@ class Battle {
     });
     return 'reflected';
   }
-  strike(a, b, move, mode, shot = null, lingering = false) {
-    const illusion = a.id === 2 && mode === 'nova',
+  strike(a, b, move, mode, shot = null, hazard = null) {
+    // A shot or flame belongs to the body that created it, even if its
+    // owner has split or a barrier has reflected it since then.
+    // Reflections hitting the double already use its disposable HP.
+    const source = shot || hazard,
+      projected = this.illusoryDouble && !b.veil && (source ? source.illusory : a.veil),
+      lingering = mode === 'blaze' && hazard?.age > 1,
+      illusion = a.id === 2 && mode === 'nova',
       zone = mode === 'rift' || mode === 'blaze',
       smash =
         (mode === 'chain' && a.finisher) ||
@@ -2992,8 +3036,9 @@ class Battle {
       Sound.play('tsukuyomi', this.pan(b.x));
       return;
     }
-    // The double's weak jab can be blocked even on an exhausted guard.
-    if (guard && !(this.rinneganBreak && a.veil && mode === 'jab')) {
+    // Older rooms allow blocking the slow single jab even on an exhausted guard.
+    const weakJab = !this.illusoryDouble && this.rinneganBreak && a.veil && mode === 'jab';
+    if (guard && !weakJab) {
       b.guard += illusion ? 12 : superHit ? 45 : mode === 'heavy' ? 60 : smash ? 36 : shot ? 8 : 14;
       if (b.guard >= 60) {
         b.guard = 0;
@@ -3055,12 +3100,24 @@ class Battle {
           ? 0.28
           : 0.22;
     const scaled = power * scale * (a.combo >= 10 ? 0.75 : a.combo >= 6 ? 0.92 : 1);
-    const limit = Math.min(22 - b.exposure, b.tsuku ? 18 - b.captiveDamage : 22);
+    const extra = projected ? b.illusionExposure || 0 : 0;
+    const limit = Math.min(22 - b.exposure - extra, b.tsuku ? 18 - b.captiveDamage - extra : 22);
     const damage = Math.max(0, Math.min(+scaled.toFixed(2), +limit.toFixed(2)));
-    if (this.kind === 2 && b === this.p[0] && damage && !b.veil) b.trainingRecovery = 180;
-    b.exposure = +(b.exposure + damage).toFixed(2);
-    if (b.tsuku) b.captiveDamage = +(b.captiveDamage + damage).toFixed(2);
-    b.hp = Math.max(b.veil ? Math.min(1, b.hp) : 0, +(b.hp - damage).toFixed(2));
+    if (projected) {
+      // Normal reactions and combo timing, with a separate loss and red
+      // trace for the HUD. Never spend real HP, meter or the real damage cap.
+      if (damage) {
+        b.illusionRed ??= b.red;
+        b.illusionExposure = +(extra + damage).toFixed(2);
+        b.illusionDamage = +((b.illusionDamage || 0) + damage).toFixed(2);
+      }
+    } else {
+      if (this.kind === 2 && b === this.p[0] && damage && !b.veil) b.trainingRecovery = 180;
+      b.exposure = +(b.exposure + damage).toFixed(2);
+      if (b.tsuku) b.captiveDamage = +(b.captiveDamage + damage).toFixed(2);
+      b.hp = Math.max(b.veil ? Math.min(1, b.hp) : 0, +(b.hp - damage).toFixed(2));
+      b.energy = Math.min(100, +(b.energy + damage * 1.3).toFixed(4));
+    }
     b.lastHit = 24;
     const gain =
       zone || superHit || flurry || b.tsuku || (a.veil && !this.duelUpdate)
@@ -3068,7 +3125,6 @@ class Battle {
         : Math.min(15 - a.gained, guard || shot ? 1.5 : 3.5);
     a.gained += gain;
     a.energy = Math.min(100, a.energy + gain);
-    b.energy = Math.min(100, +(b.energy + damage * 1.3).toFixed(4));
     if (!guard) {
       a.combo++;
       a.link = 41;
@@ -3404,6 +3460,7 @@ class Battle {
     for (const f of this.p) {
       if (!f.stun && !f.tsuku && !f.inv && f.mode !== 'hit' && f.mode !== 'down') {
         f.exposure = 0;
+        if (f.illusionExposure) delete f.illusionExposure;
         this.p[f === a ? 1 : 0].gained = 0;
       }
     }

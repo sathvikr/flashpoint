@@ -5,6 +5,8 @@ const source = require('node:fs').readFileSync(__dirname + '/battle.js', 'utf8')
 const Battle = require('node:vm').runInNewContext(source + '\nBattle', { Sound: { play() {} } });
 const duel = (id = 3, rival = 0, d = 135) => {
   const g = new Battle(1, id, 1, true, rival);
+  // Repeat the same double decisions for scripted contacts and crossovers.
+  if (id === 3) g.netSeed = 1;
   g.intro = 0;
   const [a, b] = g.p;
   a.x = -d / 2;
