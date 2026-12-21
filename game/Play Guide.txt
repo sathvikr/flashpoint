@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.9.1
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.11
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -47,7 +47,13 @@ T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
 
-Use 3.9.1 on both Macs so either player can experience the new
+Use 3.11 or later on both Macs for Minato's planted Rasengan
+routes and unmarked W+L dash. Earlier rooms keep the old moves.
+
+Use 3.10 or later on both Macs for Minato's automatic kunai choice
+and gold preview. Earlier rooms use the old blade selection.
+
+Use 3.9.1 or later on both Macs so either player can experience the
 Mirror Genjutsu view. Each player sees the effects of their build.
 
 Use 3.9 or later on both Macs for solo Kamui and fast charging inside.
@@ -172,7 +178,7 @@ Warp slash (marked)      U up close        4 up close
 Throw kunai (far)        U                 4
 Throw five kunai         W+U               Up+4
 Warp to a blade          S+U               Down+4
-Warp behind rival        W+L               Up+3
+Dash / Warp              W+L               Up+3
 Rasengan                 I                 5
 Yellow Flash             W+I               Up+5
 Rasengan Drop            S+I               Down+5
@@ -189,11 +195,21 @@ Tap again as the seal lands to follow with a warp slash. Outside a
 combo, tap U or 4 once up close to slash a marked rival. At a distance
 the same button throws a kunai.
 
-Between combos, W+L or Up+3 warps behind a marked rival as often as
-you like. Yellow Flash and Rasengan Drop both require a mark. The
-first chains four strikes and the second hits from above. Rasengan
-warps to a marked rival at any distance. Without a mark it lunges a
-short way. Each of Minato's specials costs 50 Ki.
+W+L or Up+3 is a normal dash until you mark your rival. Between
+combos, you can warp behind a marked rival as often as you like.
+
+I flashes to your planted kunai closest to the rival and strikes
+with Rasengan. With no planted kunai, Minato warps to a marked rival
+or lunges a short distance if the rival is unmarked.
+
+With no mark, W+I strikes once at each of your planted kunai, from
+farthest to nearest to the rival. Try W+U first and let the blades
+land. A distant Rasengan can miss. The final strike can knock down
+the rival. With no blades and no mark, W+I saves your Ki.
+
+With a mark, W+I chains four strikes and leaves your blades in place.
+S+I still requires a mark and hits from above. Each special costs
+50 Ki once, regardless of how many blades you visit.
 
 Outside combos, the counter includes flying and planted blades.
 Plant as many kunai as you like. Each lasts 30 seconds of combat
@@ -202,11 +218,16 @@ the blade you chose, even when several land together. Whis can clear
 them all with Temporal Do-Over. Echo shots and reflected kunai cannot
 serve as warp points.
 
-Warp to a blade prioritizes a single kunai in flight. Otherwise it
-picks a random flying or planted blade. Hold A or D as you warp to
-pick the leftmost or rightmost blade instead. Player 2 uses Left or
-Right. With no blade available, the move slashes a marked rival.
-Neither the blade warp nor the warp behind a rival has a cooldown.
+Press S+U with no sideways input for automatic targeting. Under
+pressure, Minato favors a distant landing. On offense he aims for
+striking distance, preferably behind the rival. He avoids flames
+and incoming shots when a safer blade is available. U then S+U
+still catches the single flying kunai when the way is clear.
+
+Hold Guard to preview the destination in gold. Hold A or D to pick
+the leftmost or rightmost blade yourself, even in danger. Player 2
+uses Left or Right. With no blade available, S+U slashes a marked
+rival outside combos. Blade and marked warps have no cooldown.
 
 WHIS    /    ULTRA INSTINCT
 
@@ -557,7 +578,8 @@ contact. Both players see the dimension timer.
 COMBO ESCAPES
 
                          Player 1          Player 2
-Minato warp              W+L or S+U        Up+3 or Down+4
+Minato warp              S+U               Down+4
+Minato warp with mark    W+L               Up+3
 Whis barrier             S+U               Down+4
 Whis rewind (90 Ki)      S+I               Down+5
 Sasuke swap (5 Ki)       S+U               Down+4
@@ -581,11 +603,11 @@ even if U registered just before S. It breaks tracking so Sasuke's
 next barrage strike cannot swap you back. You can also cancel
 your own combo by warping to a planted kunai. Each warp uses one.
 During a combo the counter shows only planted blades. Hold A or D
-to pick the leftmost or rightmost blade, or let the warp pick one
-at random. Player 2 holds Left or Right. When other destinations
+to pick the leftmost or rightmost blade, or leave both released for
+automatic targeting. Player 2 uses Left or Right. When other destinations
 are available, the warp skips the blade under your feet.
 
-With no planted kunai, neither warp works during a combo. A blade
+With no planted kunai, neither escape works during a combo. A blade
 in flight or a mark on a rival cannot get Minato out. Close U or 4
 also loses its warp slash until the combo ends. His four-hit chain
 and specials still teleport as usual.

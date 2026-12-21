@@ -209,7 +209,8 @@ for (const seat of [0, 1]) {
     run(84);
     tick('chase');
     assert.equal(m.hidden, 0);
-    assert.match(m.notice, /MARK/);
+    assert.equal(m.mode, 'dash');
+    wait(() => m.mode === 'idle');
     tick('shot');
     wait(() => w.mark);
     w.energy = 100;
@@ -409,7 +410,7 @@ for (const seat of [0, 1]) {
     assert.equal(game.shots.length, 0);
     assert.equal(game.anchors.length, count);
   });
-  test(player + ' • random and steered warps spend just the selected blade', () => {
+  test(player + ' • automatic and steered warps spend just the selected blade', () => {
     for (const dir of [-1, 0, 1]) {
       const { game, tick, run, w, m } = duel(seat);
       tick('fan');

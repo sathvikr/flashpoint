@@ -3066,16 +3066,20 @@ window.makeEffects3D = function (scene, camera, rigs) {
   const viewProjection = new T.Matrix4();
   const markerBounds = new T.Sphere(new V(), 0.85);
   const drawnBlades = new Set();
-  // Separate radii also let both commands point at one blade. Keep a
-  // readable silhouette at the far edge of the arena and over bright paving.
-  function swapRing(target, rival, sub, time) {
-    if (!target) return;
+  // Project the same interpolated position as the flying weapon itself.
+  function bladeScreen(target, sub) {
     centre.set(
       (target.x + (target.vx ?? 0) * sub) / meter,
       target.y == null ? 0.21 : (target.y + (target.vy ?? 0) * sub) / meter,
       (target.z + (target.vz ?? 0) * sub) / meter,
     );
-    const screen = project(centre);
+    return project(centre);
+  }
+  // Separate radii also let both commands point at one blade. Keep a
+  // readable silhouette at the far edge of the arena and over bright paving.
+  function swapRing(target, rival, sub, time) {
+    if (!target) return;
+    const screen = bladeScreen(target, sub);
     if (!screen) return;
     const marker = take(
       'swap preview',
@@ -4729,6 +4733,40 @@ window.makeEffects3D = function (scene, camera, rigs) {
     disk(0.14, '#080411');
     c.restore();
   }
+  // Three gold points frame the selected blade. A distant escape may be
+  // behind the camera, in which case the same point guides the player back.
+  function warpMarker(blade, b, time) {
+    const pos = bladeScreen(blade, b.stop ? 0 : time - b.time);
+    const side = (b.split ? 320 : 640) - 36;
+    c.save();
+    if (!pos || abs(pos.x - 640) > side || pos.y < 150 || pos.y > 650) {
+      if (!pos) centre.applyMatrix4(camera.matrixWorldInverse);
+      const dx = pos ? pos.x - 640 : centre.x;
+      const dy = pos ? pos.y - 360 : max(0.01, centre.z - centre.y);
+      const reach = min(side / max(0.001, abs(dx)), (dy < 0 ? 210 : 290) / max(0.001, abs(dy)));
+      c.translate(640 + dx * reach, 360 + dy * reach);
+      c.rotate(Math.atan2(dy, dx));
+      glow(0, 0, 24, '#ffb017', 0.44);
+      poly('#391509', 17, 0, -11, 11, -6, 0, -11, -11);
+      poly('#ffae10', 13, 0, -8, 8, -4, 0, -8, -8);
+      poly('#fff8bb', 13, 0, -4, 0, -8, -8);
+    } else {
+      const scale = clamp(pos.k * 0.32, 20, 32) / 24;
+      c.translate(pos.x, pos.y);
+      c.scale(scale, scale);
+      c.rotate(-pi / 2 + 0.11 * sin(time * 0.091));
+      for (let i = 0; i < 3; i++) {
+        crescent(21, 0.18, 1.73, 2.8, '#391509');
+        crescent(21, 0.23, 1.62, 1.4, '#ffda47');
+        poly('#391509', 12, 0, 26, -7, 23, 0, 26, 7);
+        poly('#ffbb13', 15, 0, 23, -4, 21, 0, 23, 4);
+        poly('#fff9c4', 15, 0, 23, -4, 21, 0);
+        c.rotate(tau / 3);
+      }
+    }
+    c.restore();
+  }
+
   function overlay(b, time) {
     const target = b.p[b.localSeat ?? 0];
     if (target.illusion && !b.cut && !b.ending && b.kind !== 1) {
@@ -4822,6 +4860,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
         txt('Guard Break!', x, y - 44 * u, 29, gold, 'center', display, 5, 0.13);
       }
     }
+    const blade = typeof kunaiPreview === 'function' && kunaiPreview(b);
+    if (blade) warpMarker(blade, b, time);
     if (b.flash > 0.004 && !captiveView(b))
       rect(0, 0, 1280, 720, 'rgba(245,253,255,' + b.flash + ')');
   }

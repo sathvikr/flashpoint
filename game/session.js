@@ -150,6 +150,8 @@ class DuelSession {
       phaseOnHit: true,
       mirrorUpdate: true,
       kamuiUpdate: true,
+      smartRaijin: true,
+      raijinRoutes: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -215,6 +217,11 @@ class DuelSession {
         }
         this.guardSpacing = m.guardSpacing === true;
         this.timedKunai = m.timedKunai === true;
+        // Pre-3.10 peers spend a seeded random draw on untargeted warps.
+        // Keep both the chosen blade and subsequent combat rolls in sync.
+        this.smartRaijin = this.timedKunai && this.kamuiUpdate && m.smartRaijin === true;
+        // The same W+I, I and W+L commands resolve differently on 3.10.
+        this.raijinRoutes = this.smartRaijin && m.raijinRoutes === true;
         this.lockOnSteering = m.lockOnSteering === true;
         this.gravityKit = m.gravityKit === true;
         this.instinctCounter = m.instinctCounter === true;
@@ -276,6 +283,8 @@ class DuelSession {
     game.phaseOnHit = this.phaseOnHit;
     game.mirrorUpdate = this.mirrorUpdate;
     game.kamuiUpdate = this.kamuiUpdate;
+    game.smartRaijin = this.smartRaijin;
+    game.raijinRoutes = this.raijinRoutes;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

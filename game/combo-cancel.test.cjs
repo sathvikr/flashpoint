@@ -111,7 +111,7 @@ for (const seat of [0, 1]) {
     until(() => m.combo === 1);
     const grounded = [...game.anchors];
     assert.equal(game.shots.length, 4);
-    cancel('chase', '', seat ? 1 : -1);
+    cancel('step', '', seat ? 1 : -1);
     const used = grounded.find((p) => p.x === m.x && p.z === m.z);
     assert.ok(used);
     assert.deepEqual(

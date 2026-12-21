@@ -548,13 +548,18 @@ const guides = [
       ['Warp slash  ·  close', 'U', '4', 'Tap twice to seal and slash. Once marked, tap once.'],
       ['Throw kunai  ·  far', 'U', '4', 'A hit deals damage. A miss leaves a warp point.'],
       ['Kunai spread', 'W+U', '↑+4', 'Throw five blades. Each stays planted for 30 seconds.'],
-      ['Warp to a blade', 'S+U', '↓+4', 'Aim left or right. With no blade, slash a marked rival.'],
-      ['Warp behind a mark', 'W+L', '↑+3', 'Mark a rival, then warp behind them at any range.'],
-      ['Rasengan', 'I', '5', 'Lunge a short distance or warp straight to the mark.'],
-      ['Yellow Flash', 'W+I', '↑+5', 'Chain four strikes once the target is marked.'],
+      [
+        'Warp to a blade',
+        'S+U',
+        '↓+4',
+        'Escape pressure or warp in close. Aim left or right to override.',
+      ],
+      ['Dash / Warp', 'W+L', '↑+3', 'Dash normally or warp behind a marked rival.'],
+      ['Rasengan', 'I', '5', 'Flash to the planted kunai closest to your rival and strike.'],
+      ['Yellow Flash', 'W+I', '↑+5', 'Rasengan at each planted kunai. Four strikes on a mark.'],
       ['Rasengan Drop', 'S+I', '↓+5', 'Warp above the mark and strike downward.'],
     ],
-    tip: 'Plant as many kunai as you like. Each warp uses one. During combos, only planted blades work.',
+    tip: 'Hold Guard to preview the gold target. During combos, only planted blades work. Each warp uses one.',
   },
   {
     heading: 'Whis',
@@ -768,9 +773,9 @@ const guides = [
     rows: [
       [
         'Minato  ·  blade warp',
-        'W+L / S+U',
-        '↑+3 / ↓+4',
-        'Spend a planted kunai. Aim left or right to choose one.',
+        'S+U',
+        '↓+4',
+        'Escape to a planted blade. W+L also works with a mark.',
       ],
       [
         'Whis  ·  Angel Barrier',
@@ -970,7 +975,9 @@ function play() {
         technique =
           battle.p[0].falseBlades?.length ||
           battle.anchors.some((blade) => blade.owner === battle.p[0])
-            ? 'W+L / S+U  Planted kunai'
+            ? battle.raijinRoutes && !battle.p[1].mark
+              ? 'S+U  Planted kunai'
+              : 'W+L / S+U  Planted kunai'
             : 'No planted kunai';
       else
         technique = battle.p[1].mark
@@ -1117,6 +1124,21 @@ function roundMenu(remaining = 0, side = -1) {
   c.restore();
 }
 // Preview from live local controls only. Never change simulation state during rendering.
+function kunaiPreview(b) {
+  if (b.film || b.cut || b.phantomAge != null) return null;
+  const seat = b.p.findIndex((f) => f.id === 0);
+  // During solo Kamui, even couch players have separate views.
+  if (seat < 0 || ((b.kind !== 1 || b.solo) && seat !== (b.localSeat ?? 0))) return null;
+  const i = b.kind === 1 ? seat : 0;
+  const control = controls[i];
+  if (!control.guarded()) return null;
+  // The S+U chord captures the lateral axis on the same camera heading.
+  const dir = control.axis(0, false);
+  // A split Kamui shot substitutes a placeholder for the absent rival.
+  // Evaluate the same real battle as the teleport, including the entry point.
+  const live = b.solo ? battle : b;
+  return live.raijinPreview(live.p[seat], dir && dir * heading(i));
+}
 function swapPreview(b) {
   if (!b.gravityKit || b.film || b.intro || b.ending || b.rewind) return null;
   const a = b.p.find((f) => f.id === 2);

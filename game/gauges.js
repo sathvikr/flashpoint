@@ -1062,10 +1062,10 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
 }
 
 // Use the strip below the meter only while a player can act on the prompt.
-function duelEscapePrompt(f, controls, side) {
+function duelEscapePrompt(f, controls, side, canChase) {
   const keys = f.tsuku
     ? ['Q', '8', 'R3']
-    : f.id
+    : f.id || !canChase
       ? ['S+U', '↓+4', '↓+X']
       : ['W+L / S+U', '↑+3 / ↓+4', '↓+X'];
   const key = keys[controls];
@@ -1074,7 +1074,7 @@ function duelEscapePrompt(f, controls, side) {
     : f.stun
       ? 'ESCAPE'
       : ['WARP', 'SHIELD', 'SWAP', 'CROWS', 'ESCAPE'][f.id];
-  const left = f.id ? 413 : 377;
+  const left = f.id || !canChase ? 413 : 377;
   c.save();
   duelInk(left - 5, 74, 560 - left, 23, '#080d1af5', 81);
   poly(colors[f.id], left + 2, 76, 466, 76, 461, 94, left - 2, 94);
@@ -1305,7 +1305,8 @@ function duelSide(b, f, index, pulse) {
     );
     c.restore();
   } else if (local && !b.ending && b.canBreakTsuku(f)) duelEscapePrompt(f, device, side);
-  else if (combo && local && escape) duelEscapePrompt(f, controls, side);
+  else if (combo && local && escape)
+    duelEscapePrompt(f, controls, side, !b.raijinRoutes || rival.mark);
   else if (!b.ending && rival.id === 3 && b.piercesGenjutsu(f)) {
     // The passive stays active even when Swap is on cooldown. Action prompts take priority.
     duelInk(405, 74, 142, 22, '#190e30ef', 81);

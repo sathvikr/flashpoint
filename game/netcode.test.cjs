@@ -137,9 +137,7 @@ function play(choice, prepare, controls, rival, observe) {
 
 for (const choice of [0, 1]) {
   test(
-    'P' +
-      (choice + 1) +
-      ' Minato • delayed combat, random warps and rewind match an offline replay',
+    'P' + (choice + 1) + ' Minato • delayed combat, blade warps and rewind match an offline replay',
     () => {
       const random = generator(4343);
       const buttons = [
@@ -565,7 +563,63 @@ test('peers agree on overlapping spreads, two warps and a failed warp after expi
   assert.equal(battle.anchors.length, 0);
 });
 
-test('both peers replay one planted escape through the middle of a Rinnegan barrage', () => {
+test('a late rival dash changes S+U from a pursuit to an escape without spending both kunai', () => {
+  for (const seat of [0, 1]) {
+    const { battle, NetMatch } = page(seat, 1 - seat);
+    const match = new NetMatch({ battle, seat, seed, send() {}, fail: assert.fail });
+    battle.intro = 0;
+    const owner = battle.p[seat],
+      sign = owner.side;
+    owner.x = -300 * sign;
+    battle.p[1 - seat].x = 300 * sign;
+    for (const x of [420, -980]) battle.plant({ id: 0, owner, x: x * sign, z: 0 });
+    // Predict a stationary opponent, then deliver the dash that began a
+    // frame before S+U. The correction must put the first blade back.
+    for (let t = 0; t <= NetMatch.delay + 1; t++)
+      match.tick(() => ({ press: t === 1 ? 'step' : '' }));
+    assert.equal(owner.x, 420 * sign);
+    assert.equal(battle.anchors[0].x, -980 * sign);
+    match.receive({ t: 'input', n: NetMatch.delay, v: NetMatch.pack({ press: 'dash' }) });
+    match.tick(idle);
+    assert.equal(match.rollbacks, 1);
+    assert.equal(owner.x, -980 * sign);
+    assert.equal(battle.anchors.length, 1);
+    assert.equal(battle.anchors[0].x, 420 * sign);
+    assert.equal(battle.anchors[0].owner, owner);
+  }
+});
+
+test('a late input across the second W+I jump spends each kunai just once in either seat', () => {
+  for (const seat of [0, 1]) {
+    const run = (late) => {
+      const { battle, NetMatch } = page(seat, 1 - seat);
+      const match = new NetMatch({ battle, seat, seed, send() {}, fail: assert.fail });
+      battle.intro = 0;
+      const owner = battle.p[seat];
+      for (const x of [-300, 0, 300]) battle.plant({ id: 0, owner, x, z: 560 });
+      // Alternate guard so a one-frame delay always corrects the preceding
+      // frame, including the jump that advances the route for the second time.
+      for (let n = 0; n < 70 && battle.anchors.length > 1; n++) {
+        const packet = { t: 'input', n, v: NetMatch.pack({ guard: n % 2 === 1 }) };
+        if (!late && n >= NetMatch.delay) match.receive(packet);
+        match.tick(() => ({ press: n === 0 ? 'barrage' : '' }));
+        if (late && n >= NetMatch.delay) match.receive(packet);
+      }
+      assert.equal(battle.anchors.length, 1);
+      const before = match.rollbacks;
+      match.tick(idle);
+      assert.equal(match.rollbacks - before, late ? 1 : 0);
+      assert.equal(battle.anchors.length, 1);
+      assert.equal(battle.anchors[0].owner, owner);
+      assert.equal(owner.energy, 0);
+      assert.equal(owner.raijinRoute.index, 2);
+      return match.checksum();
+    };
+    assert.equal(run(true), run(false));
+  }
+});
+
+test('rollback picks the safer planted kunai in a Rinnegan barrage for either seat', () => {
   for (const seat of [0, 1]) {
     const { battle, warps } = play(
       seat ? 2 : 0,
@@ -576,7 +630,11 @@ test('both peers replay one planted escape through the middle of a Rinnegan barr
         b.p[0].x = -65;
         b.p[1].x = 65;
         b.p[1 - seat].energy = 100;
-        b.anchors.push({ x: 900, z: -420, born: 0, life: 420, owner: b.p[seat] });
+        b.anchors.push(
+          { x: -180, z: 80, born: 0, life: 1800, owner: b.p[seat] },
+          { x: 900, z: -420, born: 0, life: 1800, owner: b.p[seat] },
+          { x: -1190, z: 630, born: 0, life: 420, owner: b.p[1 - seat], shuriken: true },
+        );
       },
       (i, t) => ({
         walk: true,
@@ -585,6 +643,13 @@ test('both peers replay one planted escape through the middle of a Rinnegan barr
         press: i === seat ? (t === 60 ? 'groundWarp' : '') : t === 0 ? 'barrage' : '',
       }),
       seat ? 0 : 2,
+      (b) => {
+        if (b.p[seat].hidden === 3)
+          assert.deepEqual(
+            Array.from(b.anchors, (p) => p.x),
+            [-180, -1190],
+          );
+      },
     );
     const m = battle.p[seat];
     assert.equal(warps, 1);

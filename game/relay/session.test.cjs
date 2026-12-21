@@ -131,6 +131,8 @@ async function start(peers, id) {
     assert.equal(games.at(-1).revealCast, true);
     assert.equal(games.at(-1).mirrorUpdate, true);
     assert.equal(games.at(-1).kamuiUpdate, true);
+    assert.equal(games.at(-1).smartRaijin, true);
+    assert.equal(games.at(-1).raijinRoutes, true);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
 }
@@ -1163,6 +1165,127 @@ test('S+U works for host and guest, leaves kunai active and shares cooldown with
       assert.equal(b.realm, 0);
       assert.equal(obito.energy, 100);
       assert.equal(obito.kamuiCD, 66);
+    }
+  }
+});
+
+test('3.9 rooms preserve seeded random kunai selection for both seats', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, games, sent, failures } = captureHello(t, seat, 0);
+    session.receive(JSON.stringify({ t: 'ping', at: 1, wantHello: true, phaseKit: true }));
+    const { smartRaijin, ...older } = sent.find((m) => m.t === 'hello');
+    assert.equal(smartRaijin, true);
+    session.receive(JSON.stringify({ ...older, fighter: 1, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 1 }));
+    assert.deepEqual(failures, []);
+    const game = games[0];
+    assert.equal(game.kamuiUpdate, true);
+    assert.equal(game.smartRaijin, false);
+    assert.equal(game.raijinRoutes, false);
+    game.intro = 0;
+    const owner = game.p[seat];
+    owner.x = -500;
+    game.p[1 - seat].x = 500;
+    game.plant({ id: 0, owner, x: -860, z: 0 });
+    game.plant({ id: 0, owner, x: 610, z: 0 });
+    // Seed 1 picks the first blade, even though the second is behind Whis.
+    game.netSeed = 1;
+    const input = { press: 'step', walk: true, dir: 0 };
+    game.tick(seat ? [{}, input] : [input, {}]);
+    assert.equal(owner.x, -860);
+    assert.equal(game.anchors[0].x, 610);
+  }
+});
+
+test('S+U picks the attack opening behind a distant opponent for host and guest', async (t) => {
+  for (const seat of [0, 1]) {
+    const peers = await pair(t, seat ? 1 : 0);
+    await start(peers, 1);
+    const sign = seat ? -1 : 1;
+    for (const { games } of peers) {
+      const game = games[0],
+        owner = game.p[seat];
+      game.intro = 0;
+      owner.x = -500 * sign;
+      game.p[1 - seat].x = 500 * sign;
+      for (const x of [-860, 390, 610]) game.plant({ id: 0, owner, x: x * sign, z: 0 });
+    }
+    await throughSecondCheckpoint(peers, (side, frame) => {
+      const { games, keyboard } = peers[side];
+      if (side === seat && frame === 12) {
+        for (const key of ['KeyS', 'KeyU']) keyboard.down(key, games[0].p[seat], key, frame);
+        for (const key of ['KeyU', 'KeyS']) keyboard.up(key);
+      }
+      return keyboard.read();
+    });
+    for (const { games } of peers) {
+      const game = games[0];
+      assert.equal(game.p[seat].x, 610 * sign);
+      assert.deepEqual(
+        Array.from(game.anchors, (p) => p.x * sign),
+        [-860, 390],
+      );
+    }
+  }
+});
+
+test('3.10 rooms keep smart S+U, require a mark for W+I and W+L, and leave kunai alone on I', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, games, sent, failures } = captureHello(t, seat, 0);
+    session.receive(JSON.stringify({ t: 'ping', at: 1, wantHello: true, phaseKit: true }));
+    const { raijinRoutes, ...older } = sent.find((m) => m.t === 'hello');
+    assert.equal(raijinRoutes, true);
+    session.receive(JSON.stringify({ ...older, fighter: 1, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 1 }));
+    assert.deepEqual(failures, []);
+    const game = games[0];
+    assert.equal(game.smartRaijin, true);
+    assert.equal(game.raijinRoutes, false);
+    game.intro = 0;
+    const owner = game.p[seat];
+    const tick = (press = '') => {
+      const input = { press, walk: true, dir: 0 };
+      game.tick(seat ? [{}, input] : [input, {}]);
+    };
+    game.plant({ id: 0, owner, x: 0, z: 500 });
+    for (const move of ['barrage', 'chase']) {
+      tick(move);
+      assert.equal(owner.mode, 'idle');
+      assert.equal(owner.energy, 50);
+      assert.equal(owner.cd, 0);
+    }
+    tick('super');
+    for (let n = 0; n < 100; n++) tick();
+    assert.equal(game.anchors.length, 1);
+    assert.equal(owner.energy, 0);
+    assert.equal(owner.z, 0);
+  }
+});
+
+test('a keyboard W+I visits every planted kunai in both online seats', async (t) => {
+  for (const seat of [0, 1]) {
+    const peers = await pair(t, seat ? 1 : 0);
+    await start(peers, 1);
+    for (const { games } of peers) {
+      const game = games[0];
+      game.intro = 0;
+      for (const z of [-405, 425]) game.plant({ id: 0, owner: game.p[seat], x: 0, z });
+    }
+    await throughSecondCheckpoint(peers, (side, frame) => {
+      const { games, keyboard } = peers[side];
+      if (side === seat && frame === 0) {
+        for (const key of ['KeyW', 'KeyI']) keyboard.down(key, games[0].p[seat], key, frame);
+        for (const key of ['KeyI', 'KeyW']) keyboard.up(key);
+      }
+      return keyboard.read();
+    });
+    for (const { games } of peers) {
+      const game = games[0];
+      assert.equal(game.anchors.length, 0);
+      assert.equal(game.p[seat].energy, 0);
+      assert.ok(!game.p[seat].raijinRoute);
     }
   }
 });

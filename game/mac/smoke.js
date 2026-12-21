@@ -244,6 +244,105 @@
       throw Error('Invalid blade after Q release');
     report('Verified both Itachis, illusory hits, private Tsukuyomi, Q escape and sword strike.');
   }
+  function checkRaijin() {
+    kind = 3;
+    clearControls();
+    battle = new Battle(3, 0, 1, true, 2);
+    battle.localSeat = battle.intro = 0;
+    battle.time = 240;
+    battle.netSeed = 310;
+    openScreen('fight');
+    const [minato, rival] = battle.p;
+    minato.x = minato.lastX = -280;
+    rival.x = rival.lastX = 180;
+    for (const [x, z] of [
+      [-1300, 0],
+      [285, -90],
+      [53, 0],
+    ])
+      battle.plant({ owner: minato, x, z });
+    key('KeyE', true);
+    const [escape, attack] = battle.anchors;
+    play();
+    if (kunaiPreview(battle) !== attack) throw Error('Raijin failed to find the cross-up');
+    battle.localSeat = 1;
+    if (kunaiPreview(battle)) throw Error('Raijin marker leaked to rival');
+    battle.localSeat = 0;
+    minato.set('hit');
+    minato.stun = 9;
+    play();
+    if (kunaiPreview(battle) !== escape) throw Error('Raijin preview did not switch to escape');
+    key('KeyS', true);
+    tap('KeyU');
+    key('KeyS', false);
+    battle.tick([readControls(keys[0], 0), { dir: 0 }]);
+    key('KeyE', false);
+    play();
+    if (
+      minato.stun ||
+      minato.x !== escape.x ||
+      battle.anchors.includes(escape) ||
+      !battle.anchors.includes(attack) ||
+      Stage.view.renderer.getContext().getError()
+    )
+      throw Error('Raijin missed its selected escape');
+    report('Verified private gold kunai preview, close approach and S+U escape under pressure.');
+    clearControls();
+  }
+  function checkRaijinRoutes() {
+    kind = 3;
+    for (const command of ['W+I', 'I', 'W+L']) {
+      clearControls();
+      battle = new Battle(3, 0, 1, true, 2);
+      battle.localSeat = battle.intro = 0;
+      battle.time = 210;
+      battle.netSeed = 311;
+      openScreen('fight');
+      const [minato, rival] = battle.p;
+      minato.x = minato.lastX = -400;
+      rival.x = rival.lastX = 400;
+      minato.energy = 100;
+      for (const x of [520, -600, 165]) battle.plant({ owner: minato, x, z: 0 });
+      if (command !== 'I') key('KeyW', true);
+      tap(command === 'W+L' ? 'KeyL' : 'KeyI');
+      key('KeyW', false);
+      const hops = [];
+      let swings = 0;
+      for (let n = 0; n < 155; n++) {
+        const t = minato.t;
+        battle.tick([readControls(keys[0], 0), { dir: 0 }]);
+        if (command === 'W+L') {
+          if (minato.mode !== 'dash' || minato.hidden || !minato.cd || battle.anchors.length !== 3)
+            throw Error('Unmarked W+L failed to dash');
+          play();
+          break;
+        }
+        if (minato.mode !== 'super') break;
+        if (t !== 8 && minato.t === 8 && minato.hidden) {
+          // Collision can separate the fighters on the same tick as the warp.
+          const flash = battle.fx.find((e) => e.type === 'blink' && !e.t);
+          if (!flash || Math.abs(minato.x - flash.toX) > 43) throw Error('Missing kunai flash');
+          hops.push(flash.toX);
+        }
+        if (t !== 13 && minato.t === 13) {
+          swings++;
+          play();
+        }
+      }
+      if (
+        command !== 'W+L' &&
+        (hops.join() !== (command === 'I' ? '520' : '-600,165,520') ||
+          swings !== hops.length ||
+          minato.energy !== 50 ||
+          rival.hp >= 100 ||
+          battle.anchors.length !== 3 - hops.length)
+      )
+        throw Error('Minato ' + command + ' failed at ' + hops.join());
+      if (Stage.view.renderer.getContext().getError()) throw Error('Raijin rendering error');
+    }
+    report('Verified W+I at three planted kunai, nearest-blade I and unmarked W+L dash.');
+    clearControls();
+  }
   function checkKamui() {
     kind = 3;
     battle = new Battle(3, 4, 1, true, 0);
@@ -902,6 +1001,8 @@
           checkAttackingDouble();
           checkRinnegan();
           checkCounter();
+          checkRaijin();
+          checkRaijinRoutes();
           checkKamui();
           report(
             'PASS Mirror Genjutsu and moving charge. Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all five fighters, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, projected damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +

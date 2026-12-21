@@ -343,6 +343,7 @@ class Actor {
     });
   }
   set(m, keepTravel = false) {
+    if (this.raijinRoute) delete this.raijinRoute;
     this.mode = m;
     if (this.id === 4) this.feint = false;
     if (this.nearUntil) delete this.nearUntil;
@@ -497,6 +498,8 @@ class Battle {
     this.phaseOnHit = true;
     this.mirrorUpdate = true;
     this.kamuiUpdate = true;
+    this.smartRaijin = true;
+    this.raijinRoutes = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -521,6 +524,7 @@ class Battle {
     this.history = [];
     this.rewind = null;
     this.anchors = [];
+    this.nextRaijinId = 0;
     this.zones = [];
     this.focus = 0;
     this.zoom = BASE_ZOOM;
@@ -1035,7 +1039,9 @@ class Battle {
       if (a.mode === 'fan' && a.t === 6) press = 'jab';
       return { dir: a.intent, depth, press, guard: a.defend > 0 };
     }
-    return { dir: a.intent, depth, press: guard ? '' : press, guard };
+    // A running CPU's movement intention isn't a manual blade selection.
+    const dir = this.smartRaijin && !a.id && press === 'step' ? 0 : a.intent;
+    return { dir, depth, press: guard ? '' : press, guard };
   }
   buffer(a, input, combo) {
     if (a.mindPause || a.phantom || (this.rinneganBreak && a.tsuku)) return;
@@ -1361,10 +1367,105 @@ class Battle {
     a.noticeTime = 58;
     a.ttl = 0;
   }
+  // The ring and the actual teleport use the same live candidates. Older
+  // rooms still roll for a blade, so previewing one must never advance RNG.
+  raijinPreview(a, direction = 0) {
+    if (
+      !this.smartRaijin ||
+      a.id ||
+      !a.hp ||
+      a.mode === 'down' ||
+      a.suppressed ||
+      a.tsuku ||
+      a.mindPause ||
+      a.phantom ||
+      this.ending ||
+      this.intro ||
+      this.rewind
+    )
+      return null;
+    const rival = this.p[a === this.p[0] ? 1 : 0];
+    return this.bladeTarget(a, a.cancelDir != null || inCombo(a, rival), a.cancelDir ?? direction);
+  }
+  // Project straight-line motion through the first few vulnerable frames
+  // after a warp. A kunai is spent even on a bad landing, so prefer safety.
+  exposedLanding(a, p, rival) {
+    const height = p === a ? a.y : clamp((p.y || 0) - 105, 0, 201);
+    const first = p === a ? 0 : BLINK_TICKS + 2;
+    const last = 15;
+    for (const zone of this.zones) {
+      const rift = zone.type === 'rift';
+      if (zone.id === a.id || zone.life - zone.age < first || zone.wait > last) continue;
+      if (
+        separation(zone, p) <= (rift ? 92 : fieldRadius) &&
+        Math.abs((zone.y || 0) - height) <= (rift ? 163 : 94)
+      )
+        return true;
+    }
+    if (rival.focusPoint && !rival.broken) {
+      const radius =
+        rival.id === 1 && rival.mode === 'barrage' && rival.t < 39
+          ? PILLAR_RADIUS
+          : rival.mode === 'amaterasu' && rival.t < 13
+            ? fieldRadius
+            : rival.mode === 'kirin' && rival.t < 38
+              ? KIRIN_RADIUS
+              : 0;
+      if (radius && separation(rival.focusPoint, p) <= radius) return true;
+    }
+    return this.shots.some((s) => {
+      if (s.owner === a || s.evaded || s.feint) return false;
+      const dx = p.x - s.x,
+        dz = p.z - s.z;
+      const end = Math.min(last, (s.plantAt ?? Infinity) - (s.age || 0));
+      if (end < first) return false;
+      const t = clamp((dx * s.vx + dz * s.vz) / Math.max(1, s.vx * s.vx + s.vz * s.vz), first, end);
+      const y = (s.y ?? 137) + t * (s.vy || 0) - height;
+      return (
+        y >= SHOT_LOW &&
+        y <= SHOT_HIGH &&
+        Math.hypot(dx - t * s.vx, dz - t * s.vz) < (s.type === 'vortex' ? 109 : 85)
+      );
+    });
+  }
+  raijinTarget(a, blades, direct, groundOnly) {
+    const rival = this.targetFor(a, this.p[a === this.p[0] ? 1 : 0]);
+    // Never use an unseen body as a position sensor through Kamui.
+    const foe = rival.riftOrigin || rival;
+    // A buffered ground escape can reach the host just after hit stun.
+    // Cancelling our own confirmed string is still an offensive warp.
+    const escaping = groundOnly && !a.link && rival.mode !== 'hit';
+    const retreat =
+      escaping ||
+      (!rival.riftAxis && this.swapPressure(a, rival)) ||
+      this.exposedLanding(a, a, rival);
+    let best = null,
+      high = -Infinity,
+      unsafe = true;
+    for (const p of blades) {
+      const danger = this.exposedLanding(a, p, rival);
+      // Keep U into S+U for catching a deliberate single throw in flight.
+      if (!retreat && !danger && p === direct) return p;
+      if (!unsafe && danger) continue;
+      const range = separation(p, foe);
+      // A close cross-up gives Minato a jab or a seal without another dash.
+      const behind =
+        range <= TAG_REACH && (p.x - foe.x) * (foe.x - a.x) + (p.z - foe.z) * (foe.z - a.z) > 0;
+      const score = Math.round(retreat ? range : (behind ? 90 : 0) - Math.abs(range - 120));
+      // A lone dangerous blade can still break a combo. Stable insertion
+      // order resolves ties without a random draw on either peer.
+      if ((unsafe && !danger) || score > high) {
+        best = p;
+        high = score;
+        unsafe = danger;
+      }
+    }
+    return best;
+  }
   bladeTarget(a, groundOnly = false, direction = a.queuedDir) {
     const flying = groundOnly ? [] : this.shots.filter((s) => s.owner === a && !s.assist);
     const direct = flying.findLast((s) => s.mode === 'shot');
-    if (direct) return direct;
+    if (!this.smartRaijin && direct) return direct;
     // Prefer a different destination over a blade directly underfoot.
     const planted = this.anchors.filter((p) => p.owner === a);
     // Only Minato aiming his own warp can select a remembered landing.
@@ -1372,12 +1473,14 @@ class Battle {
     if (a.falseSecurity && a.falseBlades) planted.push(...a.falseBlades);
     const blades = flying.concat(planted.filter((p) => separation(p, a) > 1));
     if (!blades.length) return planted[0] ?? null;
-    // A/D can override the random pick by selecting the leftmost or
-    // rightmost usable point projected onto the current fight axis.
+    // A/D explicitly select the leftmost or rightmost usable point
+    // projected onto the current fight axis, even in a dangerous area.
     if (direction) {
-      const score = (p) => (p.x * this.axis.x + p.z * this.axis.z) * direction;
+      const axis = this.smartRaijin ? this.attackAxis(a) : this.axis;
+      const score = (p) => (p.x * axis.x + p.z * axis.z) * direction;
       return blades.reduce((best, p) => (score(p) > score(best) ? p : best));
     }
+    if (this.smartRaijin) return this.raijinTarget(a, blades, direct, groundOnly);
     return blades[Math.floor(this.roll(blades.length))];
   }
   flyToBlade(a, b, p) {
@@ -1569,6 +1672,49 @@ class Battle {
     Sound.play('warp', this.pan(a.x));
   }
   // Each pass in a barrage has its own contact window, recovery and damage.
+  rasenganRoute(a, b, all) {
+    // Lock the order at cast time. A later throw cannot extend the route,
+    // and even a stack of simultaneous landings has distinct destinations.
+    const blades = this.anchors.filter((p) => p.owner === a && !p.shuriken);
+    if (!blades.length) return null;
+    const target = b.riftOrigin || b;
+    blades.sort((p, q) => separation(q, target) - separation(p, target));
+    const points = (all ? blades : blades.slice(-1)).map(
+      (p) => (p.raijinId ??= ++this.nextRaijinId),
+    );
+    return { points, index: 0 };
+  }
+  advanceRaijin(a, b) {
+    const { points, index } = a.raijinRoute;
+    const [hit, end] = a.move;
+    if (a.suppressed || !a.tagged) {
+      delete a.raijinRoute;
+      return;
+    }
+    if (a.t === 8 || (a.t === end + 1 && index < points.length)) {
+      // Look up live positions after a swap or rollback. Skip expired
+      // destinations without ever falling back to a free enemy warp.
+      for (let i = index; i < points.length; i++) {
+        const at = this.anchors.findIndex((p) => p.owner === a && p.raijinId === points[i]);
+        if (at < 0) continue;
+        const [blade] = this.anchors.splice(at, 1);
+        this.blink(a, blade.x, 0, blade.z);
+        this.orient();
+        a.face = this.direction(a, b);
+        a.aim = this.attackAxis(a);
+        // Replay the wind-up and active frames, not the paid cut-in.
+        a.t = 8;
+        a.used = a.connected = false;
+        a.raijinRoute = { points, index: i + 1 };
+        return;
+      }
+      delete a.raijinRoute;
+    } else if (a.t > 8 && a.t <= hit && !vanished(b)) {
+      // A short thrust out of each flash. Distant blades can still miss.
+      a.face = this.direction(a, b);
+      a.vx = a.face * clamp((separation(a, b) - 112) / (hit + 1 - a.t), 0, 36);
+    }
+  }
   advanceAttack(a, b) {
     const m = a.mode,
       move = a.move,
@@ -1645,7 +1791,8 @@ class Battle {
       if (['arc', 'wheel', 'air', 'dive'].includes(m) && t <= move[1] && b.mode === 'hit')
         a.vy = clamp((b.y - a.y + (m === 'dive' ? 64 : 12)) * 0.45, -19, 19);
     }
-    if (m === 'super' && !a.id && t === 8 && a.tagged && !vanished(b))
+    if (a.raijinRoute) this.advanceRaijin(a, b);
+    else if (m === 'super' && !a.id && t === 8 && a.tagged && !vanished(b))
       this.beside(a, b, false, 161);
     if (m === 'super' && a.id === 1 && t === move[0]) {
       const aim = a.aim || this.axis;
@@ -1928,6 +2075,7 @@ class Battle {
     attacker.connected = false;
     attacker.followUps.length = attacker.ttl = 0;
     attacker.approach = null;
+    if (attacker.raijinRoute) delete attacker.raijinRoute;
     if (attacker.move) {
       attacker.broken = true;
       attacker.used = true;
@@ -2946,7 +3094,7 @@ class Battle {
     }
     const quickSlash = !a.suppressed && !b.riftAxis && key === 'shot' && b.mark && canTag(a, b);
     if (quickSlash) key = 'step';
-    if (a.id && key === 'chase') key = 'dash';
+    if (key === 'chase' && (a.id || (this.raijinRoutes && !b.mark))) key = 'dash';
     const dashCooling = key !== 'chase' && a.cd > 0;
     if (a.id === 3 && key === 'barrage' && (!canConceal || a.eyeCD)) {
       this.refuse(a, a.suppressed ? 'SUPPRESSED' : 'EYE RECOVERING');
@@ -3107,6 +3255,20 @@ class Battle {
         key = follow = '';
       }
     }
+    let raijinRoute;
+    if (
+      this.raijinRoutes &&
+      !a.id &&
+      !a.suppressed &&
+      (follow === 'super' || (follow === 'barrage' && !b.mark))
+    ) {
+      raijinRoute = this.rasenganRoute(a, b, follow === 'barrage');
+      if (raijinRoute) follow = 'super';
+      else if (follow === 'barrage') {
+        this.refuse(a, 'PLANT A KUNAI FIRST');
+        key = follow = '';
+      }
+    }
     if (!a.id && !b.mark && ['chase', 'barrage', 'nova'].includes(follow)) {
       this.refuse(a, 'MARK ' + names[b.id].toUpperCase() + ' FIRST');
       key = follow = '';
@@ -3160,9 +3322,11 @@ class Battle {
       if (!a.id) {
         // A confirmed melee cross-up is local to its animation. A palm
         // seal grants targeted warps until a rewind or round reset.
+        if (raijinRoute) a.raijinRoute = raijinRoute;
         a.tagged =
           !a.suppressed &&
-          (comboWarp ||
+          (!!raijinRoute ||
+            comboWarp ||
             (!vanished(b) && b.mark && ['step', 'super', 'barrage', 'nova'].includes(follow)));
         if (follow === 'step') a.inv = 9;
       } else if (a.id === 1 && follow === 'step') {
@@ -3551,6 +3715,7 @@ class Battle {
         (mode === 'chain' && a.finisher) ||
         ['heavy', 'dive', 'fireball', 'planet', 'burial'].includes(mode),
       flurry =
+        (mode === 'super' && a.raijinRoute && a.raijinRoute.index < a.raijinRoute.points.length) ||
         (mode === 'nova' && a.id === 3 && !a.slice) ||
         (mode === 'barrage' && a.slice !== 3) ||
         (mode === 'susanoo' && !a.slice),
@@ -3709,11 +3874,13 @@ class Battle {
           ? flurry
             ? 11
             : 23
-          : mode === 'barrage' && superHit
-            ? 13
-            : mode === 'step' && a.tagged
-              ? 14
-              : move[4];
+          : mode === 'super' && flurry
+            ? 7
+            : mode === 'barrage' && superHit
+              ? 13
+              : mode === 'step' && a.tagged
+                ? 14
+                : move[4];
     // Price a complete exchange, including lingering hazards and support
     // hits. Reset once a fighter actually regains control.
     const scale =
@@ -3954,6 +4121,15 @@ class Battle {
     for (let i = 0; i < 2; i++) {
       const f = this.p[i],
         tap = inputs[i]?.press === 'breakTsuku';
+      // Resolve W+L before hit-stop buffering so it cannot spend a
+      // ground blade as an escape when the opponent is unmarked.
+      if (
+        this.raijinRoutes &&
+        !f.id &&
+        inputs[i]?.press === 'chase' &&
+        !this.targetFor(f, this.p[1 - i]).mark
+      )
+        inputs[i] = { ...inputs[i], press: 'dash' };
       if (tap) inputs[i] = { ...inputs[i], press: '' };
       if (f !== captive || !this.canBreakTsuku(f)) continue;
       const escape =

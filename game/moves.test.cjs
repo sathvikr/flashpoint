@@ -188,14 +188,15 @@ for (const id of [0, 1]) {
         assert.equal(b.mark, true);
       });
       test(name + ' a distant shot never grants access to an enemy warp', () => {
-        const { a, b, tick, until, gap, hits, wait } = setup(610);
+        const { a, b, tick, until, gap, hits, wait } = setup(1020);
         tick('shot');
         until(() => hits.length === 1, 'kunai missed');
         assert.equal(b.mark, false);
+        const before = gap();
         tick('chase');
         wait(24);
         assert.equal(a.hidden, 0);
-        assert.ok(gap() > 400);
+        assert.ok(gap() > 400 && gap() < before - 200, 'ordinary dash, no warp');
         tick('shot');
         until(() => hits.length === 2, 'second kunai missed');
         assert.ok(gap() > 400);
