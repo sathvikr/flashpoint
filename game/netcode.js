@@ -42,6 +42,12 @@ class NetMatch {
   static guardStart = NetMatch.danceStart + 72 * NetMatch.buttons.length;
   static guardButtons = ['grab', 'guardDash'];
 
+  // Leave 3.25's first invalid value unused. Preserve the W+I hold even
+  // when Minato taps a dash while charging or maintaining Flash Dance.
+  static chakraButtons = ['chakraDash', 'chakraRetreat'];
+  static chakraStart = NetMatch.guardStart + 72 * NetMatch.guardButtons.length + 1;
+  static chakraDanceStart = NetMatch.chakraStart + 72 * NetMatch.chakraButtons.length;
+
   // The low digit is a one-shot command. Predict only the held directions
   // and stances, never another press or an arbitrary move name from a peer.
   static pack({
@@ -60,6 +66,11 @@ class NetMatch {
       return (dance ? NetMatch.danceStart : 0) + held * NetMatch.buttons.length + button;
     const defense = NetMatch.guardButtons.indexOf(press);
     if (defense >= 0) return NetMatch.guardStart + held * 2 + defense;
+    const dash = NetMatch.chakraButtons.indexOf(press);
+    if (dash >= 0) {
+      const start = dance ? NetMatch.chakraDanceStart : NetMatch.chakraStart;
+      return start + held * NetMatch.chakraButtons.length + dash;
+    }
     if (dance) return -1;
     if (press === 'breakTsuku') return NetMatch.breakStart + held;
     const extra = NetMatch.gravityButtons.indexOf(press);
@@ -67,10 +78,15 @@ class NetMatch {
   }
   static unpack(value) {
     const defense = value >= NetMatch.guardStart;
-    const dance = !defense && value >= NetMatch.danceStart;
+    let dance = !defense && value >= NetMatch.danceStart;
     if (dance) value -= NetMatch.danceStart;
     let held, press;
-    if (defense) {
+    if (value >= NetMatch.chakraStart) {
+      dance = value >= NetMatch.chakraDanceStart;
+      value -= dance ? NetMatch.chakraDanceStart : NetMatch.chakraStart;
+      held = Math.floor(value / NetMatch.chakraButtons.length);
+      press = NetMatch.chakraButtons[value % NetMatch.chakraButtons.length];
+    } else if (defense) {
       held = Math.floor((value - NetMatch.guardStart) / 2);
       press = NetMatch.guardButtons[(value - NetMatch.guardStart) % 2];
     } else if (value >= NetMatch.breakStart) {
@@ -105,6 +121,13 @@ class NetMatch {
   validInput(v, seat) {
     if (!Number.isInteger(v) || v < 0) return false;
     if (v < NetMatch.buttons.length * 72) return true;
+    if (v >= NetMatch.chakraStart)
+      return (
+        this.battle.chakraDash === true &&
+        v < NetMatch.chakraDanceStart + 72 * NetMatch.chakraButtons.length &&
+        (v < NetMatch.chakraDanceStart ||
+          (this.battle.flashDance === true && this.battle.p[seat].id === 0))
+      );
     if (v >= NetMatch.guardStart)
       return (
         this.battle.guardKit === true &&
@@ -389,6 +412,8 @@ class NetMatch {
     let input = readLocal();
     // Preserve movement and the original W+I edge in mixed rooms.
     if (input.dance && !this.battle.flashDance) input = { ...input, dance: false };
+    if (!this.battle.chakraDash && NetMatch.chakraButtons.includes(input.press))
+      input = { ...input, press: 'jump' };
     if (!this.battle.guardKit && NetMatch.guardButtons.includes(input.press))
       input = { ...input, press: '' };
     if (input.press === 'breakTsuku' && !this.supportsBreak(this.seat))

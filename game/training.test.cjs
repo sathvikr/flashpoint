@@ -176,6 +176,25 @@ test('the guide teaches the guard chords, recovery and each fighter’s meter', 
   }
 });
 
+test('the guide and training timeline distinguish a lock-on dash from retreat', () => {
+  const { guides, practice, labels, battle } = training();
+  const pad = guides.at(-1);
+  for (const [press, p1, p2, controller, title] of [
+    ['chakraDash', 'M M K', '7 7 2', 'LB LB A', 'HOMING DASH'],
+    ['chakraRetreat', 'M M S+K', '7 7 ↓+2', 'LB LB ↓+A', 'RETREAT'],
+  ]) {
+    assert.ok(guides[0].rows.some(([, one, two]) => one === p1 && two === p2));
+    assert.ok(pad.rows.some(([, one, two]) => one === p1 && two === controller));
+    battle.intro = 0;
+    battle.p[0].set('idle');
+    battle.p[0].cd = 0;
+    battle.tick([{ press, dir: 0 }, { dir: 0 }]);
+    labels.length = 0;
+    practice.timeline();
+    assert.equal(labels[1], title);
+  }
+});
+
 test('selection, guide tabs and training names agree on Madara’s moves', () => {
   const { guides, pages, nextFighter, battle, practice, labels } = training(5);
   assert.equal(nextFighter(4, 1, 0), 5);
@@ -199,6 +218,11 @@ test('selection, guide tabs and training names agree on Madara’s moves', () =>
     practice.timeline();
     assert.ok(label.toUpperCase().includes(labels[1]));
   }
+  battle.p[0].set('repulse');
+  labels.length = 0;
+  practice.timeline();
+  assert.equal(labels[1], 'ALMIGHTY PUSH');
+  assert.ok(guide.rows.some(([name, key]) => name.includes('Almighty Push') && key === 'S+U'));
   assert.match(JSON.stringify(guides[pages.indexOf('Escapes')]), /Limbo Shift/);
 });
 

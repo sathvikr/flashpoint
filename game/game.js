@@ -546,6 +546,8 @@ const guides = [
       ['Launcher / heavy strike', 'W+J / S+J', '↑+1 / ↓+1'],
       ['Jump  ·  tap again in the air', 'K', '2'],
       ['Dash / Retreat  ·  aim with left or right', 'L / S+L', '3 / ↓+3'],
+      ['Homing dash  ·  10 Chakra or Ki', 'M M K', '7 7 2'],
+      ['Retreat  ·  10 Chakra or Ki', 'M M S+K', '7 7 ↓+2'],
       ['Technique  ·  varies by fighter', 'U', '4'],
       ['Special  ·  hold W or S for other moves', 'I', '5'],
       ['Echo assist  ·  recharges in 6 seconds', 'O', '6'],
@@ -784,13 +786,19 @@ const guides = [
         'Limbo  ·  25 Chakra',
         'W+U',
         '↑+4',
-        'Three attack for half damage. One stays back for Shift.',
+        'Three dash after your rival for half damage. One stays back.',
       ],
       [
         'Limbo Shift  ·  5 Chakra',
         'S+U',
         '↓+4',
-        'Swap every 1.5s. Escape under pressure or close a gap.',
+        'With shadows, swap to escape or close a gap every 1.5s.',
+      ],
+      [
+        'Almighty Push  ·  15 Chakra',
+        'S+U',
+        '↓+4',
+        'No shadows? Repel a combo during hit or block stun. 1s cooldown.',
       ],
       ['Truth-Seeking Orb', 'U', '4', 'Fire a black orb to interrupt an approach.'],
       [
@@ -934,6 +942,12 @@ const guides = [
         '↓+4',
         'Swap to the farthest shadow while taking hits.',
       ],
+      [
+        names[5] + '  ·  Almighty Push  ·  15 Chakra',
+        'S+U',
+        '↓+4',
+        'Without shadows, push an attacker away on hit or block.',
+      ],
     ],
     tip: 'Escape before knockdown. Whis can still rewind when down. Only Sasuke can escape Tsukuyomi.',
   },
@@ -948,6 +962,8 @@ const guides = [
       ['Launcher / Heavy strike', 'W+J / S+J', '↑+B / ↓+B'],
       ['Jump or double jump', 'K', 'A'],
       ['Dash / Retreat', 'L / S+L', 'LT / ↓+LT'],
+      ['Homing dash  ·  10 Chakra or Ki', 'M M K', 'LB LB A'],
+      ['Retreat  ·  10 Chakra or Ki', 'M M S+K', 'LB LB ↓+A'],
       ['Seal or projectile', 'U', 'X'],
       ['Swap, warp or barrier', 'S+U', '↓+X'],
       ['Special', 'I', 'Y'],
@@ -959,7 +975,7 @@ const guides = [
   },
 ];
 function keySequence(seq, x, y, color, gap) {
-  const height = gap < 34 ? 13 : 15;
+  const height = gap < 28 ? 11 : gap < 34 ? 13 : 15;
   const tokens = seq.split(' ');
   const widths = tokens.map((key) =>
     key === '/' ? 14 : key === 'then' ? 38 : key.length > 1 ? Math.max(61, key.length * 13) : 36,
@@ -1065,9 +1081,14 @@ function play() {
       let technique;
       if (sealed && !fighter) technique = 'U  Seal / Kunai    W+U  Spread';
       else if (sealed && fighter === 3) technique = 'U  Shuriken    S+I  Susanoo';
-      else if (fighter === 5)
-        technique = sealed || battle.realm ? 'U  Orb    S+I  Heavenfall' : 'W+U  Limbo    S+U  Shift';
-      else if (fighter === 4)
+      else if (fighter === 5) {
+        const push = battle.limboPressure && !battle.p[0].limbo.length;
+        technique =
+          sealed || (battle.realm && !push)
+            ? 'U  Orb    S+I  Heavenfall'
+            : (battle.realm ? 'U  Orb' : 'W+U  Limbo') +
+              (push ? '    S+U  Push on hit' : '    S+U  Shift');
+      } else if (fighter === 4)
         technique = sealed
           ? 'U  Lance    S+I  Forest'
           : 'S+U  Escape    W+I  ' + (battle.realm ? 'Return' : 'Absorb');

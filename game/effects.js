@@ -884,11 +884,13 @@ window.makeEffects3D = function (scene, camera, rigs) {
   }
   // Tongues of chakra rise independently around the fighter. Each curl has
   // a soft interior and a flickering knife-edge on its windward side.
-  function aura(root, heat, time, tint) {
+  function aura(root, heat, time, tint, runner) {
     if (heat < 0.01) return;
     const palette = tint === 0xff3a15 ? 3 : tint === 0x50e7ff ? 0 : tint === 0xb073ff ? 1 : 2;
     const [deep, bright, white] = vortexPalettes[palette];
     const phase = time * 0.09;
+    const trailX = runner ? 3.5 * clamp((runner.x - runner.lastX) / meter, -1, 1) : 0;
+    const trailZ = runner ? 3.5 * clamp((runner.z - runner.lastZ) / meter, -1, 1) : 0;
     for (let j = 0; j < 21; j++) {
       const cycle = (noise(j * 6.52) + time * (0.013 + 0.014 * noise(j))) % 1;
       const bank = j * 2.4 + phase * 0.16;
@@ -910,6 +912,14 @@ window.makeEffects3D = function (scene, camera, rigs) {
           const flake = sin(pi * u) ** 0.74 * (1 - u * 0.61) * (0.76 + 0.29 * curl);
           const thickness = width * flake;
           offset.set(dist * cos(angle), y, dist * sin(angle)).add(root.position);
+          // Trail the actual path through turns. The streaks shorten as
+          // the fighter brakes or hits the stage boundary.
+          if (runner) {
+            const tail = u * u * flow;
+            offset.x -= trailX * tail;
+            offset.z -= trailZ * tail;
+            offset.y -= height * u * 0.63;
+          }
           tangent.set(-sin(angle), 0, cos(angle)).multiplyScalar(sweep);
           const opacity = gate * flake * (1 - ease(1.24, 2.49, y) * 0.78);
           if (band)
@@ -3520,7 +3530,65 @@ window.makeEffects3D = function (scene, camera, rigs) {
       aperture(hand, 0.11 + (warp ? 0.73 : 0.42) * fade, -t * 0.4, fade);
     }
   }
+  // The hand follows the pose, but the pressure front stays where the
+  // escape fired. Split the rim so both bodies read through the wave.
+  function almightyPush(p, u, seed) {
+    const travel = 1 - (1 - u) ** 2;
+    // Hit the edge of the escape radius at frame 12, then drift and fade.
+    const radius = (PUSH_RADIUS / meter) * (0.11 + 1.12 * travel);
+    const fade = 1 - ease(0.29, 1, u);
+    for (let j = 0; j < 3; j++) {
+      const r = radius * (1 - 0.14 * j);
+      const tilt = [0.07, -0.42, 0.57][j];
+      const phase = seed + j * 2.4 + travel * (j === 1 ? -0.91 : 0.62);
+      for (let k = 0; k < 10; k++) {
+        for (let i = 0; i <= 16; i++) {
+          const v = i / 16;
+          const angle = phase + (tau / 5) * ((k % 5) + v * 0.91);
+          const arc = sin(pi * v);
+          const strength = fade * arc * (j ? 0.68 : 1);
+          const width = (j ? 0.093 : 0.18) * arc * (1 + 0.26 * sin(angle * 11));
+          tangent.set(cos(angle), tilt * sin(angle + seed), sin(angle)).normalize();
+          offset.copy(p).addScaledVector(tangent, r * (1 + 0.027 * arc));
+          if (k < 5) pair(!i, offset, tangent, -width, 0, violetEdge, 0, lilac, 0.89 * strength);
+          else pair(!i, offset, tangent, 0, width * 0.24, hot, strength, silver, strength);
+        }
+      }
+    }
+    for (let j = 0; j < 28; j++) {
+      const a = seed + j * 2.4;
+      const rise = noise(seed + j) - 0.34;
+      tangent.set(cos(a), rise, sin(a)).normalize();
+      normal.set(-sin(a), 0.56, cos(a));
+      const speed = 0.86 + 0.19 * noise(j + 7);
+      const w = (j % 4 ? 0.017 : 0.04) * fade;
+      offset.copy(p).addScaledVector(tangent, radius * (speed - 0.54));
+      pair(true, offset, normal, 0, 0, violetEdge, 0);
+      offset.copy(p).addScaledVector(tangent, radius * (speed - 0.09));
+      pair(false, offset, normal, -w, w, lilac, fade, hot, fade);
+      offset.copy(p).addScaledVector(tangent, radius * speed);
+      pair(false, offset, normal, 0, 0, hot, fade);
+      if (j % 5 === 0 && p.y < 0.95) {
+        offset.set(p.x + radius * cos(a), 0, p.z + radius * sin(a));
+        dust(offset, u, 0.86, a);
+      }
+    }
+  }
   function limboCast(f, rig, b, t, time) {
+    if (f.mode === 'repulse' && !b.cut && !b.rewind) {
+      const power = 1 - ease(3, 9, t);
+      if (!power) return;
+      hand.set(0, -0.066, 0).applyMatrix4(rig.bones.handL.matrixWorld);
+      glint(hand, 0.039, 0.32, lilac, power);
+      sprites.push({
+        kind: 'light',
+        p: hand.clone(),
+        color: '#b793ff',
+        size: 0.58,
+        alpha: 0.64 * power,
+      });
+      return;
+    }
     if (!b.cut && f.mode === 'nova') heavenfall(f, t, time);
     if (f.mode !== 'fan' && f.mode !== 'barrage') return;
     const age = b.cut ? (38 - b.cut) * 0.23 : t;
@@ -3637,12 +3705,15 @@ window.makeEffects3D = function (scene, camera, rigs) {
         ? b.cut
           ? ease(0, 26, 38 - b.cut)
           : 1 - ease(f.move[1], f.move[1] + 9, t)
-        : 0.48;
+        : f.chakraRush
+          ? 1
+          : 0.48;
       aura(
         root,
         heat * (f.id ? 1 : 0.61),
         time,
         [0xffb007, 0x50e7ff, 0xb073ff, 0xff3a15, 0xff9343, 0xcabaff][f.id],
+        f.chakraRush ? f : null,
       );
     }
     if (f.id < 2 && special && (!flashCombo || b.cut || f.slice === 3)) {
@@ -3735,6 +3806,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
         'fireball',
         'snare',
         'pull',
+        'repulse',
         'riposte',
         'grab',
         'throw',
@@ -4489,6 +4561,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
       return;
     }
     if (e.type.endsWith('Burst')) return jutsuBurst(e, p, u, time);
+    if (e.type === 'repulse') return almightyPush(p, u, e.seed);
     if (e.type === 'swap') return exchangeGate(p, e, u, time);
     if (e.type === 'suppression') {
       // Three planes contract around the actual opponent, regardless of seat.

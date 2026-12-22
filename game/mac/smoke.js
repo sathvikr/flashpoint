@@ -455,6 +455,39 @@
     report('Verified Minato W+I beats a simultaneous Forest Eruption for 3 HP without trading.');
     clearControls();
   }
+  function checkChakraDash() {
+    kind = 3;
+    for (const back of [false, true]) {
+      clearControls();
+      battle = new Battle(3, back ? 1 : 5, 1, true, 0);
+      battle.intro = battle.localSeat = 0;
+      battle.time = 210;
+      battle.netSeed = 326;
+      openScreen('fight');
+      const [actor, rival] = battle.p;
+      const tick = () => battle.tick([readControls(keys[0], 0), { dir: 0, walk: true }]);
+      key('KeyD', true);
+      tap('KeyM');
+      tick();
+      key('KeyM', true);
+      tick();
+      if (back) key('KeyS', true);
+      tap('KeyK');
+      tick();
+      if (actor.mode !== 'dash' || actor.energy !== 40) throw Error('Charged dash input failed');
+      for (const code of ['KeyM', 'KeyD', 'KeyS']) key(code, false);
+      for (let i = 0; i < 20 && actor.mode === 'dash'; i++) {
+        if (!(i % 3)) play();
+        tick();
+      }
+      const distance = battle.distance(actor, rival);
+      if (actor.mode !== 'idle' || !(back ? distance > 1500 : distance < 130))
+        throw Error('Charged dash landed at ' + distance);
+      if (Stage.view.renderer.getContext().getError()) throw Error('Charged dash rendering failed');
+    }
+    clearControls();
+    report('Verified M M K and M M S+K while holding D, meter costs and landing range.');
+  }
   function checkArcDash() {
     kind = 3;
     clearControls();
@@ -1318,6 +1351,7 @@
           checkRaijin();
           checkRaijinRoutes();
           checkFlashDance();
+          checkChakraDash();
           checkArcDash();
           checkThrows();
           checkForest();

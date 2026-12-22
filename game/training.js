@@ -115,13 +115,17 @@ const practice = {
       {
         fan: 'Limbo',
         step: 'Shift',
+        repulse: 'Almighty Push',
         shot: 'Truth-Seeking Orb',
         super: 'Destroyer Flame',
         barrage: 'Limbo Assault',
         nova: 'Heavenfall',
       }[mode];
-    const head =
-      mode === 'chain'
+    const head = actor.chakraRush
+      ? actor.chakraRush > 0
+        ? 'homing dash'
+        : 'retreat'
+      : mode === 'chain'
         ? actor.route + ' chain'
         : mode === 'guardDash'
           ? 'guard dash'
@@ -132,6 +136,7 @@ const practice = {
     else if (battle.stop) phase = 'Hit stop';
     else if (mode === 'tired') phase = 'Recovery';
     else if (mode === 'guardDash') phase = 'Guarded';
+    else if (actor.chakraRush) phase = '10 ' + meterName(actor.id);
     else if (caught) phase = 'Grab connected';
     else if (move) {
       if (actor.connected) phase = 'Connected';

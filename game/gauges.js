@@ -611,7 +611,9 @@ function duelMeters(b, f, pulse, veil, privateView) {
   if (f.id !== 0 && !(f.id >= 3 && f.suppressed)) {
     const cost =
       f.id === 5
-        ? costOf(5, 'step')
+        ? privateView && b.limboPressure && !f.limbo.length
+          ? PUSH_COST
+          : costOf(5, 'step')
         : f.id === 4
           ? riftCost(f, 'step', b.realm)
           : whis
@@ -888,7 +890,7 @@ function duelSeconds(ticks) {
 
 // Only the owner gets the clocks. No shadow positions enter the HUD,
 // even when both players share a screen.
-function duelLimbo(f, side, pulse, local, controls, combo, ready) {
+function duelLimbo(b, f, side, pulse, local, controls, combo, ready) {
   const count = local ? f.limbo.length : 0;
   const cost = costOf(5, count ? 'step' : 'fan');
   const enough = f.energy >= cost;
@@ -920,6 +922,9 @@ function duelLimbo(f, side, pulse, local, controls, combo, ready) {
     if (recharge) label += '  ' + duelSeconds(recharge);
     else if (!enough) label += '  ' + Math.floor(f.energy) + '/' + cost;
     else if (prompt && !f.stun) label = ['W+U', '↑+4', '↑+X'][controls] + '  LIMBO';
+    if (b.limboPressure && f.pushCD) shift = 'PUSH  ' + duelSeconds(f.pushCD);
+    else if (b.pushWindow(f) && f.energy < PUSH_COST)
+      shift = 'PUSH  ' + Math.floor(f.energy) + '/' + PUSH_COST;
   }
   c.save();
   c.scale(side, 1);
@@ -1417,7 +1422,7 @@ function duelSide(b, f, index, pulse) {
       !f.shiftCD &&
       shown.energy >= costOf(5, 'step');
     if (f.suppressed) duelGuard(f, side, controls);
-    else duelLimbo(shown, side, pulse, local, available ? controls : null, combo, escape);
+    else duelLimbo(b, shown, side, pulse, local, available ? controls : null, combo, escape);
   } else if (f.id === 4) {
     escape =
       !f.suppressed &&
@@ -1563,7 +1568,16 @@ function duelSide(b, f, index, pulse) {
   else if (b.escapeKit && !f.id && controls !== null) {
     const action = raijinCommand(b, f, rival);
     if (action) duelCommand(f, side, ['S+U', '↓+4', '↓+X'][controls], action);
-  } else if (combo && controls !== null && escape)
+  } else if (
+    f.id === 5 &&
+    controls !== null &&
+    !b.ending &&
+    b.pushWindow(f) &&
+    !f.pushCD &&
+    shown.energy >= PUSH_COST
+  )
+    duelCommand(f, side, ['S+U', '↓+4', '↓+X'][controls], 'PUSH');
+  else if (combo && controls !== null && escape)
     duelEscapePrompt(f, controls, side, !b.raijinRoutes || (rival.mark && !f.dance));
   else if (!b.ending && (rival.id === 3 || rival.id === 5) && b.piercesGenjutsu(f)) {
     // The passive stays active even when Swap is on cooldown. Action prompts take priority.

@@ -358,6 +358,10 @@ const Online = (() => {
         rule = 'Madara fires a narrow fireball.';
       } else if (!session.stablePhysics) {
         rule = 'Legacy movement and Limbo targeting.';
+      } else if (!session.limboPressure && (id === 5 || theirId === 5)) {
+        rule = 'Older shadow pursuit. S+U requires Limbo.';
+      } else if (!session.chakraDash) {
+        rule = 'No homing dash or charged retreat. Push takes 4s.';
       }
       if (rule) {
         line('Older rules  /  ' + rule, 405, 18, gold);
@@ -405,10 +409,12 @@ const Online = (() => {
       : `E  Phase     J  Strike     W+U  Warp     S+U  ${solo}     W+I  Absorb / Return`;
   }
   function controlHint(local, pad) {
-    if (local.id === 5)
+    if (local.id === 5) {
+      const escape = battle.limboPressure && !local.limbo.length ? 'Push on hit' : 'Shift';
       return pad
-        ? '↑+X  Limbo     ↓+X  Shift     Y  Flame     ↑+Y  Assault     ↓+Y  Heavenfall     LB  Charge'
-        : 'W+U  Limbo     S+U  Shift     I  Flame     W+I  Assault     S+I  Heavenfall     M  Charge';
+        ? `↑+X  Limbo     ↓+X  ${escape}     Y  Flame     ↑+Y  Assault     ↓+Y  Heavenfall     LB  Charge`
+        : `W+U  Limbo     S+U  ${escape}     I  Flame     W+I  Assault     S+I  Heavenfall     M  Charge`;
+    }
     if (local.id === 4) return kamuiHint(local, pad);
     if (local.id === 3 && battle.mirrorUpdate)
       return pad

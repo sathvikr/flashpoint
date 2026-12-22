@@ -1,8 +1,30 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.24 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.26 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi, orange-mask Obito and Six Paths Madara. Play against the CPU, practice in Training or challenge a friend locally or online.
+
+## Homing dash and retreat in 3.26
+
+Tap **M twice**, then press **K** to chase your opponent into striking range. Hold **S** as you press **K** to dash away. A, W and D won't steer either move. Allow up to 0.4 seconds between taps. You can keep the second M held.
+
+| Move | Player 1 or online | Local Player 2 | Gamepad |
+| --- | --- | --- | --- |
+| Homing dash | M M K | 7 7 2 | LB LB A |
+| Retreat | M M S+K | 7 7 ↓+2 | LB LB ↓+A |
+
+Each costs 10 Chakra or 10 Ki for Whis. The regular L dash and S+L retreat remain free. Madara’s **Almighty Push** now recharges in **one second**. Both players need **3.26 or later** online. In a room with 3.25, K jumps and Push still takes four seconds.
+
+## Madara in 3.25
+
+**W+U** sends three Limbo shadows after your rival. They dash as soon as they have ground to cover, turn to follow a moving target and dash again if the rival gets away. The fourth stays back for a swap.
+
+**S+U** (↓+X on a gamepad) changes with the shadows.
+
+- **No shadows** · Tap during hit or block stun to use **Almighty Push**. For 15 Chakra, Madara breaks the combo and pushes a nearby attacker away without dealing damage. Push works while Limbo is recharging.
+- **Active shadows** · **Limbo Shift** swaps Madara with the highlighted shadow for 5 Chakra. Its 1.5-second cooldown is independent of Push.
+
+Both Macs need **3.25 or later** for these changes. In older rooms S+U still requires a shadow.
 
 ## Online Versus in 3.24
 
@@ -12,9 +34,9 @@ A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi, ora
 
 Press **I** for **Majestic Destroyer Flame**. The wave spreads in a wide arc over the first 0.43 seconds of travel. It costs 50 Chakra and hits once for 7.28 HP on a clean opening hit. You can guard against it or evade the front and move through the dying flames. Both players need **3.23 or later** online. Earlier rooms keep the narrow fireball.
 
-**W+U** calls four Limbo shadows for 25 Chakra. Three dash in from different angles and use the Normal CPU’s attack decisions. They can land heavy strikes or chain a jab into a kick, cross and finisher. Each shadow hit deals half the damage of Madara’s matching strike at the same combo count. An opening jab deals 0.77 HP and a heavy strike deals 1.65 HP. Guarding blocks all shadow damage. The fourth shadow hangs back for a swap. The shadows last 12 seconds and take six seconds to recharge.
+**W+U** calls four Limbo shadows for 25 Chakra. Three attack from different angles. They can land heavy strikes or chain a jab into a kick, cross and finisher. Each shadow hit deals half the damage of Madara’s matching strike at the same combo count. An opening jab deals 0.77 HP and a heavy strike deals 1.65 HP. Guarding blocks all shadow damage. The fourth shadow hangs back for a swap. The shadows last 12 seconds and take six seconds to recharge.
 
-**S+U** swaps Madara with the blue-highlighted shadow for 5 Chakra, even during a combo. Up close or under attack, he takes the shadow farthest from his rival. At range he takes the closer one. The swap recharges in 1.5 seconds.
+When Limbo is active, **S+U** swaps Madara with the shadow farthest from his rival under pressure or up close, even during a combo. At range he takes the closest one.
 
 Madara sees his own shadows. Only Sasuke can see an opponent’s shadows. On a shared local screen they appear only for Madara versus Sasuke. Both players need 3.22 or later for half-damage shadows online. A 3.21 room uses 1 HP per shadow hit. A 3.20 room uses four jab-only shadows. A 3.19 room keeps the original pair. Earlier versions keep their previous roster.
 
@@ -131,7 +153,7 @@ Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** fir
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.24
+## Cypress Falls playtest 3.26
 
 Choose Cypress Falls or Fire Court in the Arena row. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -164,7 +186,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.24 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.26 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -206,7 +228,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.24 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.26 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

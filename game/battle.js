@@ -146,6 +146,9 @@ const LIMBO_RESERVE = 1,
   LIMBO_RECHARGE = 6 * 60,
   SHIFT_RECOVERY = 90;
 const LIMBO_COST = { fan: 25, step: 5 };
+const PUSH_COST = 15,
+  PUSH_RADIUS = 430,
+  PUSH_RECOVERY = 60;
 const KIRIN_TICKS = 360,
   KIRIN_RADIUS = 221;
 const enders = { brand: 'burial', lift: 'fireball', snare: 'planet' };
@@ -190,7 +193,12 @@ function travelSample(f, other, geometry = Math) {
   };
 }
 const fieldRadius = 142;
-const dashCommands = ['dash', 'chase', 'evade'];
+const rushCommands = ['chakraDash', 'chakraRetreat'];
+const dashCommands = ['dash', 'chase', 'evade', ...rushCommands];
+const RUSH_COST = 10,
+  RUSH_STOP = 105,
+  RUSH_LIMIT = 40,
+  RETREAT_TICKS = 14;
 const ranged = ['shot', 'fan'];
 // Simulation, choreography and camera share the same impact clock. A pass
 // starts at disappearance. Its travel and recovery need not be symmetrical.
@@ -350,6 +358,7 @@ const kits = [
     shot: [7, 8, 25, 0, 7, 0],
     fan: [10, 10, 24, 0, 0, 0],
     step: [1, 1, 11, 0, 0, 0],
+    repulse: [0, 0, 16, 0, 0, 0],
     super: [15, 16, 40, 0, 26, 0],
     barrage: [19, 21, 44, 253, 25, 0],
     nova: [28, 31, 57, 250, 34, 0],
@@ -455,6 +464,7 @@ class Actor {
     });
   }
   set(m, keepTravel = false) {
+    if (this.chakraRush) delete this.chakraRush;
     if (this.raijinRoute) delete this.raijinRoute;
     if (this.dance) delete this.dance;
     if (this.mode === 'throw' || this.mode === 'caught') {
@@ -637,6 +647,8 @@ class Battle {
     this.limboHalfDamage = true;
     this.majesticWave = true;
     this.stablePhysics = kind === 3;
+    this.limboPressure = true;
+    this.chakraDash = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -1003,6 +1015,16 @@ class Battle {
       const cost = a.id === 1 ? REWIND_COST : costOf(a.id, key);
       if (a.energy < cost && a.energy + 20 >= cost) return { ...neutral, press: key };
     }
+    if (
+      a.id === 5 &&
+      a.stun === 7 &&
+      this.pushWindow(a) &&
+      !a.pushCD &&
+      a.energy >= PUSH_COST &&
+      d <= PUSH_RADIUS &&
+      pick() < 0.24 + lv * 0.22
+    )
+      return { ...neutral, press: 'step' };
     if (a.id === 5 && !a.suppressed && !this.realm) {
       const s = this.limboTarget(a, b);
       if (
@@ -1852,6 +1874,24 @@ class Battle {
     a.face = this.direction(a, b);
     this.orient();
   }
+  // The signed combat axis tracks the actual target, even through camera
+  // turns. Do not let the held movement lane bend either rush sideways.
+  advanceRush(a, b) {
+    const back = a.chakraRush < 0;
+    if (a.t >= (back ? RETREAT_TICKS : RUSH_LIMIT)) return false;
+    if (!back && b.riftAxis) return false;
+    const remaining = this.distance(a, b) - RUSH_STOP;
+    if (!back && remaining <= 1 && a.t > 0) return false;
+    const speed = movement[a.id];
+    const launch = Math.min(1, 0.45 + 0.25 * a.t);
+    const travel = back
+      ? speed.retreat * 2 * Math.min(launch, (RETREAT_TICKS - a.t) / 4)
+      : Math.min(speed.dash * 2.2 * launch, Math.max(0, remaining), 30 + remaining * 0.45);
+    a.face = this.direction(a, b);
+    a.vx = a.face * a.chakraRush * travel;
+    a.vz = 0;
+    return true;
+  }
   dash(a, b, key, dir, walking) {
     a.vz = 0;
     a.set('dash');
@@ -1865,11 +1905,19 @@ class Battle {
     a.cd = 28;
     // The charging copy still needs to catch a blade or take a hit.
     a.inv = a.veil && this.duelUpdate ? 0 : 8;
-    const retreat = key === 'evade';
-    if (walking && dir && !retreat) a.steering = this.moveAxis;
-    const heading = retreat ? -a.face : dir || a.face;
-    const speeds = movement[a.id];
-    a.vx = heading * (retreat ? speeds.retreat : speeds.dash);
+    const retreat = key === 'evade' || key === 'chakraRetreat';
+    let heading;
+    if (rushCommands.includes(key)) {
+      a.energy -= RUSH_COST;
+      a.chakraRush = retreat ? -1 : 1;
+      this.advanceRush(a, b);
+      heading = a.face * a.chakraRush;
+    } else {
+      if (walking && dir && !retreat) a.steering = this.moveAxis;
+      heading = retreat ? -a.face : dir || a.face;
+      const speeds = movement[a.id];
+      a.vx = heading * (retreat ? speeds.retreat : speeds.dash);
+    }
     if (!a.id) this.effect('flashDash', a.x, a.y + 125, heading, colors[0], 1, 16, a.z);
     this.effect('dust', a.x, a.y + 4, heading, colors[a.id], 0.9, 15, a.z).actorId = a.id;
     Sound.play('dash', this.pan(a.x));
@@ -2289,6 +2337,77 @@ class Battle {
     };
     return a.limbo.reduce((best, s) => (distance(s) > distance(best) ? s : best));
   }
+  // The same S+U tap becomes a defensive burst only during hit or block
+  // stun. Active shadows keep Shift even while it is recharging.
+  pushWindow(a) {
+    return (
+      this.limboPressure &&
+      a.id === 5 &&
+      !a.limbo.length &&
+      a.hp > 0 &&
+      !a.suppressed &&
+      !a.tsuku &&
+      !a.phantom &&
+      !a.mindPause &&
+      a.stun > 0 &&
+      ((a.mode === 'hit' && (!a.genjutsu || !!a.reaction)) || guarding(a))
+    );
+  }
+  almightyPush(a, b) {
+    if (a.pushCD || a.energy < PUSH_COST) {
+      this.refuse(a, a.pushCD ? 'PUSH RECHARGING' : this.needMeter(a, PUSH_COST));
+      return false;
+    }
+    a.energy -= PUSH_COST;
+    // Rooms with a 3.25 peer still run the old four-second timer.
+    a.pushCD = this.chakraDash ? PUSH_RECOVERY : 4 * 60;
+    a.set('repulse');
+    a.face = this.direction(a, b);
+    a.inv = 20;
+    a.vx = a.vy = a.vz = a.stun = a.flash = a.ttl = a.link = a.combo = a.noticeTime = 0;
+    a.travelYaw = a.reaction = a[footwork] = null;
+    a.trail.length = a.followUps.length = 0;
+    a.queue = '';
+    // Release tracked attacks (including a distant Universal Pull) without
+    // making a projectile that triggers hit rewards or counterattacks.
+    const close =
+      this.distance(a, b) <= PUSH_RADIUS &&
+      b.hp > 0 &&
+      b.mode !== 'down' &&
+      !vanished(b) &&
+      !b.phaseTicks &&
+      !b.tsuku &&
+      !b.phantom;
+    if (close || b.link || b.approach) this.breakCombo(b);
+    if (close && !b.inv && !b.barrier && !(b.id === 1 && guarding(b) && !b.suppressed)) {
+      // Use the fight axis even after a cross-up. Where a wall blocks
+      // the recoil, give Madara the missing space on his side instead.
+      const dir = a.face;
+      const dx = onStage(b.x + this.axis.x * dir * 330) - b.x;
+      const dz = depthLimit(b.z + this.axis.z * dir * 330) - b.z;
+      a.vx = -dir * (12 + (330 - this.geometry.hypot(dx, dz)) / 5);
+      b.set('hit');
+      b.stun = 17;
+      b.vx = dir * 65;
+      b.vy = 4;
+      b.vz = 0;
+      b.reaction = {
+        attack: 'repulse',
+        attacker: 5,
+        at: this.time,
+        dir,
+        x: this.axis.x * dir,
+        z: this.axis.z * dir,
+        stop: 0,
+        guard: false,
+        launch: false,
+      };
+    }
+    this.effect('repulse', a.x, a.y + 100, a.face, colors[5], 1, 22, a.z).actorId = a.id;
+    this.shake = 7;
+    Sound.play('blast', this.pan(a.x));
+    return true;
+  }
   shiftLimbo(a, b) {
     const s = this.limboTarget(a, b);
     if (!s || a.shiftCD || a.energy < LIMBO_COST.step) {
@@ -2421,7 +2540,9 @@ class Battle {
     if (s.cd) s.cd--;
     const move = kits[5][s.mode];
     const gap = this.distance(s, target);
+    const pressure = this.limboPressure;
     const dash = s.mode === 'dash';
+    const flank = !move && (!dash || pressure) && this.limboFlank(a, target, i);
     if (!dash) {
       // The same Normal CPU as an attacking double makes the reads, including
       // hit confirms. No meter, inventory or second summon belongs to a shadow.
@@ -2444,12 +2565,11 @@ class Battle {
         } else if (s.t >= move[2]) {
           s.mode = 'idle';
           s.t = 0;
-          s.wait = 10 + Math.floor(this.roll(15));
+          s.wait = pressure ? 3 + Math.floor(this.roll(5)) : 10 + Math.floor(this.roll(15));
           s.used = s.connected = s.follow = false;
         }
         return;
       }
-      const flank = this.limboFlank(a, target, i);
       const span = this.distance(s, flank);
       if (
         (press === 'jab' || press === 'heavy') &&
@@ -2461,29 +2581,35 @@ class Battle {
         this.startLimboStrike(s, target, press);
         return;
       }
-      if (guard || target.mode === 'down') {
+      // A shadow cannot guard, jump or throw projectiles. Retry a missed
+      // attack decision quickly once it reaches striking range.
+      if (pressure && span <= flank.tolerance) s.wait = Math.min(4, s.wait);
+      if ((!pressure && guard) || target.mode === 'down') {
         if (s.mode !== 'idle') s.t = 0;
         s.mode = 'idle';
         return;
       }
-      // Close the gap in the assigned lane. Ranged decisions become an
-      // approach instead of spawning invisible projectiles.
-      s.goalX = flank.x;
-      s.goalZ = flank.z;
-      if (!s.cd && span > 255 && ['dash', 'shot', 'fan'].includes(press)) {
+      // Burst on separation without waiting for a random ranged decision.
+      const rush = pressure ? span > 165 : span > 255 && ['dash', 'shot', 'fan'].includes(press);
+      if (!s.cd && rush) {
         s.mode = 'dash';
-        s.cd = 28;
+        s.cd = pressure ? 15 : 28;
         s.t = 0;
       }
     }
-    // A dash commits to the chosen point. A sidestep can leave it behind.
+    // Track the opponent during the burst. Once the punch starts, its
+    // aim stays locked. Older rooms commit to a fixed point for the dash.
+    if (flank) {
+      s.goalX = flank.x;
+      s.goalZ = flank.z;
+    }
     const x = s.goalX - s.x,
       z = s.goalZ - s.z,
       distance = this.geometry.hypot(x, z);
     // A shadow hit causes exactly two units of recoil. Do not turn a
     // roundoff at that boundary into an extra run step or dash.
     const arrived = distance <= (this.stablePhysics ? 2 + 1e-8 : 2);
-    if (dash && (s.t >= 11 || arrived)) {
+    if (dash && (s.t >= 11 || arrived || (pressure && distance < 16))) {
       s.mode = 'idle';
       s.t = 0;
       s.wait = 1;
@@ -2495,7 +2621,8 @@ class Battle {
       s.mode = mode;
     }
     if (arrived) return;
-    const stride = Math.min(distance, s.mode === 'dash' ? movement[5].dash : movement[5].run * 0.78);
+    const speed = s.mode === 'dash' ? movement[5].dash : movement[5].run * (pressure ? 1.2 : 0.78);
+    const stride = Math.min(distance, speed);
     s.ax = x / distance;
     s.az = z / distance;
     s.x += s.ax * stride;
@@ -3204,7 +3331,12 @@ class Battle {
     delete a.sealFallback;
     if (a.mode === 'down' || !a.hp || (!a.id && a.suppressed)) return false;
     const hit = a.mode === 'hit';
-    if (a.id === 5) return this.shiftLimbo(a, b);
+    if (a.id === 5) {
+      if (!this.limboPressure || a.limbo.length) return this.shiftLimbo(a, b);
+      if (this.pushWindow(a)) return this.almightyPush(a, b);
+      this.refuse(a, a.suppressed ? 'SUPPRESSED' : 'PUSH ON HIT OR BLOCK');
+      return false;
+    }
     if (a.id === 2 && vanished(b) && kind !== 'selfSwap') {
       this.refuse(a, 'NO TARGET');
       return false;
@@ -4308,6 +4440,7 @@ class Battle {
       a.set('idle');
     }
     let key = a.ttl ? a.queue : '';
+    if (!this.chakraDash && rushCommands.includes(key)) key = 'jump';
     if (a.id === 4 && key === 'barrage') key = 'absorb';
     if (a.id === 4 && key === 'absorb' && a.kamuiCD) {
       this.refuse(a, 'KAMUI RECOVERING');
@@ -4320,7 +4453,7 @@ class Battle {
     if (
       b.riftAxis &&
       (specials.includes(key) ||
-        ['amaterasu', 'pull'].includes(key) ||
+        ['amaterasu', 'pull', 'chakraDash'].includes(key) ||
         (a.id === 2 && key === 'fan'))
     ) {
       this.refuse(a, 'NO TARGET');
@@ -4369,7 +4502,13 @@ class Battle {
       this.refuse(a, 'PLANT A KUNAI FIRST');
       key = '';
     }
-    const cost = dance ? DANCE_COST : a.id === 4 ? riftCost(a, key, this.realm) : costOf(a.id, key);
+    const cost = rushCommands.includes(key)
+      ? RUSH_COST
+      : dance
+        ? DANCE_COST
+        : a.id === 4
+          ? riftCost(a, key, this.realm)
+          : costOf(a.id, key);
     if (cost && a.energy < cost) {
       const legacyChakra = a.id === 4 || (a.id === 3 && this.revealCast);
       this.refuse(a, this.needMeter(a, cost, legacyChakra));
@@ -4381,7 +4520,7 @@ class Battle {
       const nextWarp = key === 'chase' || key === 'step';
       const duration = a.tagged ? (nextWarp ? BLINK_TICKS : key ? 5 : 7) : 11;
       const inReach = drivingDouble && this.distance(a, b) <= 160;
-      if (a.t < duration && !inReach) return;
+      if (a.chakraRush ? this.advanceRush(a, b) : a.t < duration && !inReach) return;
       a.vx = 0;
       a.set(a.airborne ? 'jump' : 'idle');
     }
@@ -4833,6 +4972,7 @@ class Battle {
     if (
       !m ||
       a.broken ||
+      a.mode === 'repulse' ||
       a.tsuku ||
       vanished(b) ||
       a.used ||
@@ -5694,6 +5834,7 @@ class Battle {
     const madara = a.id === 5 ? a : b.id === 5 ? b : null;
     if (madara?.limboCD) madara.limboCD--;
     if (madara?.shiftCD) madara.shiftCD--;
+    if (madara?.pushCD) madara.pushCD--;
     if (obito?.kamuiCD) obito.kamuiCD--;
     if (obito?.riftAxis && --obito.riftEscape === 0) this.endSolo(obito);
     if (this.realm && --this.realm === 0) this.shiftRealm(obito, obito === a ? b : a, false);
@@ -5760,7 +5901,9 @@ class Battle {
     // A defensive warp wins over a scripted swap on the same tick in
     // either seat. Whis's time reversal still resolves before both.
     const escapeFirst =
-      (b.id === 5 && b.mode === 'hit' && (b.cancelDir !== null || inputs[1].press === 'step')) ||
+      (b.id === 5 &&
+        (b.mode === 'hit' || this.pushWindow(b)) &&
+        (b.cancelDir !== null || inputs[1].press === 'step')) ||
       (b.id === 4 && (b.riftEscape || b.cancelDir !== null || inputs[1].press === 'step')) ||
       (b.mode === 'hit' &&
         ((!b.id &&

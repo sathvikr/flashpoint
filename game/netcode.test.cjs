@@ -737,6 +737,96 @@ test('rollback picks the safer planted kunai in a Rinnegan barrage for either se
   }
 });
 
+test('chakra dash packets preserve held controls, guard codes and one-shot prediction', () => {
+  const { battle, NetMatch } = page(5, 0);
+  const match = new NetMatch({ battle, seed, seat: 0, fail: assert.fail });
+  const guardStart = NetMatch.guardStart;
+  for (let held = 0; held < 72; held++) {
+    const input = NetMatch.unpack(held * NetMatch.buttons.length);
+    for (const [i, press] of ['grab', 'guardDash'].entries()) {
+      const v = NetMatch.pack({ ...input, press });
+      assert.equal(v, guardStart + held * 2 + i);
+      assert.deepEqual({ ...NetMatch.unpack(v) }, { ...input, press });
+    }
+    for (const press of ['chakraDash', 'chakraRetreat']) {
+      for (const dance of [false, true]) {
+        const state = { ...input, ...(dance && { dance }), press };
+        const v = NetMatch.pack(state);
+        assert.ok(v > guardStart + 144);
+        assert.deepEqual({ ...NetMatch.unpack(v) }, state);
+        assert.ok(match.validInput(v, 1));
+        assert.equal(match.validInput(v, 0), !dance);
+        battle.chakraDash = false;
+        assert.ok(!match.validInput(v, 1));
+        battle.chakraDash = true;
+      }
+    }
+  }
+  assert.ok(!match.validInput(guardStart + 144, 1));
+  assert.ok(!match.validInput(NetMatch.chakraDanceStart + 144, 1));
+  const held = { ...idle(), guard: true, walk: true, charge: true, dance: true, depth: -1, dir: 1 };
+  for (const press of ['chakraDash', 'chakraRetreat']) {
+    const v = NetMatch.pack({ ...held, press });
+    match.receive({ t: 'input', n: match.nextRemote, v });
+    assert.deepEqual({ ...NetMatch.unpack(match.held) }, held);
+  }
+});
+
+test('all fighters can send both dashes and mixed rooms send K as jump instead', () => {
+  for (let id = 0; id < 6; id++) {
+    const { battle, NetMatch } = page(id, id ? 0 : 1);
+    const sent = [];
+    const match = new NetMatch({ battle, seat: 0, seed, send: (p) => sent.push(p), fail: assert.fail });
+    const held = { ...idle(), dir: -1, walk: true, charge: true, ...(id === 0 && { dance: true }) };
+    for (const press of ['chakraDash', 'chakraRetreat']) {
+      const input = { ...held, press };
+      assert.ok(match.validInput(NetMatch.pack(input), 0));
+      battle.chakraDash = false;
+      assert.ok(match.tick(() => input));
+      assert.equal(sent.at(-1).v, NetMatch.pack({ ...held, press: 'jump' }));
+      battle.chakraDash = true;
+    }
+  }
+});
+
+test('late chakra pursuit and retreat replay once with charge and directions held', () => {
+  const directions = [0, 0];
+  let closest = Infinity;
+  const { battle } = play(
+    0,
+    (b) => {
+      b.intro = 0;
+      b.clock = 165;
+      b.score = [1, 1];
+      b.p[0].hp = 99;
+      for (const [seat, f] of b.p.entries()) {
+        f.x = f.lastX = seat ? 420 : -420;
+        f.z = f.lastZ = seat ? 85 : -85;
+        f.energy = 100;
+      }
+    },
+    (seat, frame) => {
+      const t = frame - (seat ? 70 : 10);
+      if (t < 0 || t >= 7) return {};
+      return {
+        walk: true,
+        dir: seat ? 1 : -1,
+        depth: seat ? 1 : -1,
+        charge: true,
+        press: t ? '' : seat ? 'chakraRetreat' : 'chakraDash',
+      };
+    },
+    1,
+    (b) => {
+      closest = Math.min(closest, b.distance(...b.p));
+      for (const [seat, f] of b.p.entries())
+        if (f.mode === 'dash' && f.chakraRush) directions[seat] = f.chakraRush;
+    },
+  );
+  assert.deepEqual(directions, [1, -1]);
+  assert.ok(closest < 500 && battle.distance(...battle.p) > closest + 200);
+});
+
 test('Q preserves every held state, keeps earlier Sasuke codes stable and never repeats on prediction', () => {
   const { battle, NetMatch } = page(3, 2);
   const match = new NetMatch({ battle, seed, seat: 0, fail: assert.fail });
@@ -1374,6 +1464,33 @@ const otherRuntime = {
   hypot: (x, z, y = 0) => Math.sqrt(x * x + z * z + y * y),
 };
 for (const madara of [0, 1]) {
+  test('Almighty Push survives delayed inputs in seat ' + madara, () => {
+    let pushed = false;
+    const { battle } = play(
+      madara ? 4 : 5,
+      (b) => {
+        b.intro = 0;
+        b.clock = 170;
+        b.score = [1, 1];
+        b.p[0].x = b.p[0].lastX = -65;
+        b.p[1].x = b.p[1].lastX = 65;
+      },
+      (seat, t) => ({
+        press: seat === madara ? (t === 9 ? 'step' : '') : t % 5 === 0 && t < 42 ? 'jab' : '',
+      }),
+      madara ? 5 : 4,
+      (b) => {
+        if (!pushed && b.p[madara].mode === 'repulse') {
+          assert.equal(b.p[madara].pushCD, 60);
+          pushed = true;
+        }
+      },
+    );
+    assert.ok(pushed);
+    assert.equal(battle.p[madara].pushCD, 0);
+    assert.equal(battle.p[1 - madara].hp, 100);
+  });
+
   test('Limbo flanks stay in sync against Obito with Madara in seat ' + madara, () => {
     const queues = [[], []];
     const peers = [0, 1].map((seat) => {

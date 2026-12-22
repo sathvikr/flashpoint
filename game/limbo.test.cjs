@@ -108,12 +108,171 @@ for (const seat of [0, 1]) {
     wait(10);
     assert.equal(m.limbo.length, 4);
   });
+  test(label + 'breaks a queued combo during hit-stop without shadows or damage', () => {
+    const { b, m, r, tick, wait, until } = duel(seat, 0, 130);
+    m.limboCD = 330;
+    tick('', 'jab');
+    until(() => m.stun);
+    tick('', 'jab');
+    until(() => r.combo === 2);
+    assert.ok(b.stop > 0);
+    const { hp, energy } = m;
+    const pad = new FightControls(keys[seat]);
+    pad.down(keys[seat][3], m, 'back', b.time);
+    pad.down(keys[seat][7], m, 'technique', b.time);
+    tick(pad.read(), 'jab');
+    wait(b.stop);
+    assert.equal(m.energy, energy);
+    tick();
+    assert.equal(m.mode, 'repulse');
+    assert.equal(m.stun, 0);
+    assert.ok(m.inv >= 16);
+    assert.equal(m.energy, energy - 15);
+    assert.equal(m.pushCD, 60);
+    assert.equal(m.shiftCD, 0);
+    assert.equal(m.limbo.length, 0);
+    assert.ok(m.limboCD > 0);
+    assert.equal(r.link, 0);
+    assert.equal(r.combo, 0);
+    assert.equal(m.combo, 0);
+    assert.ok(b.fx.some((fx) => fx.type === 'repulse'));
+    wait(23, '', 'jab');
+    assert.ok(separation(m, r) > 380);
+    assert.equal(m.hp, hp);
+    assert.equal(r.hp, 100);
+    assert.equal(m.energy, energy - 15);
+  });
+
+  test(label + 'stops a held Flash Dance after the first cut', () => {
+    const { b, m, r, tick, wait, until } = duel(seat, 0, 800);
+    for (const x of [-1260, -780, 275]) b.plant({ x: x * r.side, z: 0, id: 0, owner: r });
+    const held = { dance: true, depth: -1 };
+    tick('', { ...held, press: 'barrage' });
+    until(() => m.hp < 100, 60, '', held);
+    assert.equal(m.hp, 97);
+    assert.ok(r.dance);
+    tick('step', held);
+    wait(45, '', held);
+    assert.equal(m.hp, 97);
+    assert.ok(!r.dance);
+    assert.equal(r.combo, 0);
+    assert.equal(b.anchors.length, 2);
+    assert.equal(r.hp, 100);
+  });
+
+  test(label + 'can push out of block stun even against a wall', () => {
+    const { b, m, r, tick, wait, until } = duel(seat, 0, 130);
+    r.x = r.lastX = seat ? -1480 : 1480;
+    m.x = m.lastX = r.x - m.face * 130;
+    tick(guard, 'jab');
+    until(() => m.stun, 30, guard);
+    assert.equal(m.mode, 'guard');
+    tick({ press: 'step', guard: true });
+    wait(b.stop);
+    tick();
+    assert.equal(m.mode, 'repulse');
+    wait(14);
+    assert.ok(separation(m, r) > 345);
+    assert.equal(r.hp, 100);
+  });
+
+  test(
+    label + 'breaks a distant Universal Pull without hitting Sasuke from across the stage',
+    () => {
+      const { m, r, tick, wait, until } = duel(seat, 2, 680);
+      tick('', 'fan');
+      until(() => m.stun);
+      assert.equal(r.mode, 'pull');
+      const from = point(m),
+        there = point(r);
+      tick('step');
+      wait(21);
+      assert.equal(m.stun, 0);
+      assert.equal(m.energy, 35);
+      assert.deepEqual(point(m), from);
+      assert.deepEqual(point(r), there);
+      assert.equal(r.hp, 100);
+    },
+  );
+
+  test(label + 'can repel the next combo on tick 60, or 240 in a 3.25 room', () => {
+    for (const cooldown of [60, 240]) {
+      const { b, m, tick, wait } = duel(seat, 4, 210);
+      if (cooldown === 240) b.chakraDash = false;
+      function caught() {
+        m.set('hit');
+        m.stun = 10;
+        tick('step');
+      }
+      caught();
+      assert.equal(m.mode, 'repulse');
+      wait(cooldown - 2);
+      caught();
+      assert.equal(m.mode, 'hit');
+      assert.equal(m.energy, 35);
+      caught();
+      assert.equal(m.mode, 'repulse');
+      assert.equal(m.energy, 20);
+    }
+  });
+
+  test(label + 'keeps Push and Shift independent and respects meter, cooldown and state', () => {
+    const { b, m, r, tick, wait } = duel(seat, 4, 210);
+    function caught() {
+      m.set('hit');
+      m.stun = 10;
+      tick('step');
+    }
+    m.energy = 14;
+    caught();
+    assert.equal(m.stun, 9);
+    assert.equal(m.energy, 14);
+    assert.equal(m.notice, 'NEED 15 CHAKRA');
+    m.energy = 15;
+    m.suppressed = 15;
+    caught();
+    assert.equal(m.energy, 15);
+    m.suppressed = 0;
+    m.set('down');
+    m.stun = 10;
+    tick('step');
+    assert.equal(m.energy, 15);
+    b.limboPressure = false;
+    caught();
+    assert.equal(m.stun, 9);
+    assert.equal(m.notice, 'NO SHADOW');
+    b.limboPressure = true;
+    caught();
+    assert.equal(m.energy, 0);
+    assert.equal(m.stun, 0);
+    wait(22);
+    m.energy = 50;
+    caught();
+    assert.equal(m.energy, 50);
+    assert.equal(m.stun, 9);
+    assert.equal(m.notice, 'PUSH RECHARGING');
+    b.summonLimbo(m);
+    caught();
+    assert.equal(m.mode, 'step');
+    assert.equal(m.energy, 45);
+    assert.ok(m.pushCD > 0);
+    caught();
+    assert.equal(m.notice, 'SHIFT RECHARGING');
+    assert.equal(m.energy, 45);
+    m.limbo = [];
+    wait(m.pushCD - 1);
+    caught();
+    assert.equal(m.mode, 'repulse');
+    assert.equal(m.energy, 30);
+    assert.equal(r.hp, 100);
+  });
+
   test(label + 'cannot use a missing or unaffordable shadow', () => {
     const { m, tick, wait, summon } = duel(seat);
     tick('step');
     assert.equal(m.energy, 50);
     assert.equal(m.shiftCD, 0);
-    assert.equal(m.notice, 'NO SHADOW');
+    assert.match(m.notice, /PUSH.*HIT/);
     m.energy = 24;
     tick('fan');
     wait(15);
@@ -378,11 +537,9 @@ for (const seat of [0, 1]) {
 
   test(label + 'can rush alone or send three shadows to flank while one stays back during Limbo Assault', () => {
     for (const active of [false, true]) {
-      const { m, r, b, tick, wait, until, summon } = duel(seat, 0, 580);
-      if (active) {
-        m.energy = 75;
-        summon();
-      }
+      const { m, r, b, tick, wait, until } = duel(seat, 0, 580);
+      // Count only Assault hits, without a free attack during summon recovery.
+      if (active) b.summonLimbo(m);
       tick('barrage');
       assert.equal(m.energy, 0);
       until(() => m.t === 8);
@@ -516,9 +673,11 @@ for (const seat of [0, 1]) {
     assert.equal(m.notice, 'LIMBO RECHARGING');
   });
   test(label + 'cannot summon, shift, assault or land shadow hits under Suppression', () => {
-    const { m, r, tick, wait, until, summon } = duel(seat, 2, 580);
-    m.energy = 100;
-    summon();
+    const { b, m, r, tick, wait, until } = duel(seat, 2, 580);
+    // Start these defenses on the summon frame so a faster shadow
+    // cannot interrupt the test before the protection is active.
+    m.energy = 75;
+    b.summonLimbo(m);
     tick('', 'nova');
     until(() => m.genjutsu);
     tick('', 'shot');
@@ -542,8 +701,9 @@ for (const seat of [0, 1]) {
     assert.equal(m.shiftCD, 90);
   });
   test(label + 'cannot shift or get free shadow hits while trapped in Tsukuyomi', () => {
-    const { m, r, tick, wait, until, summon } = duel(seat, 3, 580);
-    summon();
+    const { b, m, r, tick, wait, until } = duel(seat, 3, 580);
+    m.energy = 25;
+    b.summonLimbo(m);
     tick('', 'barrage');
     until(() => m.tsuku);
     const life = m.limbo[0].life;
@@ -560,8 +720,9 @@ for (const seat of [0, 1]) {
   });
   test(label + 'cannot strike across Kamui or shift out of the shared dimension', () => {
     for (const solo of [false, true]) {
-      const { m, r, b, tick, wait, until, summon } = duel(seat, 4, 580);
-      summon();
+      const { m, r, b, tick, wait, until } = duel(seat, 4, 580);
+      m.energy = 25;
+      b.summonLimbo(m);
       if (!solo) closeIn(m, r);
       tick('', solo ? 'step' : 'barrage');
       until(() => (solo ? r.riftEscape : b.realm));

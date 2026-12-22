@@ -82,6 +82,8 @@ class DuelSession {
     this.limboHalfDamage = false;
     this.majesticWave = false;
     this.stablePhysics = false;
+    this.limboPressure = false;
+    this.chakraDash = false;
     this.closed = false;
     this.localReady = false;
     this.remoteReady = false;
@@ -178,6 +180,8 @@ class DuelSession {
       limboHalfDamage: true,
       majesticWave: true,
       stablePhysics: true,
+      limboPressure: true,
+      chakraDash: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -259,6 +263,10 @@ class DuelSession {
         // Use the original fireball's hit area when either player is on 3.22 or earlier.
         this.majesticWave = this.limboHalfDamage && m.majesticWave === true;
         this.stablePhysics = this.majesticWave && m.stablePhysics === true;
+        // Shadow decisions consume seeded rolls. Both peers must opt in together.
+        this.limboPressure = this.stablePhysics && m.limboPressure === true;
+        // A 3.25 peer expects K to jump and Almighty Push to recover in four seconds.
+        this.chakraDash = this.limboPressure && m.chakraDash === true;
         if (!this.validFighter(m.fighter) || (this.helloSent && !this.validFighter(this.fighter)))
           return this.fail('Both players need the same game version.');
         this.sendHello(this.rinneganSight, this.phaseKit, this.limboKit);
@@ -347,6 +355,8 @@ class DuelSession {
     game.limboHalfDamage = this.limboHalfDamage;
     game.majesticWave = this.majesticWave;
     game.stablePhysics = this.stablePhysics;
+    game.limboPressure = this.limboPressure;
+    game.chakraDash = this.chakraDash;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

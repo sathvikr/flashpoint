@@ -365,6 +365,28 @@ for (const seat of [0, 1]) {
 }
 
 for (const side of [0, 1]) {
+  test('Almighty Push uses the owner’s controls and independent timer in seat ' + side, () => {
+    const { b, view, victim: f } = match(1 - side, 5);
+    assert.doesNotMatch(view(side).text, /S\+U PUSH/);
+    f.set('hit');
+    f.stun = 15;
+    f.limboCD = 220;
+    assert.match(view(side).text, /S\+U PUSH/);
+    assert.match(view(side, side, 3, true).text, /↓\+X PUSH/);
+    assert.match(view(side, side, 1).text, side ? /↓\+4 PUSH/ : /S\+U PUSH/);
+    f.set('guard');
+    assert.match(view(side).text, /S\+U PUSH/);
+    f.energy = 14;
+    assert.match(view(side).text, /PUSH +14\/15/);
+    f.energy = 15;
+    f.pushCD = 60;
+    assert.match(view(side).text, /PUSH +1\.0s/);
+    assert.doesNotMatch(view(1 - side).text, /PUSH/);
+    assert.doesNotMatch(view(side).text, /S\+U PUSH/);
+    b.limboPressure = false;
+    assert.doesNotMatch(view(side).text, /PUSH/);
+  });
+
   test('Limbo count, timers and escape prompts stay on the owner’s HUD in seat ' + side, () => {
     const { b, view, victim: f } = match(1 - side, 5);
     const baseline = view(1 - side);

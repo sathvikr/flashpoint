@@ -39,6 +39,7 @@ const actions = [
   ['rise', 'jump', 'chase', 'fan', 'barrage', 'assist'],
   ['heavy', 'jump', 'evade', 'step', 'nova', 'assist'],
 ];
+const chargeTapWindow = 24; // 0.4 seconds at 60 Hz for each step of M, M, K.
 
 class FightControls {
   constructor(bindings) {
@@ -55,6 +56,8 @@ class FightControls {
   }
   discardActions() {
     this.guardStep = false;
+    this.chargeAt = -Infinity;
+    this.doubleCharge = false;
     this.techniqueAt = -Infinity;
     this.swapButton = -1;
     this.taps = this.queue.length = 0;
@@ -81,6 +84,18 @@ class FightControls {
   ) {
     const index = this.bindings.indexOf(code);
     if (index < 0) return;
+    const edge = !(this.held & (1 << index));
+    // Recognize the sequence locally, then send one command through the
+    // usual input queue. Movement is free between taps, other actions cancel.
+    const timely = tick - this.chargeAt <= chargeTapWindow;
+    const chakraJump = index === 5 && edge && this.doubleCharge && timely;
+    if (actor.mindPause || actor.tsuku || (index >= 4 && index !== 11)) {
+      this.chargeAt = -Infinity;
+      this.doubleCharge = false;
+    } else if (index === 11 && edge) {
+      this.doubleCharge = timely;
+      this.chargeAt = tick;
+    }
     // Held movement, guard and charge resume when the false pause ends.
     // Button edges during the illusion must never queue a move or a tap.
     if (actor.mindPause && index >= 4 && index < 10) return;
@@ -97,7 +112,6 @@ class FightControls {
     if (actor.tsuku && index >= 4 && index < 10) return;
     // A virtual key may be held by a pad, arrow alias, or keyboard.
     this.fighter = fighter;
-    const edge = !(this.held & (1 << index));
     this.sources.set(source, 1 << index);
     this.held |= 1 << index;
     if (actor.mindPause) return;
@@ -168,6 +182,7 @@ class FightControls {
     if (row) this.taps &= ~12;
     const button = index - 4;
     let press = actions[row][button];
+    if (chakraJump) press = row === 2 ? 'chakraRetreat' : 'chakraDash';
     if (fighter === 3 && mirrorUpdate && row === 1) {
       if (button === 3) press = 'eyeCounter';
       if (button === 5) press = 'fan';

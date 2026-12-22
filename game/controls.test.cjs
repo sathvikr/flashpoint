@@ -33,6 +33,62 @@ test('short movement, strafe and guard taps survive until sampled exactly once',
     check(control);
   }
 });
+test('double charge then jump locks on for every fighter unless down is held at jump', () => {
+  const { controls } = setup();
+  for (const [seat, p] of controls.entries()) {
+    const [left, right, up, down, , jump, , , , , , charge] = p.bindings;
+    for (let id = 0; id < 6; id++) {
+      for (const directions of [[], [left], [right, up], [down], [left, down], [up, down]]) {
+        p.clear();
+        p.down(charge, id, charge, 10);
+        p.up(charge);
+        check(p, { charge: true });
+        p.down(charge, id, charge, 34);
+        if (seat) p.up(charge);
+        for (const key of directions) p.down(key, id, key, 50);
+        p.down(jump, id, jump, 58);
+        p.up(jump);
+        p.up(down);
+        const expected = directions.includes(down) ? 'chakraRetreat' : 'chakraDash';
+        assert.equal(p.read(-1).press, expected);
+        p.down(jump, id, jump, 59);
+        assert.equal(p.read().press, 'jump');
+      }
+    }
+  }
+});
+test('held charge, stale taps and interrupted sequences leave jump alone', () => {
+  const p = setup().controls[0];
+  const charge = (t) => p.down('KeyM', 0, 'KeyM', t);
+  for (const stop of ['held', 'long', 'late', 'jab', 'guard', 'clear', 'discardActions']) {
+    p.clear();
+    charge(0);
+    if (stop !== 'held') p.up('KeyM');
+    const second = stop === 'long' ? 25 : 10;
+    charge(second);
+    if (stop === 'jab') p.down('KeyJ', 0, 'KeyJ', second);
+    if (stop === 'guard') {
+      p.down('KeyE', 0, 'KeyE', second);
+      p.up('KeyE');
+    }
+    if (stop === 'clear' || stop === 'discardActions') p[stop]();
+    p.read();
+    p.down('KeyK', 0, 'KeyK', second + (stop === 'late' ? 25 : 1));
+    assert.equal(p.read().press, 'jump', stop);
+  }
+});
+test('gamepad accepts a simultaneous second shoulder press and jump, including stick down', () => {
+  const { controls, pads } = setup();
+  const poll = (buttons, tick) =>
+    pads.poll([pad(0, buttons), pad(1, buttons, 0.8, 0.8)], true, true, (k, src) => {
+      for (const p of controls) p.down(k, 1, src, tick);
+    });
+  poll([4], 1);
+  poll([], 4);
+  poll([4, 0], 7);
+  check(controls[0], { charge: true, press: 'chakraDash' });
+  check(controls[1], { charge: true, dir: 1, depth: 1, press: 'chakraRetreat' });
+});
 test('W+I holds one Flash Dance per seat and releases without repeating an attack', () => {
   for (const seat of [0, 1]) {
     const p = setup().controls[seat];

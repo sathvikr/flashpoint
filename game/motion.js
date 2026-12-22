@@ -2535,6 +2535,29 @@
   function sagePose(p, f, b, clock, t) {
     const m = f.mode,
       wave = sin(clock.seconds * 2.25);
+    if (m === 'repulse') {
+      // Brace against the incoming hit, drive the free palm through the
+      // pressure front, then let the staff lag behind the recoil.
+      const thrust = ease(0, 3.4, t);
+      const recoil = ease(3, 8, t);
+      p.height = 0.756 + 0.091 * thrust - 0.036 * recoil;
+      p.waist = 0.11 - 0.43 * thrust + 0.14 * recoil;
+      p.turn = 0.34 - 1.09 * thrust + 0.26 * recoil;
+      p.pitch = 0.28 - 0.23 * thrust - 0.16 * recoil;
+      p.drive = -0.086 + 0.19 * thrust - 0.15 * recoil;
+      p.head = 0.12 - 0.19 * thrust + 0.1 * recoil;
+      p.left = [-0.32 - 1.23 * thrust, -1.91 + 1.67 * thrust, 0.34, 0.16];
+      p.stamp = p.strike = thrust * (1 - ease(7, 12, t));
+      p.stampGap = 0.1;
+      p.heightTarget = 1.27;
+      p.right = [-0.39 + 0.84 * thrust, -1.31 + 0.45 * thrust, -0.61, 0.28];
+      p.staff = 0.11 - 0.53 * thrust + 0.26 * recoil;
+      p.bank = 0.13 + 0.31 * ease(1, 6, t);
+      p.stepL = [0.17 + 0.14 * thrust, 0.08 * sin(PI * thrust), 0.14];
+      p.stepR = [-0.32, 0, -0.14];
+      p.recover = ease(8, 15, t);
+      return true;
+    }
     if (!['idle', 'run', 'step', 'fan', 'super', 'nova', 'barrage', 'shot', 'guard'].includes(m))
       return false;
     p.height = 0.904 + 0.008 * wave;
@@ -2738,8 +2761,11 @@
     if (f.id === 2 && swordPose(p, f, b, clock, t)) return p;
     if (w && angelPose(p, f, b, clock, t)) return p;
     if (state === 'dash') {
-      const drive = ease(-2, 3, t) * (1 - ease(6, 12, t));
-      const brake = ease(6, 10, t);
+      // Long rushes stay extended at speed, then plant on approach.
+      const brake = f.chakraRush
+        ? ease(0, 3, t) * (1 - ease(12, 80, Math.abs(f.vx)))
+        : ease(6, 10, t);
+      const drive = ease(-2, 3, t) * (1 - (f.chakraRush ? brake : ease(6, 12, t)));
       p.drive = 0.102 * drive - 0.048 * brake;
       p.roll = (w ? -0.08 : 0.17) * sin(0.39 * t);
       p.head = -0.17 + 0.23 * brake;

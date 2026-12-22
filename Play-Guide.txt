@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.24
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.26
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -46,6 +46,14 @@ The yellow section marks the active frames. The white line tracks time.
 T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
+
+Use 3.26 or later on both Macs for the homing dash, charged
+retreat and one-second Almighty Push cooldown. With a 3.25
+opponent the same inputs jump and Push takes four seconds.
+
+Use 3.25 or later on both Macs for Madara's faster Limbo pursuit
+and Almighty Push. Older rooms keep the earlier shadow behavior
+and require a shadow to use S+U.
 
 Use 3.24 or later on both Macs for the online sync fix. It keeps
 movement, Limbo flanks and swaps consistent across Macs. Rooms
@@ -171,6 +179,8 @@ Heavy strike             S+J               Down+1
 Jump                     K                 2
 Dash                     L                 3
 Retreat                  S+L               Down+3
+Homing dash (10)         M M K             7 7 2
+Charged retreat (10)     M M S+K           7 7 Down+2
 Technique                U                 4
 Special                  I                 5
 Echo assist              O                 6
@@ -186,6 +196,13 @@ for a neutral follow-up. Tap Jump again in the air for a double jump.
 Dash toward your opponent or hold left or right to pick a direction.
 Retreat takes you away from them. Minato vanishes in a golden flash
 and reappears at the end of either move.
+
+Double-tap M, then press K to chase your rival into striking range.
+Hold S as you press K to dash away. A, W and D do not steer these
+dashes. You can keep the second M held. Press each button within
+0.4 seconds of the last. On a controller, tap LB twice, then A to
+chase or Down+A to retreat. Each costs 10 Chakra or 10 Ki for Whis
+and shares the normal dash cooldown. L and S+L stay free.
 
 GUARD AND THROWS
 
@@ -528,7 +545,7 @@ keeps his mark, planted blades, dash and close-range Rasengan. Whis
 loses Ultra Instinct and auto-counters. He can guard normally, use
 Angel Barrier or rewind. Itachi loses crows and genjutsu. Obito
 loses Kamui but keeps Wood Style, fire and chains. Madara loses
-Limbo, Shift and Limbo Assault. His shadows stop attacking while
+Limbo, Shift, Almighty Push and Limbo Assault. Shadows pause while
 their timers keep running. All fighters can still move, attack,
 dash and guard. Temporal Do-Over clears all three
 effects and also cancels an unused follow-up.
@@ -710,16 +727,18 @@ Guard                    Hold E            Hold 0
 Truth-Seeking Orb        U                 4
 Limbo (25 Chakra)        W+U               Up+4
 Limbo Shift (5 Chakra)   S+U               Down+4
+Almighty Push (15)       S+U               Down+4
 Majestic Destroyer Flame I                 5
 Limbo Assault (50)       W+I               Up+5
 Heavenfall (50)          S+I               Down+5
 
 Call four shadows with W+U or Up+X on a pad. Three dash in from
-different angles. They can chain a jab into a kick, cross and
-finisher or go for a heavy strike. A shadow deals half the damage
+different angles, turn to pursue a moving target and dash again
+if the rival gets away. They can chain a jab into a kick, cross
+and finisher or go for a heavy strike. Each deals half the damage
 Madara would deal with the same move at the same combo count.
 An opening jab deals 0.77 HP and a heavy strike deals 1.65 HP.
-Block to stop the damage or sidestep a dash once it starts.
+Block the hit or sidestep once the shadow starts a strike.
 The fourth shadow holds back so you can swap to safety.
 
 Shadows last 12 seconds. When they fade, wait six seconds to call
@@ -730,7 +749,13 @@ As Madara, you see your shadows. Sasuke is the only opponent who
 can see them. In Local Versus, both players share a screen, so the
 shadows are visible only when Madara and Sasuke face each other.
 
-Press S+U or Down+X on a pad to trade places with a shadow. Under
+With no shadows, press S+U or Down+X while taking or blocking a
+hit to use Almighty Push. A quick tap during impact works. It costs
+15 Chakra, breaks the combo and pushes a nearby attacker away
+without dealing damage. It works while Limbo is recharging. PUSH
+shows the one-second cooldown. Use it before knockdown.
+
+With shadows, S+U or Down+X always uses Limbo Shift. Under
 pressure you swap with the shadow farthest from your rival, even
 while taking hits. From a distance you swap with the one closest
 to your rival. In Single Battle, Training and Online Versus, look
@@ -767,9 +792,10 @@ Itachi crow flight (20)  S+U               Down+4
 Obito phase (8 + 1.5/s)    Hold E            Hold 0
 Obito Kamui Escape (20)  S+U               Down+4
 Madara Limbo Shift (5)   S+U               Down+4
+Madara Almighty Push (15) S+U              Down+4
 
 You can escape from the first hit of either fighter's combo. Use
-warp, barrier, swap, crow flight or Kamui before a full knockdown.
+your escape before a full knockdown.
 After a knockdown, Whis can still use Temporal Do-Over until KO.
 Only Sasuke can break free during Tsukuyomi. Tap Q, 8 or R3.
 
