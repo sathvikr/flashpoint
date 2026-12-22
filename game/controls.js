@@ -39,7 +39,7 @@ const actions = [
   ['rise', 'jump', 'chase', 'fan', 'barrage', 'assist'],
   ['heavy', 'jump', 'evade', 'step', 'nova', 'assist'],
 ];
-const chargeTapWindow = 24; // 0.4 seconds at 60 Hz for each step of M, M, K.
+const chargeTapWindow = 24; // 0.4 seconds at 60 Hz for a released charge tap.
 
 class FightControls {
   constructor(bindings) {
@@ -81,15 +81,26 @@ class FightControls {
     gravityKit = true,
     mirrorUpdate = true,
     guardKit = true,
+    comboDash = true,
   ) {
     const index = this.bindings.indexOf(code);
     if (index < 0) return;
     const edge = !(this.held & (1 << index));
-    // Recognize the sequence locally, then send one command through the
-    // usual input queue. Movement is free between taps, other actions cancel.
+    // A simultaneous chord may arrive K first. Only convert an unsampled
+    // jump, never a key still held from a previous jump.
+    const jumpFirst =
+      comboDash &&
+      index === 11 &&
+      edge &&
+      !actor.tsuku &&
+      this.taps & this.held & 32 &&
+      this.queue.at(-1)?.press === 'jump';
+    // Current rooms accept a held charge or one recent tap. Older rooms
+    // require both charge taps even if the shoulder button stays down.
     const timely = tick - this.chargeAt <= chargeTapWindow;
-    const chakraJump = index === 5 && edge && this.doubleCharge && timely;
-    if (actor.mindPause || actor.tsuku || (index >= 4 && index !== 11)) {
+    const armed = comboDash ? timely || this.held & 2048 : this.doubleCharge && timely;
+    const chakraJump = jumpFirst || (index === 5 && edge && armed);
+    if (actor.mindPause || actor.tsuku || jumpFirst || (index >= 4 && index !== 11)) {
       this.chargeAt = -Infinity;
       this.doubleCharge = false;
     } else if (index === 11 && edge) {
@@ -114,7 +125,7 @@ class FightControls {
     this.fighter = fighter;
     this.sources.set(source, 1 << index);
     this.held |= 1 << index;
-    if (actor.mindPause) return;
+    if (actor.mindPause || (comboDash && index === 5 && !edge)) return;
     if (index < 4 || index >= 10) this.taps |= 1 << index;
     // A new direction while blocking is distinct from blocking mid-walk.
     // The direction can still be the modifier for a same-frame swap or grab.
@@ -175,12 +186,13 @@ class FightControls {
         return;
       }
     }
-    if (index < 4 || index >= 10) return;
+    if (jumpFirst) this.queue.pop();
+    else if (index < 4 || index >= 10) return;
     // Capture the modifier on the button edge. Do not replay a released
     // modifier as movement on the first tick after the action.
     const row = this.held & 8 ? 2 : this.held & 4 ? 1 : 0;
     if (row) this.taps &= ~12;
-    const button = index - 4;
+    const button = jumpFirst ? 1 : index - 4;
     let press = actions[row][button];
     if (chakraJump) press = row === 2 ? 'chakraRetreat' : 'chakraDash';
     if (fighter === 3 && mirrorUpdate && row === 1) {
@@ -201,6 +213,9 @@ class FightControls {
     let dir;
     if (press === 'dash') dir = lateral() || undefined;
     else if (fighter !== 1 && (press === 'step' || press === 'chase')) dir = lateral();
+    if (comboDash && press === 'jump') this.taps |= 32;
+    // A deliberate cancel takes priority over earlier attack taps.
+    if (comboDash && chakraJump && actor.move) this.queue.length = 0;
     if (this.queue.length < 20) this.queue.push({ press, dir });
   }
   up(source) {
@@ -223,7 +238,7 @@ class FightControls {
       guard: this.guarded(),
       press: command?.press || (step ? 'guardDash' : ''),
     };
-    // Key-up ends ordinary charge, but the second tap still arms K.
+    // The second tap still boosts the aura until the chord fires or expires.
     if (this.doubleCharge && tick - this.chargeAt <= chargeTapWindow) input.chargeReady = true;
     // A tap can start a pass, but only physically held Up + Special
     // sustains it. A release must reach combat even during hit-stop.

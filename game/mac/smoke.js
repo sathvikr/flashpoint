@@ -467,18 +467,9 @@
       const [actor, rival] = battle.p;
       const tick = () => battle.tick([readControls(keys[0], 0), { dir: 0, walk: true }]);
       key('KeyD', true);
-      tap('KeyM');
-      tick();
-      if (actor.chargeReady) throw Error('Single tap primed charged dash');
       key('KeyM', true);
-      tick();
-      if (actor.chargeReady !== 1) throw Error('Missing double-tap charge');
-      play();
-      key('KeyM', false);
-      for (let i = 0; i < 7; i++) tick();
-      if (!actor.chargeReady) throw Error('Charge window ended on key-up');
-      play();
       if (back) key('KeyS', true);
+      play();
       tap('KeyK');
       tick();
       if (actor.mode !== 'dash' || actor.energy !== 40) throw Error('Charged dash input failed');
@@ -501,9 +492,68 @@
       if (Stage.view.renderer.getContext().getError()) throw Error('Charged dash rendering failed');
     }
     clearControls();
-    report(
-      'Verified double-tap charge, M M K and four M M S+K turns to the back wall while holding D.',
-    );
+    tap('KeyM');
+    battle.tick([readControls(keys[0], 0), {}]);
+    if (battle.p[0].chargeReady) throw Error('Single tap primed the double aura');
+    tap('KeyM');
+    battle.tick([readControls(keys[0], 0), {}]);
+    if (battle.p[0].chargeReady !== 1) throw Error('Missing double-tap aura');
+    play();
+    clearControls();
+    report('Verified M+K, four M+S+K turns to the back wall and optional double-tap aura.');
+  }
+  function checkComboDash() {
+    kind = 3;
+    for (const escape of [false, true]) {
+      clearControls();
+      battle = new Battle(3, 4, 1, true, 0);
+      battle.localSeat = battle.intro = 0;
+      battle.time = 240;
+      battle.netSeed = 329;
+      openScreen('fight');
+      const [actor, rival] = battle.p;
+      actor.x = actor.lastX = -65;
+      rival.x = rival.lastX = 65;
+      if (escape) battle.anchors.push({ owner: rival, x: -1430, z: 920, born: 0, life: 900 });
+      const step = (press = '') =>
+        battle.tick([readControls(keys[0], 0), { walk: true, guard: !escape, press }]);
+      for (let i = 0; i < 145 && !(actor.pressure >= 7); i++) {
+        if (i % 10 === 0) tap('KeyJ');
+        step();
+      }
+      if (actor.pressure !== 7) throw Error('Missing combo before M+K');
+      play();
+      const energy = actor.energy;
+      key('KeyM', true);
+      tap('KeyK');
+      key('KeyM', false);
+      step(escape ? 'groundWarp' : '');
+      tap('KeyJ');
+      let chased = false;
+      for (let i = 0; i < 60 && !chased; i++) {
+        step();
+        if (actor.chakraRush && actor.t === 0) {
+          if (actor.energy !== energy - 10 || actor.pressure) throw Error('Incorrect combo reset');
+          if (escape && battle.distance(actor, rival) < 1500) throw Error('Missing kunai escape');
+          play();
+          chased = true;
+        }
+      }
+      for (let i = 0; i < 50 && !actor.connected; i++) {
+        step();
+        if (i % 5 === 0) play();
+      }
+      if (
+        !chased ||
+        actor.mode !== 'jab' ||
+        !actor.connected ||
+        actor.pressure !== 1 ||
+        Stage.view.renderer.getContext().getError()
+      )
+        throw Error('Failed to restart with J');
+    }
+    clearControls();
+    report('Verified M+K into J after seven blocked strikes and across a kunai escape.');
   }
   function checkSixPaths() {
     kind = 3;
@@ -1405,6 +1455,7 @@
           checkRaijinRoutes();
           checkFlashDance();
           checkChakraDash();
+          checkComboDash();
           checkSixPaths();
           checkArcDash();
           checkThrows();

@@ -366,6 +366,8 @@ const Online = (() => {
         rule = 'Short, straight charged retreat. No double-tap aura.';
       } else if (!session.sixPaths) {
         rule = 'Earlier grabs, Limbo Assault and one meteor.';
+      } else if (!session.comboDash) {
+        rule = 'Dash with M, M, K. No combo restart.';
       }
       if (rule) {
         line('Older rules  /  ' + rule, 405, 18, gold);

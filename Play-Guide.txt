@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.28
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.29
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -46,6 +46,10 @@ The yellow section marks the active frames. The white line tracks time.
 T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
+
+Use 3.29 or later on both Macs for M+K and combo restarts. With a
+3.26 to 3.28 opponent, tap M twice before K or S+K. Those rooms
+keep the earlier fatigue rules.
 
 Use 3.28 or later on both Macs for the new throws, Susanoo
 Cleave and Triple Heavenfall. With earlier peers you get the
@@ -187,8 +191,8 @@ Heavy strike             S+J               Down+1
 Jump                     K                 2
 Dash                     L                 3
 Retreat                  S+L               Down+3
-Homing dash (10)         M M K             7 7 2
-Zigzag retreat (10)      M M S+K           7 7 Down+2
+Homing dash (10)         M+K               7+2
+Zigzag retreat (10)      M+S+K             7+Down+2
 Technique                U                 4
 Special                  I                 5
 Echo assist              O                 6
@@ -205,18 +209,26 @@ Dash toward your opponent or hold left or right to pick a direction.
 Retreat takes you away from them. Minato vanishes in a golden flash
 and reappears at the end of either move.
 
-Tap M twice to light up your aura with two expanding rings. The cue
-lasts up to 0.4 seconds, even at full energy or after you release M.
-Press K during that window to chase your rival into striking range.
-Hold S as you press K to zigzag to the back boundary. You change
-direction four times, with tighter cuts near the end. If your back
-is already near a wall, the dash follows the wall to an open end.
+Hold M and press K to dash into striking range. You can also tap M
+once and press K within 0.4 seconds. Double-tapping M still brightens
+your aura. K on its own jumps. Hold S with M+K to zigzag all the way
+back. The dash follows the wall if you're backed against it.
 
-A, W and D do not steer these dashes. You can keep the second M held.
-Press each button within 0.4 seconds of the last. On a controller,
-tap LB twice, then A to chase or Down+A to retreat. Each costs 10
-Chakra or 10 Ki for Whis and shares the normal dash cooldown.
-L and S+L stay free.
+A, W and D do not steer these dashes. On a controller use LB+A to
+chase or LB+Down+A to retreat. Each costs 10 Chakra or 10 Ki for
+Whis. L and S+L stay free.
+
+RESTARTING A COMBO
+
+When a melee strike hits your rival or their guard, press M+K before
+your fighter gets tired. The dash resets fatigue and lets you start
+again with J, even while a normal dash is recharging. Tap J during
+the dash to strike as soon as you arrive. If your opponent escapes
+to a kunai or swaps positions, the chase follows their new location.
+
+Try J J J J, then M+K, then J J J. You pay for each reset. Normal
+damage scaling still applies. Once you're tired or stunned, you
+must recover before dashing.
 
 GUARD AND THROWS
 

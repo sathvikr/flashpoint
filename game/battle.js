@@ -478,6 +478,8 @@ class Actor {
       this.drift = null;
     }
     if (this.chakraRush) delete this.chakraRush;
+    if (this.comboRush) delete this.comboRush;
+    if (this.chaseEscape) delete this.chaseEscape;
     if (this.raijinRoute) delete this.raijinRoute;
     if (this.grip) delete this.grip;
     if (this.cleave) delete this.cleave;
@@ -669,6 +671,7 @@ class Battle {
     this.chakraDash = true;
     this.zigzagRetreat = true;
     this.sixPaths = true;
+    this.comboDash = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -1415,6 +1418,19 @@ class Battle {
     this.queueMove(a, input);
   }
   queueMove(a, input) {
+    // A dash replaces the old string, but strikes entered *after* it
+    // during hit-stop belong to the new string, in their original order.
+    if (this.comboDash && input.press === 'chakraDash') a.followUps.length = 0;
+    if (
+      this.comboDash &&
+      a.ttl &&
+      a.queue === 'chakraDash' &&
+      !a.stun &&
+      ['jab', 'rise', 'heavy'].includes(input.press)
+    ) {
+      if (a.followUps.length < 6) a.followUps.push({ press: input.press, dir: input.dir });
+      return;
+    }
     // Keep quick taps ordered across hit-stop. Movement and defense can replace a pending route.
     const linking =
       ['chain', 'finish', 'air', 'pull', 'riposte'].includes(a.mode) ||
@@ -1975,7 +1991,9 @@ class Battle {
     if (a.t >= (back ? RETREAT_TICKS : RUSH_LIMIT)) return false;
     if (!back && b.riftAxis) return false;
     const remaining = this.distance(a, b) - RUSH_STOP;
-    if (!back && remaining <= 1 && a.t > 0) return false;
+    // At point blank, give the defender a few ticks to finish a queued
+    // escape. Recompute the gap and direction on every tick of pursuit.
+    if (!back && remaining <= 1 && a.t >= (a.comboRush ? 4 : 1)) return false;
     const speed = movement[a.id];
     const launch = Math.min(1, 0.45 + 0.25 * a.t);
     const travel = back
@@ -2144,8 +2162,8 @@ class Battle {
     obj.z = f.z;
     if (flying) obj.y = f.y + 137;
     if (defending) {
-      this.breakCombo(b);
-      if (b.mode === 'dash') {
+      this.breakCombo(b, true);
+      if (b.mode === 'dash' && !b.comboRush) {
         b.set(b.airborne ? 'jump' : 'idle');
         b.hidden = b.inv = 0;
         b.vx = b.vz = 0;
@@ -2536,7 +2554,7 @@ class Battle {
       );
       return false;
     }
-    if (a.mode === 'hit') this.breakCombo(b);
+    if (a.mode === 'hit') this.breakCombo(b, true);
     if (this.limboCombat && this.limboFour) {
       this.resetLimboAttack(s);
       s.regroup = 8;
@@ -3269,12 +3287,35 @@ class Battle {
       return true;
     });
   }
-  // Break tracking as well as the hit counter. Otherwise later passes
-  // of a barrage can swap the defender straight back off a distant blade.
-  breakCombo(attacker) {
+  canRestart(a) {
+    return (
+      this.comboDash &&
+      a.pressure > 0 &&
+      a.move &&
+      !a.stun &&
+      !a.veil &&
+      (!a.broken || a.chaseEscape) &&
+      !specials.includes(a.mode) &&
+      !ranged.includes(a.mode) &&
+      a.mode !== 'absorb'
+    );
+  }
+  // A relocation ends the old hit sequence. Keep a deliberate pursuit
+  // through the move, never the next strikes from the abandoned string.
+  endString(attacker, relocated) {
+    if (relocated && this.canRestart(attacker)) attacker.chaseEscape = true;
+    const pursuing =
+      relocated &&
+      (attacker.comboRush ||
+        (attacker.chaseEscape && attacker.ttl && attacker.queue === 'chakraDash'));
+    if (!pursuing) attacker.followUps.length = attacker.ttl = 0;
     attacker.link = attacker.combo = 0;
     attacker.connected = false;
-    attacker.followUps.length = attacker.ttl = 0;
+  }
+  // Break tracking as well as the hit counter. Otherwise later passes
+  // of a barrage can swap the defender straight back off a distant blade.
+  breakCombo(attacker, relocated = false) {
+    this.endString(attacker, relocated);
     attacker.approach = null;
     if (attacker.raijinRoute) delete attacker.raijinRoute;
     if (attacker.move) {
@@ -3506,7 +3547,7 @@ class Battle {
         this.exchangeWeapon(a, b, kind, obj, defending);
         return true;
       }
-      if (hit && this.gravityKit) this.breakCombo(b);
+      if (hit && this.gravityKit) this.breakCombo(b, true);
       this.swapPlaces(a, b);
       // Leave a delayed sword cut where Sasuke stood. Catching an active
       // attack steals its startup. An alert neutral rival can guard or dash.
@@ -3549,7 +3590,7 @@ class Battle {
     }
     if (hit) {
       a.stun = a.flash = 0;
-      if (!a.id || b.mode === 'pull' || b.dance) this.breakCombo(b);
+      if (!a.id || b.mode === 'pull' || b.dance) this.breakCombo(b, !a.id);
       else b.combo = b.link = 0;
     }
     a.followUps.length = 0;
@@ -3842,9 +3883,8 @@ class Battle {
     a.face = this.direction(a, b);
     if (!b.move && !b.stun && !vanished(b)) b.face = -a.face;
     if (b.link || b.mode === 'barrage' || b.mode === 'chain' || b.approach) {
-      b.ttl = b.link = b.combo = b.followUps.length = 0;
+      this.endString(b, true);
       b.approach = null;
-      b.connected = false;
       b.used = true;
       if (b.move) b.broken = true;
       b.vx = b.vz = 0;
@@ -4723,12 +4763,27 @@ class Battle {
       if (a.falseSecurity && cost <= a.energy + 20) this.releaseSecurity(a);
       key = '';
     }
+    // Confirmed melee pressure can be spent on an immediate forward
+    // cancel, even during ordinary dash cooldown or the last recovery tick.
+    // Keep damage scaling, the hit counter and the opponent's stun intact.
+    if (key === 'chakraDash' && this.canRestart(a)) {
+      delete a.pressure;
+      delete a.pressureGap;
+      a.hidden = 0;
+      this.dash(a, b, key);
+      a.comboRush = true;
+      return;
+    }
     if (m === 'dash') {
       // Buffer the next warp even mid-flash, then execute it on arrival.
       const nextWarp = key === 'chase' || key === 'step';
       const duration = a.tagged ? (nextWarp ? BLINK_TICKS : key ? 5 : 7) : 11;
       const inReach = drivingDouble && this.distance(a, b) <= 160;
-      if (a.chakraRush ? this.advanceRush(a, b) : a.t < duration && !inReach) return;
+      if (a.chakraRush ? this.advanceRush(a, b) : a.t < duration && !inReach) {
+        // A full-arena chase can outlast the ordinary 16-frame buffer.
+        if (a.comboRush && a.ttl && ['jab', 'rise', 'heavy'].includes(key)) a.ttl = 16;
+        return;
+      }
       if (a.retreatPath) a.vz = 0;
       a.vx = 0;
       a.set(a.airborne ? 'jump' : 'idle');

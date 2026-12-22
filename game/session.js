@@ -86,6 +86,7 @@ class DuelSession {
     this.chakraDash = false;
     this.zigzagRetreat = false;
     this.sixPaths = false;
+    this.comboDash = false;
     this.closed = false;
     this.localReady = false;
     this.remoteReady = false;
@@ -186,6 +187,7 @@ class DuelSession {
       chakraDash: true,
       zigzagRetreat: true,
       sixPaths: true,
+      comboDash: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -274,6 +276,8 @@ class DuelSession {
         // A 3.26 peer simulates a straight retreat and has no double-tap aura flag.
         this.zigzagRetreat = this.chakraDash && m.zigzagRetreat === true;
         this.sixPaths = this.zigzagRetreat && m.sixPaths === true;
+        // Same dash packet, different cancel and fatigue rules from 3.28.
+        this.comboDash = this.sixPaths && m.comboDash === true;
         if (!this.validFighter(m.fighter) || (this.helloSent && !this.validFighter(this.fighter)))
           return this.fail('Both players need the same game version.');
         this.sendHello(this.rinneganSight, this.phaseKit, this.limboKit);
@@ -366,6 +370,7 @@ class DuelSession {
     game.chakraDash = this.chakraDash;
     game.zigzagRetreat = this.zigzagRetreat;
     game.sixPaths = this.sixPaths;
+    game.comboDash = this.comboDash;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

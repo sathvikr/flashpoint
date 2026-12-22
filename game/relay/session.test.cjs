@@ -152,6 +152,8 @@ async function start(peers, id) {
     assert.equal(session.zigzagRetreat, true);
     assert.equal(session.sixPaths, true);
     assert.equal(games.at(-1).sixPaths, true);
+    assert.equal(session.comboDash, true);
+    assert.equal(games.at(-1).comboDash, true);
     assert.equal(games.at(-1).zigzagRetreat, true);
     assert.equal(session.fighterCount, 6);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
@@ -999,6 +1001,43 @@ for (const [version, count, combat] of [
   });
 }
 
+test('3.28 rooms keep double-tap dash commands without the new combo restart', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, sent, games, failures, keyboard } = captureHello(t, seat, 5);
+    session.receive(JSON.stringify({ ...sent[0], at: 1 }));
+    const { comboDash, ...previous } = sent.find((m) => m.t === 'hello');
+    assert.equal(comboDash, true);
+    session.receive(JSON.stringify({ ...previous, fighter: 4, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 4 }));
+    const [b] = games;
+    assert.equal(b.sixPaths, true);
+    assert.equal(b.comboDash, false);
+    const tap = (key, frame) => {
+      keyboard.down(
+        key,
+        b.p[seat],
+        key,
+        frame,
+        1,
+        b.gravityKit,
+        b.mirrorUpdate,
+        b.guardKit,
+        b.comboDash,
+      );
+      keyboard.up(key);
+    };
+    tap('KeyM', 0);
+    tap('KeyK', 2);
+    assert.equal(keyboard.read(1, 2).press, 'jump');
+    tap('KeyM', 40);
+    tap('KeyM', 44);
+    tap('KeyK', 47);
+    assert.equal(keyboard.read(1, 47).press, 'chakraDash');
+    assert.deepEqual(failures, []);
+  }
+});
+
 test('3.27 rooms retain zigzag retreats and use earlier grabs and Madara specials', (t) => {
   for (const seat of [0, 1]) {
     const { session, sent, games, failures } = captureHello(t, seat, 5);
@@ -1011,6 +1050,7 @@ test('3.27 rooms retain zigzag retreats and use earlier grabs and Madara special
     const [b] = games;
     assert.equal(b.zigzagRetreat, true);
     assert.equal(b.sixPaths, false);
+    assert.equal(b.comboDash, false);
     assert.deepEqual(failures, []);
   }
 });
@@ -1204,6 +1244,57 @@ test('both WebSocket peers see double taps before a homing dash and a zigzag ret
 });
 
 for (const owner of [0, 1]) {
+  test('one M+K follows Minato’s S+U escape online in seat ' + owner, async (t) => {
+    const peers = await pair(t, owner ? 0 : 4);
+    peers[1].session.rival = owner ? 4 : 0;
+    await start(peers, 1);
+    for (const {
+      games: [b],
+    } of peers) {
+      b.intro = 0;
+      b.p[0].x = b.p[0].lastX = -65;
+      b.p[1].x = b.p[1].lastX = 65;
+      b.p[owner].energy = 100;
+      b.anchors.push({
+        owner: b.p[1 - owner],
+        x: owner ? 920 : -920,
+        z: 500,
+        born: 0,
+        life: 1200,
+      });
+    }
+    let priorHealth;
+    await throughSecondCheckpoint(peers, (seat, frame) => {
+      const {
+        keyboard,
+        games: [b],
+      } = peers[seat];
+      const fighter = b.p[seat];
+      const chord = (...keys) => {
+        for (const key of keys) keyboard.down(key, fighter, key, frame);
+        for (const key of keys) keyboard.up(key);
+      };
+      if (seat === owner) {
+        if ([0, 8, 16, 24, 42].includes(frame)) chord('KeyJ');
+        if (frame === 41) {
+          priorHealth = b.p[1 - owner].hp;
+          assert.ok(priorHealth < 100);
+          chord('KeyM', 'KeyK');
+        }
+      } else if (frame === 41) chord('KeyS', 'KeyU');
+      const input = keyboard.read(1, frame);
+      if (frame === 41) assert.equal(input.press, seat === owner ? 'chakraDash' : 'groundWarp');
+      return input;
+    });
+    for (const {
+      games: [b],
+    } of peers) {
+      assert.equal(b.anchors.length, 0);
+      assert.ok(b.p[owner].z > 300);
+      assert.ok(b.p[1 - owner].hp < priorHealth);
+    }
+  });
+
   test('a real S+U tap breaks Obito’s combo online in seat ' + owner, async (t) => {
     const peers = await pair(t, owner ? 4 : 5);
     peers[1].session.rival = owner ? 5 : 4;

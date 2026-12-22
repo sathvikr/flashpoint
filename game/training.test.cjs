@@ -180,8 +180,8 @@ test('the guide and training timeline distinguish a lock-on dash from retreat', 
   const { guides, practice, labels, battle } = training();
   const pad = guides.at(-1);
   for (const [press, p1, p2, controller, title] of [
-    ['chakraDash', 'M M K', '7 7 2', 'LB LB A', 'HOMING DASH'],
-    ['chakraRetreat', 'M M S+K', '7 7 ↓+2', 'LB LB ↓+A', 'RETREAT'],
+    ['chakraDash', 'M+K', '7+2', 'LB+A', 'HOMING DASH'],
+    ['chakraRetreat', 'M+S+K', '7+↓+2', 'LB+↓+A', 'RETREAT'],
   ]) {
     assert.ok(guides[0].rows.some(([, one, two]) => one === p1 && two === p2));
     assert.ok(pad.rows.some(([, one, two]) => one === p1 && two === controller));

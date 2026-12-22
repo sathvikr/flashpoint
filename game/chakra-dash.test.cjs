@@ -36,8 +36,6 @@ function arena(id, seat = 0, x = 600, z = 350) {
     controls.up(map[i]);
   };
   function start(...directions) {
-    tap(11);
-    tick();
     directions.forEach(down);
     down(11);
     tick();
@@ -114,7 +112,7 @@ test('a dash needs ten meter and cannot fire later after a refused input', () =>
   }
 });
 
-test('M then K still jumps and a normal L after interruption keeps its original range', () => {
+test('K after the tap window jumps and a normal L after interruption keeps its original range', () => {
   const { f, start, tick, tap, gap } = arena(2);
   start();
   f.set('hit');
@@ -126,6 +124,7 @@ test('M then K still jumps and a normal L after interruption keeps its original 
   for (let t = 0; t < 12; t++) tick();
   assert.ok(Math.abs(before - gap() - 484) < 1);
   tap(11);
+  for (let t = 0; t < 25; t++) tick();
   tap(5);
   tick();
   assert.equal(f.mode, 'jump');

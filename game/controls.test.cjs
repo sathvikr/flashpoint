@@ -33,6 +33,97 @@ test('short movement, strafe and guard taps survive until sampled exactly once',
     check(control);
   }
 });
+test('one charge and jump chase from a combo on either keyboard unless down is held', () => {
+  for (const p of setup().controls) {
+    const [left, right, up, down, , jump, , , , , , charge] = p.bindings;
+    for (let id = 0; id < 6; id++) {
+      const actor = { id, mode: 'chain', move: [1, 2, 3] };
+      for (const directions of [[], [left], [up], [right, up], [down], [left, down]]) {
+        for (const release of [false, true]) {
+          p.clear();
+          p.down(charge, actor, charge, 10);
+          if (release) p.up(charge);
+          const now = release ? 34 : 100;
+          assert.equal(p.read(1, now).chargeReady, undefined);
+          for (const code of directions) p.down(code, actor, code, now);
+          p.down(jump, actor, jump, now);
+          p.up(down);
+          const expected = directions.includes(down) ? 'chakraRetreat' : 'chakraDash';
+          assert.equal(p.read(-1, now).press, expected);
+          assert.equal(p.read(-1, now + 1).press, '');
+          p.up(jump);
+          p.up(charge);
+          p.down(jump, actor, jump, now + 2);
+          assert.equal(p.read(1, now + 2).press, 'jump');
+        }
+      }
+    }
+  }
+});
+test('one fresh jump edge per dash and no queued jab ahead of the cancel', () => {
+  const p = setup().controls[0];
+  const actor = { id: 3, mode: 'jab', move: [1, 2, 3] };
+  p.down('KeyJ', actor);
+  p.up('KeyJ');
+  p.down('KeyM', actor);
+  p.down('KeyK', actor);
+  check(p, { charge: true, press: 'chakraDash' });
+  p.down('KeyK', actor);
+  check(p, { charge: true });
+  p.up('KeyK');
+  p.down('KeyK', actor);
+  check(p, { charge: true, press: 'chakraDash' });
+  p.up('KeyK');
+  p.up('KeyM');
+  check(p);
+});
+test('simultaneous jump and charge resolve in either key order until the first input sample', () => {
+  for (const p of setup().controls) {
+    const [, , , down, , jump, , , , , , charge] = p.bindings;
+    for (const reverse of [false, true]) {
+      p.clear();
+      if (reverse) p.down(down, 5);
+      p.down(jump, 5);
+      p.down(charge, 5);
+      assert.equal(p.read().press, reverse ? 'chakraRetreat' : 'chakraDash');
+      p.up(jump);
+      p.up(charge);
+      p.down(jump, 5);
+      assert.equal(p.read().press, 'jump');
+      p.down(charge, 5);
+      assert.equal(p.read().press, '');
+    }
+  }
+});
+test('expired or cancelled single charge taps leave jump alone', () => {
+  const p = setup().controls[0];
+  for (const stop of ['late', 'jab', 'guard', 'clear', 'discardActions']) {
+    p.clear();
+    p.down('KeyM', 0);
+    p.up('KeyM');
+    if (stop === 'jab') p.down('KeyJ', 0);
+    if (stop === 'guard') {
+      p.down('KeyE', 0);
+      p.up('KeyE');
+    }
+    if (stop === 'clear' || stop === 'discardActions') p[stop]();
+    p.read();
+    p.down('KeyK', 0, 'KeyK', stop === 'late' ? 25 : 1);
+    assert.equal(p.read().press, 'jump', stop);
+  }
+});
+test('gamepads can dash with one shoulder button and jump on the same poll', () => {
+  const { controls, pads } = setup();
+  const poll = () =>
+    pads.poll([pad(0, [4, 0], -0.8, -0.8), pad(1, [4, 0], 0.8, 0.8)], true, true, (k, src) => {
+      for (const p of controls) p.down(k, 1, src);
+    });
+  poll();
+  check(controls[0], { charge: true, dir: -1, depth: -1, press: 'chakraDash' });
+  check(controls[1], { charge: true, dir: 1, depth: 1, press: 'chakraRetreat' });
+  poll();
+  for (const p of controls) assert.equal(p.read().press, '');
+});
 test('double charge then jump locks on for every fighter unless down is held at jump', () => {
   const { controls } = setup();
   for (const [seat, p] of controls.entries()) {
@@ -51,6 +142,7 @@ test('double charge then jump locks on for every fighter unless down is held at 
         p.up(down);
         const expected = directions.includes(down) ? 'chakraRetreat' : 'chakraDash';
         assert.equal(p.read(-1).press, expected);
+        p.up(charge);
         p.down(jump, id, jump, 59);
         assert.equal(p.read().press, 'jump');
       }
@@ -81,10 +173,10 @@ test('only the second charge edge lights the dash window, including after key up
   }
 });
 
-test('held charge, stale taps and interrupted sequences leave jump alone', () => {
+test('legacy rooms require two charge taps for a dash', () => {
   const p = setup().controls[0];
   const charge = (t) => p.down('KeyM', 0, 'KeyM', t);
-  for (const stop of ['held', 'long', 'late', 'jab', 'guard', 'clear', 'discardActions']) {
+  for (const stop of ['held', 'long', 'late', 'jab', 'guard', 'clear', 'discardActions', 'ok']) {
     p.clear();
     charge(0);
     if (stop !== 'held') p.up('KeyM');
@@ -97,8 +189,8 @@ test('held charge, stale taps and interrupted sequences leave jump alone', () =>
     }
     if (stop === 'clear' || stop === 'discardActions') p[stop]();
     p.read();
-    p.down('KeyK', 0, 'KeyK', second + (stop === 'late' ? 25 : 1));
-    assert.equal(p.read().press, 'jump', stop);
+    p.down('KeyK', 0, 'KeyK', second + (stop === 'late' ? 25 : 1), 1, true, true, true, false);
+    assert.equal(p.read().press, stop === 'ok' ? 'chakraDash' : 'jump', stop);
   }
 });
 test('gamepad accepts a simultaneous second shoulder press and jump, including stick down', () => {

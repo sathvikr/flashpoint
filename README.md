@@ -1,8 +1,21 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.28 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.29 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi, orange-mask Obito and Six Paths Madara. Play against the CPU, practice in Training or challenge a friend locally or online.
+
+## Combo restarts in 3.29
+
+Press **M+K** after a melee hit or a blocked strike to dash back in and clear fatigue before you get tired. Tap **J** during the dash to restart the string as soon as you arrive. If the opponent teleports or swaps positions, the dash follows their new location.
+
+Try **J J J J → M+K → J J J**. Each restart costs 10 Chakra or 10 Ki, even during normal dash cooldown. Damage scaling still applies. Stun, knockdown and an active tired state still require recovery.
+
+| Move | Player 1 or online | Local Player 2 | Gamepad |
+| --- | --- | --- | --- |
+| Homing dash or combo restart | M+K | 7+2 | LB+A |
+| Zigzag retreat | M+S+K | 7+↓+2 | LB+↓+A |
+
+Hold charge and press jump, or tap charge once and press jump within 0.4 seconds. A, W and D won’t steer the dash. Both players need **3.29 or later** online. Against 3.26–3.28, tap charge twice before jump and expect the earlier fatigue rules.
 
 ## Signature grabs and Madara’s Susanoo in 3.28
 
@@ -18,16 +31,9 @@ Double-tap **M** for a brighter aura and two expanding rings. The cue stays visi
 
 Press **S+K** during that window to cut left and right four times on the way to the back boundary. When you're backed up against a wall, the route turns along it. Both players need **3.27 or later** for this online. A match with 3.26 keeps the short straight retreat and single charge effect.
 
-## Homing dash and retreat controls
+## Charged dashes in 3.26
 
-Tap **M twice**, then press **K** to chase your opponent into striking range. Hold **S** as you press **K** to dash away. A, W and D won't steer either move. Allow up to 0.4 seconds between taps. You can keep the second M held.
-
-| Move | Player 1 or online | Local Player 2 | Gamepad |
-| --- | --- | --- | --- |
-| Homing dash | M M K | 7 7 2 | LB LB A |
-| Zigzag retreat | M M S+K | 7 7 ↓+2 | LB LB ↓+A |
-
-Each costs 10 Chakra or 10 Ki for Whis. The regular L dash and S+L retreat remain free. Madara’s **Almighty Push** now recharges in **one second**. Both players need **3.26 or later** online. In a room with 3.25, K jumps and Push still takes four seconds.
+Both charged dashes cost 10 Chakra or 10 Ki for Whis. The regular L dash and S+L retreat remain free. Madara’s **Almighty Push** now recharges in **one second**. Both players need **3.26 or later** online. In a room with 3.25, K jumps and Push still takes four seconds.
 
 ## Madara in 3.25
 
@@ -167,7 +173,7 @@ Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** fir
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.28
+## Cypress Falls playtest 3.29
 
 Choose Cypress Falls or Fire Court in the Arena row. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -200,7 +206,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.28 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.29 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -222,7 +228,7 @@ Both online players use the same keys. The [play guide](Play-Guide.txt) covers l
 | Grab | E+J |
 | Guard dash as Minato or Sasuke | Hold E, then press W, A, S or D |
 | Charge while moving or standing | Hold M |
-| Homing dash / Zigzag retreat | M M K / M M S+K |
+| Homing dash / Zigzag retreat | M+K / M+S+K |
 | Break Tsukuyomi as Sasuke | Tap Q while trapped |
 | Attack, jump, dash | J, K, L |
 | Technique, special, assist | U, I, O |
@@ -243,7 +249,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.28 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.29 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

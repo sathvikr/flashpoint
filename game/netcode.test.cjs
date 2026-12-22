@@ -864,6 +864,71 @@ test('late double taps replay the ready aura and both dashes once with movement 
   assert.ok(closest < 500 && battle.distance(...battle.p) > closest + 200);
 });
 
+test('late M+K restarts a long string and follows a simultaneous Minato escape in either seat', () => {
+  for (const owner of [0, 1]) {
+    for (const escape of [false, true]) {
+      let eightHits = false,
+        rushed = false,
+        renewed = false,
+        beforeDash;
+      const { battle } = play(
+        owner ? 0 : 4,
+        (b) => {
+          b.intro = 0;
+          b.score = [1, 1];
+          b.clock = 200;
+          b.p[0].x = b.p[0].lastX = -65;
+          b.p[1].x = b.p[1].lastX = 65;
+          b.p[owner].energy = 100;
+          if (escape) {
+            b.anchors.push({
+              owner: b.p[1 - owner],
+              x: owner ? 920 : -920,
+              z: 500,
+              born: 0,
+              life: 1200,
+            });
+          }
+        },
+        (seat, t) => {
+          // Reverse the fight axis during the eighth hit's freeze. A predicted
+          // close-range restart must replay as a chase once the warp arrives.
+          if (seat !== owner)
+            return { walk: true, press: escape && t === 89 ? 'groundWarp' : '', charge: t === 148 };
+          return {
+            walk: true,
+            charge: t === 89,
+            press: t === 89 ? 'chakraDash' : (t <= 80 && t % 8 === 0) || t === 90 ? 'jab' : '',
+          };
+        },
+        owner ? 4 : 0,
+        (b) => {
+          const attacker = b.p[owner];
+          const rival = b.p[1 - owner];
+          assert.notEqual(attacker.mode, 'tired');
+          if (attacker.pressure === 8 && b.stop) {
+            eightHits = true;
+            beforeDash = rival.hp;
+          }
+          if (attacker.chakraRush > 0) {
+            assert.equal(attacker.energy, 90);
+            assert.ok(!attacker.pressure);
+            rushed = true;
+          }
+          if (rushed && attacker.mode === 'jab' && rival.hp < beforeDash) {
+            assert.equal(attacker.pressure, 1);
+            assert.ok(b.distance(...b.p) < 200);
+            renewed = true;
+          }
+        },
+      );
+      assert.ok(eightHits && rushed && renewed, 'seat ' + owner + ', escape ' + escape);
+      assert.equal(battle.anchors.length, 0);
+      if (escape) assert.ok(battle.p[owner].z > 300);
+    }
+  }
+});
+
 test('Q preserves every held state, keeps earlier Sasuke codes stable and never repeats on prediction', () => {
   const { battle, NetMatch } = page(3, 2);
   const match = new NetMatch({ battle, seed, seat: 0, fail: assert.fail });
