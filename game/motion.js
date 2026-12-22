@@ -818,7 +818,10 @@
   // Resolve the shortest turn in world space. A retreat has its own
   // heading. Attacks and idle stance reacquire the opponent independently.
   function turnRoot(body, f, b, dt, reset) {
-    const axis = f.mode === 'super' && f.id === 1 && f.aim ? f.aim : (f.axis ?? b.axis);
+    const locked =
+      (f.mode === 'super' && f.id === 1) ||
+      (b.sixPaths && f.mode === 'barrage' && f.id === 5 && f.t >= 14);
+    const axis = locked && f.aim ? f.aim : (f.axis ?? b.axis);
     const stagger = (f.mode === 'down' || f.mode === 'hit') && f.reaction;
     const travel = f.mode === 'dash' && !f.tagged && f.travelYaw != null;
     const target = stagger
@@ -826,14 +829,15 @@
       : travel
         ? f.travelYaw
         : atan2(axis.x * f.face, axis.z * f.face);
-    // Minato reappears facing the back of the caught fighter. Turn him
-    // during the flash itself, leaving the target looking at the old spot.
+    // Turn during the flash or crow swarm while the target still
+    // looks at the spot where their opponent disappeared.
     const crossed = f.mode === 'caught' && f.throwCrossed;
     const delta = target + (crossed ? PI : 0) - body.rotation.y;
     const angle = atan2(sin(delta), cos(delta));
     const dashing = f.mode === 'dash' || (f.mode === 'guardDash' && f.stepLane?.arc);
     const rate = stagger ? 0.27 : dashing ? 0.84 : f.move ? 0.67 : 0.53;
-    const snap = reset || f.hidden || (!f.id && f.mode === 'throw' && f.t >= 18 && f.t < 22);
+    const crosses = !f.id || (b.sixPaths && f.id === 3);
+    const snap = reset || f.hidden || (crosses && f.mode === 'throw' && f.t >= 18 && f.t < 22);
     const amount = snap ? 1 : 1 - Math.exp(-rate * dt);
     const travelLimit = snap || f.move || f.mode === 'dash' ? PI : 0.472 * dt;
     const step = clamp(angle * amount, -travelLimit, travelLimit);
@@ -2102,9 +2106,91 @@
     }
   }
 
-  // All five starts have the same ten-tick tell. Only a confirmed grab
+  // Only the battle moves the two roots. These gestures drive the effect
+  // anchors on the wrists and keep the victim aligned with each grab.
+  function specialGrabPose(p, id, reach, t) {
+    if (id === 2) {
+      // Lift with the spectral hand, then close the fingers in two beats.
+      const lift = ease(9, 23, t);
+      const crush = ease(21, 30, t);
+      const squeeze = ease(38, 43, t);
+      p.stamp = p.strike = reach;
+      p.openHand = 0.44 + 0.56 * reach - 0.83 * crush - 0.17 * squeeze;
+      p.heightTarget = 1.28 + 0.26 * lift - 0.2 * crush - 0.26 * squeeze;
+      p.turn += 0.22 * lift - 0.17 * squeeze;
+      p.pitch -= 0.23 * reach + 0.24 * lift - 0.16 * crush - 0.23 * squeeze;
+      p.head += 0.16 * crush + 0.15 * squeeze;
+      p.height += 0.1 * lift - 0.075 * squeeze;
+      p.drive -= 0.16 * lift - 0.12 * squeeze;
+      p.right[0] -= 0.67 * reach - 0.19 * squeeze;
+      p.staff = -1.84 - 0.29 * lift + 0.16 * squeeze;
+    } else if (id === 3) {
+      // Hold the seal as the crows disperse. Re-form low behind the rival
+      // with the striking arm drawn back, then cut across their shoulder.
+      const vanish = ease(5, 13, t);
+      const coil = ease(15, 35, t);
+      const cut = ease(37, 44, t);
+      p.seal = reach * (1 - vanish);
+      p.sealHeight = 0.14;
+      p.pitch = 0.17 - 0.14 * reach + 0.43 * coil + 0.1 * cut;
+      p.turn = -0.21 + 0.97 * coil - 1.79 * cut;
+      p.waist = 0.56 * p.turn;
+      p.roll = -0.19 * coil + 0.41 * cut;
+      p.drive = -0.12 * coil + 0.3 * cut;
+      p.height += 0.14 * reach - 0.22 * coil + 0.086 * cut;
+      p.head = 0.14 * reach - 0.23 * coil + 0.13 * cut;
+      p.left = [-0.61 + 1.3 * coil - 2.65 * cut, -1.57 + 1.37 * cut, 0.49, 0.31 - 0.49 * cut];
+      p.right = [-0.31 - 0.97 * coil + 2.23 * cut, -1.28 + 0.67 * cut, -0.64, 0.38];
+      p.strike = cut;
+      p.cutOffset = 0.25 - 0.46 * ease(39, 46, t);
+      p.heightTarget = 1.4 - 0.31 * cut;
+      p.stepL[1] = 0.145 * sin(PI * ease(30, 43, t));
+    } else if (id === 4) {
+      // The taut chain follows the right wrist up over the shoulder.
+      // Lead the downward whip with the hips, then snap the wrist last.
+      const yank = ease(9, 23, t);
+      const lift = ease(16, 29, t);
+      const drive = ease(29, 38, t);
+      const slam = ease(32, 40, t);
+      p.strike = reach * (1 - yank);
+      p.turn += -1.17 * yank + 1.35 * slam;
+      p.waist += -0.64 * yank + 0.81 * drive;
+      p.pitch += -0.61 * yank + 0.92 * drive;
+      p.height += 0.11 * lift - 0.21 * drive;
+      p.drive += -0.27 * yank + 0.32 * drive;
+      p.head += 0.08 * lift + 0.48 * slam;
+      p.right[0] += 1.63 * yank - 2.68 * lift + 1.17 * slam;
+      p.right[1] += -1.46 * yank + 1.04 * lift + 0.46 * slam;
+      p.right[2] -= 0.53 * yank - 0.58 * slam;
+      p.wrist = [-0.1 - 0.51 * lift + 1.29 * ease(36, 41, t), 0, 0];
+      p.left = [0.24 - 1.65 * yank + 2.65 * slam, -0.79, 0.85, -0.33];
+      p.stepL[1] += 0.16 * sin(PI * ease(22, 37, t));
+    } else {
+      // Draw the open palm in towards the chest as the victim accelerates.
+      // Hold them aloft, then thrust the heel of the palm forward.
+      const pull = ease(3, 18, t);
+      const brace = ease(24, 38, t);
+      const blast = ease(38, 44, t);
+      const draw = pull - blast;
+      p.openHand = 0.71 + 0.29 * reach - 0.66 * draw;
+      p.stamp = p.strike = reach - 0.84 * draw;
+      p.left[0] += 1.52 * draw;
+      p.left[1] -= 1.96 * draw;
+      p.turn += 0.56 * draw - 0.23 * blast;
+      p.waist += 0.29 * draw - 0.13 * blast;
+      p.pitch -= 0.24 * reach + 0.26 * draw - 0.19 * blast;
+      p.height += 0.09 * reach + 0.04 * pull - 0.12 * brace;
+      p.drive -= 0.27 * draw - 0.05 * blast;
+      p.head += 0.12 * reach + 0.14 * blast;
+      p.right = [-0.1 + 0.37 * reach + 0.28 * blast, -1.21, -0.56, 0.22];
+      p.staff = -0.05 - 0.35 * reach + 0.28 * pull - 0.65 * blast;
+      p.bank = 0.12 + 0.26 * blast;
+    }
+  }
+
+  // All starts have the same ten-tick tell. Only a confirmed grab
   // continues into the throw. Keep the reaching pose through the handoff.
-  function grabPose(p, f, t) {
+  function grabPose(p, f, t, sixPaths) {
     const connected = f.mode === 'throw';
     const start = connected ? GRAB_CONTACT : t;
     const age = connected ? t : 0;
@@ -2136,6 +2222,11 @@
     p.leftHit = !right;
     p.staff = minato ? 0.14 + 1.46 * grasp : whis ? -0.42 : -1.88;
     p.bank = whis ? -0.37 : 0.52;
+    if (sixPaths && !minato && !whis) {
+      if (!connected) p.recover = ease(12, GRAB_END - 1, start);
+      specialGrabPose(p, f.id, grasp * (1 - ease(10, 19, start)), age);
+      return;
+    }
     if (!connected) {
       p.recover = ease(12, GRAB_END - 1, start);
       p.strike *= 1 - ease(10, 17, start);
@@ -2271,7 +2362,63 @@
     }
   }
 
-  function caughtPose(p, f, t) {
+  function specialCaughtPose(p, f, t, recoil) {
+    if (f.thrower === 2) {
+      // Keep the ribs centered in the Susanoo fist as both knees fold.
+      const lift = ease(9, 23, t);
+      const crush = ease(21, 30, t);
+      const squeeze = ease(38, 43, t);
+      p.pitch = 0.07 - 0.24 * recoil + 0.31 * crush + 0.21 * squeeze;
+      p.head = 0.13 - 0.27 * lift + 0.58 * crush + 0.41 * squeeze;
+      p.height -= 0.088 * crush + 0.063 * squeeze;
+      p.drive = -0.091 * crush - 0.044 * squeeze;
+      p.stepL = [0.22, 0.17 * lift + 0.17 * crush, 0.13];
+      p.stepR = [-0.19 + 0.28 * crush, 0.09 * lift + 0.1 * crush, -0.12];
+      p.left[2] += 0.88 * lift - 0.37 * crush;
+      p.right[2] -= 0.76 * lift - 0.24 * crush;
+    } else if (f.thrower === 3) {
+      const shield = ease(4, 14, t) * (1 - ease(25, 35, t));
+      const turn = f.throwCrossed ? ease(19, 39, t) : 0;
+      const cut = ease(40, 45, t);
+      p.turn += 0.93 * turn - 1.23 * cut;
+      p.waist += 0.46 * turn - 0.51 * cut;
+      p.gaze = 1.84 * turn - 1.65 * cut;
+      p.height -= 0.13 * shield;
+      p.pitch += 0.38 * shield + 1.14 * cut;
+      p.roll += 0.18 * shield - 0.39 * cut;
+      p.head += 0.47 * shield + 0.74 * cut;
+      p.left[0] -= 1.37 * shield;
+      p.left[1] -= 0.91 * shield;
+      p.right[0] -= 1.1 * shield;
+      p.right[1] -= 1.32 * shield;
+    } else if (f.thrower === 4) {
+      const tug = sin(PI * ease(10, 24, t));
+      const lift = ease(13, 26, t);
+      const slam = ease(32, 40, t);
+      const rebound = sin(PI * ease(40, 46, t));
+      p.height -= 0.41 * slam - 0.081 * rebound;
+      p.pitch = 0.52 * tug - 0.61 * lift + 1.53 * slam - 0.27 * rebound;
+      p.head = 0.39 * tug - 0.53 * lift + 1.52 * slam - 0.44 * rebound;
+      p.roll -= 0.27 * lift;
+      p.stepL = [0.31, 0.32 * lift - 0.3 * slam, 0.14];
+      p.stepR = [-0.37, 0.16 * (lift - slam), -0.21];
+      p.left[0] -= 0.62 * slam;
+      p.right[0] -= 1.2 * slam;
+    } else {
+      const drag = ease(1, 10, t) * (1 - ease(12, 22, t));
+      const hang = ease(7, 21, t);
+      const blast = ease(39, 45, t);
+      p.pitch += 0.61 * drag - 0.24 * hang;
+      p.head += 0.53 * drag - 0.32 * hang;
+      p.roll -= 0.31 * drag;
+      p.left[0] += 0.86 * drag - 0.91 * hang;
+      p.right[0] += 0.64 * drag;
+      p.stepL = [0.16 - 0.55 * drag + 0.22 * blast, 0.12 * hang, 0.14];
+      p.stepR = [-0.24 - 0.33 * drag + 0.27 * blast, 0.19 * drag + 0.08 * hang, -0.14];
+    }
+  }
+
+  function caughtPose(p, f, t, sixPaths) {
     const id = f.thrower;
     const recoil = ease(0, 4, t) * (1 - ease(4, 14, t));
     const anticipation = ease(2, 26, t);
@@ -2285,6 +2432,7 @@
     p.right = [-0.32 + 0.65 * anticipation, -0.75, -0.64 - 0.43 * jolt, 0.32];
     p.staff = f.id === 1 ? -0.4 : f.id === 2 ? -1.92 : 2.23;
     p.bank = 0.58;
+    if (sixPaths && id >= 2) return specialCaughtPose(p, f, t, recoil);
     if (!id) {
       const lookBack = f.throwCrossed ? ease(18, 40, t) : 0;
       p.waist += 0.22 * lookBack;
@@ -2532,6 +2680,55 @@
   }
   // Madara keeps the ring staff in his right hand. The free hand casts
   // from a low guard and follows the eyes through the impact.
+  function sageFinisher(p, sword, wind, t) {
+    // The free hand conducts the Susanoo blade. Step into the cleave
+    // before the arm follows through, keeping the staff clear behind.
+    if (sword) {
+      const raise = ease(0, 16, t);
+      const plant = ease(12, 22, t);
+      const cleave = ease(16, 25, t);
+      const settle = ease(25, 34, t);
+      p.turn = -0.24 + 0.67 * wind + 0.37 * raise - 1.68 * cleave;
+      p.waist = -0.15 + 0.54 * wind - 0.83 * plant;
+      p.height -= 0.12 * wind - 0.12 * raise + 0.26 * plant - 0.063 * settle;
+      p.pitch += 0.14 * wind - 0.35 * raise + 0.96 * cleave - 0.21 * settle;
+      p.roll += 0.19 * raise - 0.43 * cleave;
+      p.drive = -0.13 * wind + 0.28 * plant;
+      p.head = 0.14 * wind - 0.32 * raise + 0.57 * cleave - 0.26 * settle;
+      p.left = [
+        -0.07 - 0.89 * wind - 1.84 * raise + 1.83 * cleave,
+        -0.48 - 1.01 * wind + 0.97 * raise + 0.36 * cleave,
+        0.29 + 0.39 * wind - 0.42 * cleave,
+        0.25 - 0.51 * cleave,
+      ];
+      p.right = [-0.065 + 0.57 * cleave, -1.36 + 0.73 * cleave, -0.65, 0.25];
+      p.stepL = [0.113 + 0.32 * plant, 0.18 * sin(PI * plant), 0.13];
+      p.stepR[0] -= 0.21 * wind;
+      p.staff -= 0.23 * wind + 0.84 * cleave;
+      p.bank += 0.58 * cleave;
+      p.recover = ease(31, 52, t);
+      return;
+    }
+
+    // Three downbeats. Only the third commits Madara's full weight.
+    const drop = (at) => ease(at - 7, at, t) * (1 - ease(at + 1, at + 6, t));
+    const last = ease(47, 54, t);
+    const strike = 0.64 * drop(28) + 0.78 * drop(41) + last;
+    p.height -= 0.2 * strike;
+    p.pitch -= 0.16 * wind - 0.61 * strike;
+    p.turn += 0.27 * wind - 0.74 * strike;
+    p.waist += 0.12 * wind - 0.36 * strike;
+    p.left = [-0.07 - 2.74 * wind + 2.15 * strike, -0.48 + 0.24 * wind, 0.34, -0.13];
+    p.openHand = 0.71 + (0.29 * wind - 0.69 * strike) * (1 - ease(58, 79, t));
+    p.drive = 0.16 * strike;
+    p.right[0] += 0.33 * wind + 0.31 * strike;
+    p.stepL[0] += 0.19 * wind + 0.14 * last;
+    p.stepR[0] -= 0.16 * wind;
+    p.staff -= 0.21 * wind + 0.38 * strike;
+    p.head = -0.34 * wind + 0.53 * strike;
+    p.recover = ease(58, 79, t);
+  }
+
   function sagePose(p, f, b, clock, t) {
     const m = f.mode,
       wave = sin(clock.seconds * 2.25);
@@ -2596,6 +2793,10 @@
       return true;
     }
     const wind = b.cut ? ease(0.08, 0.79, clock.charge) : 1;
+    if (b.sixPaths && (m === 'barrage' || m === 'nova')) {
+      sageFinisher(p, m === 'barrage', wind, t);
+      return true;
+    }
     const release = ease(f.contactTick - (m === 'nova' ? 12 : 6), f.contactTick, t);
     const follow = ease(f.contactTick, f.contactTick + 7, t);
     p.recover = ease(f.move[1] + 2, f.move[2] - 1, t);
@@ -2719,11 +2920,11 @@
       return p;
     }
     if (state === 'grab' || state === 'throw') {
-      grabPose(p, f, t);
+      grabPose(p, f, t, b.sixPaths);
       return p;
     }
     if (state === 'caught') {
-      caughtPose(p, f, t);
+      caughtPose(p, f, t, b.sixPaths);
       return p;
     }
     if (state === 'tired') {
@@ -3314,7 +3515,7 @@
         }
       }
     }
-    r.updateCloth(seconds, f, p.seal);
+    r.updateCloth(seconds, f, p.seal, p.openHand);
     r.root.updateMatrixWorld(true);
   };
 })(THREE);

@@ -541,13 +541,13 @@ const guides = [
       ['Defend  ·  hold while moving', 'E', '0'],
       ['Guard dash  ·  Minato, Sasuke or ' + names[5], 'E then WASD', '0 then Arrows'],
       ['Grab  ·  beats normal guards up close', 'E+J', '0+1'],
-      ['Charge  ·  hold while moving or standing', 'M', '7'],
+      ['Charge  ·  double-tap for a dash aura', 'M', '7'],
       ['Attack  ·  tap as each strike lands', 'J', '1'],
       ['Launcher / heavy strike', 'W+J / S+J', '↑+1 / ↓+1'],
       ['Jump  ·  tap again in the air', 'K', '2'],
       ['Dash / Retreat  ·  aim with left or right', 'L / S+L', '3 / ↓+3'],
       ['Homing dash  ·  10 Chakra or Ki', 'M M K', '7 7 2'],
-      ['Retreat  ·  10 Chakra or Ki', 'M M S+K', '7 7 ↓+2'],
+      ['Zigzag retreat  ·  10 Chakra or Ki', 'M M S+K', '7 7 ↓+2'],
       ['Technique  ·  varies by fighter', 'U', '4'],
       ['Special  ·  hold W or S for other moves', 'I', '5'],
       ['Echo assist  ·  recharges in 6 seconds', 'O', '6'],
@@ -633,6 +633,7 @@ const guides = [
   {
     heading: 'Sasuke Uchiha',
     rows: [
+      ['Susanoo Crush  ·  grab', 'E+J', '0+1', 'Lift your rival in a skeletal hand and squeeze.'],
       ['Lightning Shuriken', 'U', '4', 'Hit or miss, the blade stays down for 7 seconds.'],
       [
         `Universal Pull  ·  ${KI_COST.pull} Chakra`,
@@ -701,6 +702,12 @@ const guides = [
     heading: 'Itachi Uchiha',
     rows: [
       [
+        'Crow Ambush  ·  grab',
+        'E+J',
+        '0+1',
+        'Vanish into crows and strike from behind if there’s room.',
+      ],
+      [
         'Genjutsu  ·  hold  ·  1.5 Chakra per second',
         'E',
         '0',
@@ -741,6 +748,7 @@ const guides = [
   {
     heading: 'Obito Uchiha',
     rows: [
+      ['Chain Bind  ·  grab', 'E+J', '0+1', 'Reel in a rival from midrange and slam them down.'],
       [
         'Kamui  ·  hold  ·  1.5 Chakra per second',
         'E',
@@ -783,6 +791,12 @@ const guides = [
     heading: 'Madara Uchiha  ·  Six Paths',
     rows: [
       [
+        'Universal Pull  ·  grab',
+        'E+J',
+        '0+1',
+        'Drag a guarding rival into a point-blank palm blast.',
+      ],
+      [
         'Limbo  ·  25 Chakra',
         'W+U',
         '↑+4',
@@ -808,12 +822,17 @@ const guides = [
         'Sweep the arena with a widening wall of fire.',
       ],
       [
-        'Limbo Assault  ·  50 Chakra',
+        'Susanoo Cleave  ·  50 Chakra',
         'W+I',
         '↑+5',
-        'Rush in with three shadows. One stays back for Shift.',
+        'Bring down a giant blade. Aim locks before the swing.',
       ],
-      ['Heavenfall  ·  50 Chakra', 'S+I', '↓+5', 'Drop a meteor on your rival’s position.'],
+      [
+        'Triple Heavenfall  ·  50 Chakra',
+        'S+I',
+        '↓+5',
+        'Drop three meteors. Each ring marks a separate impact.',
+      ],
     ],
     tip: 'You and Sasuke can see the shadows. In Local Versus, both players see them only when Sasuke faces Madara.',
   },
@@ -963,7 +982,7 @@ const guides = [
       ['Jump or double jump', 'K', 'A'],
       ['Dash / Retreat', 'L / S+L', 'LT / ↓+LT'],
       ['Homing dash  ·  10 Chakra or Ki', 'M M K', 'LB LB A'],
-      ['Retreat  ·  10 Chakra or Ki', 'M M S+K', 'LB LB ↓+A'],
+      ['Zigzag retreat  ·  10 Chakra or Ki', 'M M S+K', 'LB LB ↓+A'],
       ['Seal or projectile', 'U', 'X'],
       ['Swap, warp or barrier', 'S+U', '↓+X'],
       ['Special', 'I', 'Y'],
@@ -1303,7 +1322,7 @@ function readControls(map, i) {
     control.discardActions();
     return { dir: 0, depth: 0, walk: true, press: '' };
   }
-  return control.read(heading(i));
+  return control.read(heading(i), t);
 }
 function tick() {
   t++;

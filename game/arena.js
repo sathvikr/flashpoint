@@ -575,6 +575,7 @@ const Stage = (() => {
       }
       body.visible =
         !(concealed && f === itachi) &&
+        !(f.grip && f.id === 3 && f.t >= 10 && f.t < 26) &&
         !f.hidden &&
         !f.flashStep &&
         (!f.riftEscape || !!b.solo) &&
@@ -812,7 +813,7 @@ function arena(b, sub = 0, clean = false) {
         'Rinnegan Barrage',
         'Tsukuyomi',
         null,
-        'Limbo Assault',
+        b.sixPaths ? 'Susanoo Cleave' : 'Limbo Assault',
       ],
       nova: [
         'Rasengan Drop',
@@ -820,7 +821,7 @@ function arena(b, sub = 0, clean = false) {
         'Genjutsu',
         'Susanoo',
         'Forest Eruption',
-        'Heavenfall',
+        b.sixPaths ? 'Triple Heavenfall' : 'Heavenfall',
       ],
       absorb: [null, null, null, null, 'Kamui Absorption'],
       susanoo: [null, null, 'Susanoo'],

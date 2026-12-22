@@ -57,6 +57,30 @@ test('double charge then jump locks on for every fighter unless down is held at 
     }
   }
 });
+test('only the second charge edge lights the dash window, including after key up', () => {
+  for (const p of setup().controls) {
+    const m = p.bindings[11];
+    p.down(m, 0, m, 11);
+    assert.equal(p.read(1, 11).chargeReady, undefined);
+    p.up(m);
+    p.down(m, 0, m, 20);
+    assert.equal(p.read(1, 20).chargeReady, true);
+    p.up(m);
+    const armed = p.read(1, 44);
+    assert.equal(armed.chargeReady, true);
+    assert.equal(armed.charge, false);
+    assert.equal(p.read(1, 45).chargeReady, undefined);
+    p.down(m, 0, m, 60);
+    p.up(m);
+    p.down(m, 0, m, 61);
+    assert.equal(p.read(1, 61).chargeReady, true);
+    p.down(p.bindings[5], 0, p.bindings[5], 62);
+    const used = p.read(1, 62);
+    assert.equal(used.press, 'chakraDash');
+    assert.equal(used.chargeReady, undefined);
+  }
+});
+
 test('held charge, stale taps and interrupted sequences leave jump alone', () => {
   const p = setup().controls[0];
   const charge = (t) => p.down('KeyM', 0, 'KeyM', t);

@@ -18,7 +18,7 @@ for (const name of ['three.min', 'battle', 'rig', 'motion', 'direction']) {
 }
 const Battle = vm.runInContext('Battle', runtime);
 const { THREE, makeDirector, makeFighter3D, poseFighter } = runtime;
-const rigs = [0, 1, 2, 3, 4].map((id) => {
+const rigs = [0, 1, 2, 3, 4, 5].map((id) => {
   const r = makeFighter3D(id);
   r.root.scale.setScalar(id === 1 ? 1.08 : 1);
   r.updateCloth = () => {};
@@ -39,10 +39,11 @@ function point(id) {
   if (id === 2) return new V(0, -0.177, 0).applyMatrix4(r.sword.matrixWorld);
   return r.bones[id === 3 ? 'handL' : 'handR'].getWorldPosition(new V());
 }
-function simulate(id, seat, getShot, distance = 155) {
+function simulate(id, seat, getShot, distance = 155, current = false) {
   const target = id === 0 ? 2 : 0;
   const b = new Battle(3, seat ? target : id, 1, true, seat ? id : target);
   b.time = 203;
+  b.sixPaths = current;
   b.intro = 0;
   b.localSeat = seat;
   const f = b.p[seat],
@@ -80,7 +81,7 @@ function simulate(id, seat, getShot, distance = 155) {
 }
 // A successful throw moves onto a single shared animation clock.
 for (const seat of [0, 1]) {
-  test('P' + (seat + 1) + ' keeps the throw in frame and connects every finisher', () => {
+  test('P' + (seat + 1) + ' keeps legacy throws in frame and connects every finisher', () => {
     for (const id of [0, 1, 2, 3, 4]) {
       const lens = [];
       simulate(id, seat, ({ f, r, rig, rival, camera, t, move, angle }) => {
@@ -120,6 +121,39 @@ for (const seat of [0, 1]) {
   });
 }
 
+for (const seat of [0, 1]) {
+  test('P' + (seat + 1) + ' frames the signature grabs from the edge of each reach', () => {
+    for (const [id, distance] of [
+      [2, 200],
+      [3, 200],
+      [4, 365],
+      [5, 625],
+    ]) {
+      let frames = 0;
+      simulate(
+        id,
+        seat,
+        ({ f, rig, rival, camera, t, move, angle }) => {
+          if (f.mode !== 'throw') return;
+          frames++;
+          const label = 'fighter ' + id + ' at ' + t;
+          assert.ok(move < 0.88 && angle < 0.2, label + ' jumped ' + move + ' angle ' + angle);
+          for (const actor of [rig, rival]) {
+            if (actor === rig && id === 3 && t >= 10 && t < 26) continue;
+            const head = actor.bones.head.getWorldPosition(new V()).project(camera);
+            assert.ok(
+              Math.abs(head.x) < 0.94 && Math.abs(head.y) < 0.92 && Math.abs(head.z) < 1,
+              label + ' head ' + head.toArray(),
+            );
+          }
+        },
+        distance,
+        true,
+      );
+      assert.equal(frames, 46);
+    }
+  });
+}
 test('missed kunai returns to the wrist and never starts a close-up', () => {
   let seen = 0;
   simulate(

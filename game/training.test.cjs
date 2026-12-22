@@ -226,6 +226,27 @@ test('selection, guide tabs and training names agree on Madara’s moves', () =>
   assert.match(JSON.stringify(guides[pages.indexOf('Escapes')]), /Limbo Shift/);
 });
 
+test('training shows each meteor separately and marks recovery after the last impact', () => {
+  const { practice, labels, battle } = training(5, 0);
+  battle.intro = 0;
+  battle.tick([{ press: 'nova', walk: true }, {}]);
+  const caster = battle.p[0];
+  assert.equal(caster.meteors.length, 3);
+  for (const [tick, text] of [
+    [25, 'Startup'],
+    [28, 'Impact 1/3'],
+    [36, 'Falling'],
+    [41, 'Impact 2/3'],
+    [54, 'Impact 3/3'],
+    [60, 'Recovery'],
+  ]) {
+    for (let i = 0; i < 100 && (caster.t < tick || battle.stop); i++) battle.tick([{}, {}]);
+    labels.length = 0;
+    practice.timeline();
+    assert.equal(labels.at(-1), text);
+  }
+});
+
 test('training timeline distinguishes grab startup, misses, contact and recovery', () => {
   const { practice, labels, battle } = training();
   const [f] = battle.p;

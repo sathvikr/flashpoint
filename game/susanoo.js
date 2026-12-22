@@ -2,15 +2,16 @@
 // Each guardian uses its fighter's attack clock, including freezes and rollbacks.
 // All geometry is in metres. The local X axis points along the attack.
 window.makeSusanoo = function (scene, rigs, camera, id = 2) {
-  const red = id === 3;
-  const other = red ? null : window.makeSusanoo(scene, rigs, camera, 3);
+  const red = id === 3,
+    blue = id === 5;
+  const other = blue ? null : window.makeSusanoo(scene, rigs, camera, red ? 5 : 3);
   const T = THREE,
     V = T.Vector3;
   const { sin, cos, atan2, PI, min, max } = Math,
     tau = PI * 2;
   const damp = (a, b, t) => T.MathUtils.smoothstep(t, a, b);
   const root = new T.Group();
-  root.name = red ? 'Susanoo • Totsuka' : 'Susanoo';
+  root.name = blue ? 'Susanoo • Madara' : red ? 'Susanoo • Totsuka' : 'Susanoo';
   scene.add(root);
   const { joint, basis, pad, tube, plate, joints, positions, tones, indices } =
     window.makeSpiritSculptor();
@@ -387,12 +388,25 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
         finger[2].rotation.z = -0.08 - 0.82 * amount;
       }
       thumb.rotation.set(0.79, 0.84 - 0.23 * curl, -0.33 - 0.59 * curl, 'YZX');
-      thumb2.rotation.y = -0.47 - 0.83 * curl;
-      thumb3.rotation.y = -0.43 - 0.14 * curl;
+      thumb2.rotation.set(0, -0.47 - 0.83 * curl, 0);
+      thumb3.rotation.set(0, -0.43 - 0.14 * curl, 0);
     }
-    return { upper, lower, hand, grasp };
+    // An opposing thumb and curved fingers enclose a chest-sized hollow.
+    // A normal fist would close through the target at the first knuckle.
+    function seize(curl) {
+      digits.forEach(([base, mid, tip], i) => {
+        const bend = damp(i * 0.045, 0.87 + i * 0.043, curl);
+        base.rotation.set(0, (1.5 - i) * (0.24 - 0.21 * bend), 0.07 - 1.36 * bend, 'YZX');
+        mid.rotation.z = -0.23 - 0.96 * bend;
+        tip.rotation.z = -0.13 - 0.08 * bend;
+      });
+      thumb.rotation.set(0.05, 0.68 - 0.31 * curl, -0.56 - 1.12 * curl, 'YZX');
+      thumb2.rotation.set(0, -0.38, 0.29 + 0.54 * curl);
+      thumb3.rotation.set(0, -0.16, 0.34 + 0.56 * curl);
+    }
+    return { upper, lower, hand, grasp, seize };
   }
-  const { upper, lower, hand, grasp } = buildArm(basis);
+  const { upper, lower, hand, grasp, seize } = buildArm(basis);
   const armSize = indices.length - armStart;
   const ward = buildArm(torso);
   // The flask and double-edged blade move with the striking hand, while
@@ -455,6 +469,191 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
           6,
         );
       }
+    }
+  }
+
+  if (blue) {
+    // Layered armour, swept helmet crests, greaves and split skirt give
+    // Madara a standing silhouette distinct from the other two guardians.
+    for (const s of [-1, 1]) {
+      const panel = (node, tone, points, depth) =>
+        plate(
+          node,
+          tone,
+          points.map(([x, y, z]) => [x * s, y, z]),
+          depth,
+          0.044,
+        );
+      panel(
+        face,
+        shell,
+        [
+          [0.37, 0.58, 0.29],
+          [0.93, 1.29, 0.08],
+          [0.85, 0.67, 0.23],
+          [0.63, 0.27, 0.42],
+        ],
+        0.17,
+      );
+      panel(
+        face,
+        bone,
+        [
+          [0.49, 0.43, 0.37],
+          [1.04, 0.88, 0.04],
+          [0.76, 0.24, 0.34],
+        ],
+        0.13,
+      );
+      tube(
+        face,
+        edge,
+        [
+          [s * 0.12, 0.41, 0.64, 0.015],
+          [s * 0.66, 0.55, 0.43, 0.018],
+          [s * 0.94, 1.24, 0.1, 0.002],
+        ],
+        7,
+      );
+      tube(torso, shade, [
+        [s * 0.49, 0.28, 0, 0.45],
+        [s * 0.76, -0.38, 0.18, 0.38],
+        [s * 0.81, -1.04, 0.09, 0.26],
+      ]);
+      pad(torso, ink, s * 0.81, -1.04, 0.24, 0.31, 0.16, 0.48);
+      panel(
+        torso,
+        shell,
+        [
+          [0.41, -0.31, 0.52],
+          [0.76, -0.18, 0.65],
+          [1.1, -0.34, 0.54],
+          [1.05, -0.96, 0.36],
+          [0.59, -1, 0.44],
+        ],
+        0.42,
+      );
+      for (let i = 0; i < 4; i++) {
+        const y = 2.12 - i * 0.31,
+          w = 1.16 - i * 0.09;
+        panel(
+          torso,
+          i % 2 ? shell : bone,
+          [
+            [0, y, 0.95],
+            [w, y + 0.15, 0.48],
+            [w - 0.08, y - 0.13, 0.55],
+            [0.17, y - 0.39, 0.92],
+          ],
+          0.22,
+        );
+        tube(
+          torso,
+          shade,
+          [
+            [s * 0.08, y - 0.33, 0.98, 0.039],
+            [s * (w - 0.08), y - 0.09, 0.63, 0.021],
+          ],
+          7,
+        );
+        const bottom = 0.88 - i * 0.28;
+        panel(
+          torso,
+          shell,
+          [
+            [0.37, bottom, 0.68],
+            [1.08 + i * 0.09, bottom + 0.13, 0.24],
+            [1.23 + i * 0.09, bottom - 0.24, 0.26],
+            [0.54, bottom - 0.37, 0.63],
+          ],
+          0.64,
+        );
+      }
+      panel(
+        torso,
+        shade,
+        [
+          [0, 0.92, 0.84],
+          [0.56, 0.78, 0.77],
+          [0.44, -0.36, 0.75],
+          [0, -0.59, 0.89],
+        ],
+        0.29,
+      );
+      tube(
+        torso,
+        edge,
+        [
+          [s * 0.07, 0.85, 0.92, 0.026],
+          [s * 0.34, 0.67, 0.85, 0.018],
+          [s * 0.27, -0.24, 0.82, 0.002],
+        ],
+        6,
+      );
+    }
+    // A diamond-section, slightly curved katana with luminous bevels,
+    // braided grip, pommel and double guard. Its local X axis runs from
+    // the middle of the hilt to the cutting tip.
+    sword = joint(basis);
+    tube(sword, ink, [
+      [-1.3, 0, 0, 0.09],
+      [-1.22, 0, 0, 0.14],
+      [0.62, 0, 0, 0.14],
+    ]);
+    for (let i = 0; i < 12; i++) {
+      const x = -1.22 + i * 0.157;
+      tube(
+        sword,
+        i % 3 ? shell : bone,
+        [
+          [x, 0, 0, 0.157],
+          [x + 0.056, 0, 0, 0.157],
+        ],
+        10,
+      );
+    }
+    pad(sword, bone, -1.33, 0, 0, 0.16, 0.21, 0.21);
+    tube(
+      sword,
+      shade,
+      [
+        [0.48, 0, 0, 0.35, 0.27],
+        [0.56, 0, 0, 0.72, 0.37],
+        [0.69, 0, 0, 0.59, 0.34],
+        [0.77, 0, 0, 0.26, 0.18],
+      ],
+      8,
+    );
+    tube(
+      sword,
+      edge,
+      [
+        [0.56, 0, 0, 0.73, 0.38],
+        [0.59, 0, 0, 0.72, 0.38],
+      ],
+      8,
+    );
+    const profile = [
+      [0.68, 0, 0, 0.33, 0.103],
+      [1.06, 0.018, 0, 0.348, 0.12],
+      [3.8, 0.08, 0, 0.297, 0.104],
+      [6.46, 0.27, 0, 0.215, 0.087],
+      [7.16, 0.56, 0, 0.003, 0.003],
+    ];
+    tube(sword, 7, profile, 4);
+    for (const s of [-1, 1]) {
+      tube(
+        sword,
+        edge,
+        profile.map(([x, y, z, r]) => [x, y + s * r, z, 0.029]),
+        8,
+      );
+      tube(
+        sword,
+        bone,
+        profile.map(([x, y, z, r, d]) => [x, y, s * d, 0.035]),
+        6,
+      );
     }
   }
 
@@ -537,6 +736,15 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
           color=vec3(1.,.137,.005);
         #endif
       #endif
+      #ifdef COBALT
+        color=vec3(.24*color.r,.37*color.b+.18*color.g,1.37*color.b);
+        if(kind>4.5)color=vec3(1.65,1.52,.54);
+        if(kind>5.5)color=vec3(.83,1.53,2.);
+        if(kind>6.5)color=mix(vec3(.015,.28,.99),vec3(.41,1.32,2.16),.53+.34*band+.13*charge);
+        #ifdef AURA
+          color=vec3(.02,.67,1.47);
+        #endif
+      #endif
       gl_FragColor=vec4(color,alpha*show);
       #include <colorspace_fragment>
     }`;
@@ -550,6 +758,7 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
       ...props,
     });
     if (red) material.defines.TOTSUKA = 1;
+    if (blue) material.defines.COBALT = 1;
     const batch = new T.Mesh(geometry, material);
     batch.frustumCulled = false;
     batch.renderOrder = order;
@@ -608,11 +817,11 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
     );
   }
   const palmStart = winds.length;
-  if (red)
+  if (red || blue)
     for (let i = 0; i < 34; i++)
       streamer(
         sword,
-        (3 * i) / 34,
+        blue ? 0.68 + (6.4 * i) / 34 : (3 * i) / 34,
         0.12,
         0,
         0.078,
@@ -674,6 +883,9 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
         color+=vec3(.31,.02,.54)*(1.-t);
         #ifdef TOTSUKA
           color=vec3(color.b*1.41,color.r*.094,.003);
+        #endif
+        #ifdef COBALT
+          color=vec3(.12*color.r,.74*color.b,1.41*color.b);
         #endif
         gl_FragColor=vec4(color,fade*show*.87*flame.z);
         #include <colorspace_fragment>
@@ -754,6 +966,9 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
         #ifdef TOTSUKA
           color=mix(vec3(1.,.15,.01),vec3(1.,.82,.28),a);
         #endif
+        #ifdef COBALT
+          color=mix(vec3(.07,.48,1.),vec3(.87,1.45,1.78),a);
+        #endif
         float ray=(1.-smoothstep(.0,.125,abs(local.y)))*(1.-abs(local.x));
         gl_FragColor=vec4(color,(a*a+ray*.5*warm)*show*fade);
         #include <colorspace_fragment>
@@ -775,24 +990,211 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
   const guardBase = new V(1.19, 2.12, -0.13),
     guardElbow = new V(),
     guardWrist = new V();
+  function commitPose() {
+    basis.updateMatrixWorld(true);
+    for (let i = 0; i < joints.length; i++) joints[i].matrixWorld.toArray(palette, i * 16);
+  }
+
+  // The hand grows behind the target and folds around the torso. The palm
+  // follows the caught rig through the lift, with no screen-space offsets.
+  function holdVictim(foe, t) {
+    const target = rigs[foe.id];
+    const reach = damp(0, 10, t),
+      squeeze = damp(8, 21, t);
+    const crush = damp(21, 29, t) + 0.42 * damp(36, 41, t);
+    const release = damp(42, 46, t);
+    const tall = foe.id === 1;
+    const size = (tall ? 1.86 : 1.65) * (0.62 + 0.38 * reach) * (1 - 0.08 * crush);
+    uniforms.show.value = 0.94 * damp(0, 5, t) * (1 - release);
+    uniforms.charge.value = crush;
+    geometry.setDrawRange(armStart, armSize);
+    luminous.setDrawRange(freeSparks, triangles.length - freeSparks);
+    vapor.setDrawRange(palmStart, winds.length - palmStart);
+    torso.scale.setScalar(0.0001);
+    root.updateMatrixWorld(true);
+    if (target.bones?.chest) {
+      target.bones.chest.getWorldPosition(wrist);
+      wrist.y -= 0.29;
+    } else {
+      wrist.copy(target.root.position);
+      wrist.y += tall ? 1.29 : 1.08;
+    }
+    root.worldToLocal(wrist);
+    hand.rotation.set(
+      -1.71 + 0.22 * crush,
+      0.27 - 0.3 * reach,
+      -0.33 + 0.34 * reach - 0.24 * release,
+      'ZYX',
+    );
+    hand.scale.setScalar(size);
+    delta.set(0.247, -0.187, 0).multiplyScalar(size).applyQuaternion(hand.quaternion);
+    wrist.sub(delta);
+    wrist.x = lerp(-0.34, wrist.x, reach) - 0.68 * release;
+    wrist.z -= 0.32 * (1 - reach) + 0.48 * release;
+    wrist.y = lerp(0.73, wrist.y, reach) - 0.11 * release;
+    shoulder.set(-0.05, 1.3, -0.46);
+    elbow.set(-0.71 + 0.53 * reach, 0.69 + 0.24 * squeeze, -0.71 - 0.12 * crush);
+    link(upper, shoulder, elbow, size);
+    link(lower, elbow, wrist, size);
+    hand.position.copy(wrist);
+    seize((0.07 + 0.78 * squeeze + 0.13 * crush) * (1 - release));
+  }
+
+  // Sample the sword's hilt and point from the same motion at arbitrary
+  // attack ticks. The afterimage can be reconstructed after a rollback.
+  function bladePose(node, t) {
+    const lift = damp(0, 16, t),
+      cut = damp(16, 24, t),
+      settle = damp(24, 31, t),
+      back = damp(32, 50, t);
+    node.position.set(
+      -0.89 + 0.55 * lift + 1.73 * cut + 0.08 * settle - 0.88 * back,
+      2.84 + 2.97 * lift - 4.01 * cut - 0.14 * settle + 0.72 * back,
+      1.47 - 0.4 * lift - 1.53 * cut + 0.95 * settle + 0.23 * back,
+    );
+    node.rotation.set(
+      0,
+      0.29 - 0.19 * lift + 0.04 * cut - 0.31 * settle,
+      0.22 + 0.68 * lift - 1.19 * cut - 0.023 * settle + 0.32 * back,
+      'YXZ',
+    );
+    node.scale.x = 0.1 + 0.9 * damp(-1, 10, t) - 0.59 * back;
+  }
+  function makeCleaveTrail() {
+    const n = 18,
+      trail = new T.PlaneGeometry(1, 1, 1, n);
+    const coords = trail.attributes.position;
+    coords.setUsage(T.DynamicDrawUsage);
+    const mat = new T.ShaderMaterial({
+      side: T.DoubleSide,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      uniforms: { pressure: { value: 0 } },
+      vertexShader: `
+        varying vec2 coord;
+        void main(){coord=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+      `,
+      fragmentShader: `
+        varying vec2 coord;
+        uniform float pressure;
+        void main(){
+          float side=coord.x, v=coord.y;
+          float bands=.45+.3*sin(131.*side+v*4.)+.25*cos(32.*side-v*1.6);
+          float rim=smoothstep(.963,.99,side);
+          float cut=smoothstep(.82,.98,v);
+          vec3 c=mix(vec3(.013,.19,.85),vec3(.29,1.12,1.47),max(rim,cut));
+          float a=pressure*smoothstep(0.,.24,side)*v*(.17+.23*bands+.42*rim+.41*cut);
+          gl_FragColor=vec4(c,a);
+          #include <colorspace_fragment>
+        }
+      `,
+    });
+    mat.forceSinglePass = true;
+    const arc = new T.Mesh(trail, mat);
+    arc.frustumCulled = false;
+    arc.renderOrder = 3.6;
+    root.add(arc);
+    const sample = new T.Object3D(),
+      point = new V();
+    return function sweep(t) {
+      arc.visible = t > 16 && t < 35;
+      if (!arc.visible) return;
+      mat.uniforms.pressure.value = damp(16, 20, t) * (1 - damp(25, 35, t));
+      for (let i = 0; i <= n; i++) {
+        bladePose(sample, max(16, t - (6 * i) / n));
+        for (let end = 0; end < 2; end++) {
+          point
+            .set(end ? 7.16 : 0.72, end ? 0.56 : 0, 0)
+            .applyQuaternion(sample.quaternion)
+            .add(sample.position);
+          coords.setXYZ(i * 2 + end, point.x, point.y, point.z);
+        }
+      }
+      coords.needsUpdate = true;
+    };
+  }
+  const cleaveTrail = blue && makeCleaveTrail();
+  const swordGrip = blue && new T.Quaternion().setFromEuler(new T.Euler(0, PI / 2, 0.64, 'YXZ'));
+  function cleave(t) {
+    const lift = damp(0, 16, t),
+      cut = damp(16, 25, t),
+      back = damp(32, 49, t);
+    const press = cut - 0.48 * back;
+    uniforms.show.value = damp(-1, 8, t) * (1 - damp(34, 53, t));
+    uniforms.charge.value = damp(12, 23, t) * (1 - damp(24, 33, t));
+    const mass = 1.66 * (0.62 + 0.38 * damp(-1, 9, t));
+    torso.scale.setScalar(mass);
+    torso.position.set(-2.12 + 0.54 * press, 1.1 * mass - 0.16 * press, -0.61);
+    torso.rotation.set(
+      -0.065 * lift + 0.32 * press,
+      PI / 2 + 0.46 * lift - 0.7 * press,
+      -0.07 * lift + 0.12 * press,
+      'YXZ',
+    );
+    face.rotation.set(
+      0.26 - 0.11 * lift + 0.08 * press,
+      -0.37 * lift + 0.54 * press,
+      0.085 - 0.07 * lift,
+      'YXZ',
+    );
+    // The free arm opens as a counterweight to the cutting shoulder.
+    guardElbow.set(1.62 + 0.21 * lift, 1.05 + 0.22 * lift, -0.21 - 0.63 * press);
+    guardWrist.set(1.22 + 0.57 * press, 1.33 + 0.36 * lift - 0.73 * press, 1.12 - 1.03 * press);
+    link(ward.upper, guardBase, guardElbow, 1.27);
+    link(ward.lower, guardElbow, guardWrist, 1.27);
+    ward.hand.position.copy(guardWrist);
+    ward.hand.rotation.set(0.51, -1.26, -0.18 - 0.24 * press, 'YZX');
+    ward.hand.scale.setScalar(1.18);
+    ward.grasp(0.45 + 0.42 * lift - 0.71 * press);
+    bladePose(sword, t);
+    cleaveTrail(t);
+    hand.quaternion.copy(sword.quaternion).multiply(swordGrip);
+    hand.scale.setScalar(1.91);
+    delta.set(0.254, -0.161, 0).multiplyScalar(1.91).applyQuaternion(hand.quaternion);
+    wrist.copy(sword.position).sub(delta);
+    hand.position.copy(wrist);
+    grasp(0.98);
+    torso.updateMatrix();
+    shoulder.set(-1.19, 2.16, -0.12).applyMatrix4(torso.matrix);
+    elbow.copy(shoulder).lerp(wrist, 0.51);
+    elbow.x -= 0.32 + 0.58 * lift - 0.21 * press;
+    elbow.y -= 0.77 + 0.45 * lift - 0.75 * press;
+    elbow.z += 0.77 + 0.35 * lift;
+    link(upper, shoulder, elbow, 2.16);
+    link(lower, elbow, wrist, 2.1);
+  }
+
   const moves = new Set(['cross', 'finish', 'rise', 'heavy', 'dive', 'lift', 'susanoo']);
   root.visible = false;
   return function updateGuardian(b, time) {
     other?.(b, time);
     const f = b.p[0].id === id ? b.p[0] : b.p[1];
     root.visible = false;
+    if (f.id !== id || !rigs[id].root.visible || b.portrait || b.rewind) return;
+    const foe = f === b.p[0] ? b.p[1] : b.p[0];
+    const capture = id === 2 && f.mode === 'throw' && foe.mode === 'caught';
+    if (blue || capture) {
+      if (b.sixPaths !== true || b.cut || f.broken || (blue && f.mode !== 'barrage')) return;
+      const axis = blue && f.aim ? f.aim : b.mirror?.target === f ? b.mirror.axis : b.axis;
+      const t = f.t + (b.stop ? 0 : time - b.time);
+      root.position.copy(rigs[id].root.position);
+      root.rotation.y = atan2(-axis.z * f.face, axis.x * f.face);
+      root.scale.z = f.face;
+      uniforms.clock.value = time;
+      root.visible = true;
+      if (capture) holdVictim(foe, t);
+      else cleave(t);
+      commitPose();
+      return;
+    }
     if (
-      f.id !== id ||
-      !rigs[id].root.visible ||
-      b.portrait ||
-      b.rewind ||
+      !f.move ||
       (red
         ? f.mode !== 'nova'
-        : !moves.has(f.mode) && !(f.mode === 'chain' && (f.stage === 0 || f.finisher))) ||
-      !f.move
+        : !moves.has(f.mode) && !(f.mode === 'chain' && (f.stage === 0 || f.finisher)))
     )
       return;
-    const foe = f === b.p[0] ? b.p[1] : b.p[0];
     const ultimate = red || f.mode === 'susanoo';
     const cut = ultimate && b.cut && b.action === f;
     const sub = time - b.time;
@@ -1002,8 +1404,7 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
     hand.rotation.set(roll, sway, pitch, 'ZYX');
     hand.scale.setScalar(size);
     grasp(grip);
-    basis.updateMatrixWorld(true);
-    for (let i = 0; i < joints.length; i++) joints[i].matrixWorld.toArray(palette, i * 16);
+    commitPose();
   };
 };
 // Shared shape builder for jointed chakra figures. Shapes are tessellated

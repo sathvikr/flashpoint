@@ -772,6 +772,35 @@ test('chakra dash packets preserve held controls, guard codes and one-shot predi
   }
 });
 
+test('the ready aura preserves 3.26 held and queued inputs without bypassing their rules', () => {
+  const { battle, NetMatch } = page(5, 0);
+  const match = new NetMatch({ battle, seed, seat: 0, fail: assert.fail });
+  for (let held = 0; held < 72; held++) {
+    const input = NetMatch.unpack(held * NetMatch.buttons.length);
+    for (const [i, press] of ['chakraDash', 'chakraRetreat'].entries()) {
+      const legacy = { ...input, press };
+      assert.equal(NetMatch.pack(legacy), 3170 + held * 2 + i);
+      assert.equal(NetMatch.pack({ ...legacy, dance: true }), 3314 + held * 2 + i);
+    }
+    for (const press of ['', 'jab', 'guardDash']) {
+      const ready = { ...input, press, chargeReady: true };
+      const v = NetMatch.pack(ready);
+      assert.deepEqual({ ...NetMatch.unpack(v) }, ready);
+      assert.ok(match.validInput(v, 0));
+      battle.zigzagRetreat = false;
+      assert.ok(!match.validInput(v, 0));
+      battle.zigzagRetreat = true;
+    }
+  }
+  const held = { ...idle(), chargeReady: true, walk: true, charge: false, dance: true };
+  const v = NetMatch.pack({ ...held, press: 'jab' });
+  assert.ok(!match.validInput(v, 0), 'aura cannot grant Madara Flash Dance');
+  assert.ok(!match.validInput(NetMatch.pack({ ...held, dance: false, press: 'breakTsuku' }), 1));
+  assert.ok(!match.validInput(NetMatch.pack({ chargeReady: true, press: 'unknown' }), 1));
+  match.receive({ t: 'input', n: match.nextRemote, v });
+  assert.deepEqual({ ...NetMatch.unpack(match.held) }, held);
+});
+
 test('all fighters can send both dashes and mixed rooms send K as jump instead', () => {
   for (let id = 0; id < 6; id++) {
     const { battle, NetMatch } = page(id, id ? 0 : 1);
@@ -789,8 +818,9 @@ test('all fighters can send both dashes and mixed rooms send K as jump instead',
   }
 });
 
-test('late chakra pursuit and retreat replay once with charge and directions held', () => {
+test('late double taps replay the ready aura and both dashes once with movement held', () => {
   const directions = [0, 0];
+  const primed = [false, false];
   let closest = Infinity;
   const { battle } = play(
     0,
@@ -807,6 +837,7 @@ test('late chakra pursuit and retreat replay once with charge and directions hel
     },
     (seat, frame) => {
       const t = frame - (seat ? 70 : 10);
+      if (t >= -10 && t < 0) return { chargeReady: true, charge: t === -10 };
       if (t < 0 || t >= 7) return {};
       return {
         walk: true,
@@ -819,10 +850,16 @@ test('late chakra pursuit and retreat replay once with charge and directions hel
     1,
     (b) => {
       closest = Math.min(closest, b.distance(...b.p));
-      for (const [seat, f] of b.p.entries())
-        if (f.mode === 'dash' && f.chakraRush) directions[seat] = f.chakraRush;
+      for (const [seat, f] of b.p.entries()) {
+        primed[seat] ||= !!f.chargeReady;
+        if (f.mode === 'dash' && f.chakraRush) {
+          assert.ok(!f.chargeReady);
+          directions[seat] = f.chakraRush;
+        }
+      }
     },
   );
+  assert.deepEqual(primed, [true, true]);
   assert.deepEqual(directions, [1, -1]);
   assert.ok(closest < 500 && battle.distance(...battle.p) > closest + 200);
 });
@@ -1639,5 +1676,39 @@ test('late shadow swaps and guarded dashes match the offline simulation in eithe
       },
     );
     assert.ok(swapped && guardedDash);
+  }
+});
+
+test('delayed signature grabs, Susanoo Cleave and Triple Heavenfall replay on both clients', () => {
+  for (const owner of [0, 1]) {
+    for (const [id, gap, press, hp] of [
+      [2, 179, 'grab', 93],
+      [3, 144, 'grab', 93],
+      [4, 320, 'grab', 93],
+      [5, 580, 'grab', 93],
+      [5, 910, 'barrage', 93],
+      [5, 1200, 'nova', 90.48],
+    ]) {
+      const { battle } = play(
+        owner ? 0 : id,
+        (b) => {
+          b.intro = 0;
+          b.score = [1, 1];
+          b.clock = 170;
+          b.p[0].x = b.p[0].lastX = -gap / 2;
+          b.p[1].x = b.p[1].lastX = gap / 2;
+        },
+        (seat, t) => ({
+          walk: true,
+          guard: press === 'grab' && seat !== owner,
+          press: seat === owner && t === 12 ? press : '',
+          // Vary non-attack inputs during the move and again in recovery.
+          charge: seat !== owner && (t === 43 || t === 79 || t === 105),
+          dir: t >= 148 && t < 164 ? (t % 2 ? 1 : -1) : 0,
+        }),
+        owner ? id : 0,
+      );
+      assert.ok(Math.abs(battle.p[1 - owner].hp - hp) < 0.001, press + ' by ' + id);
+    }
   }
 });

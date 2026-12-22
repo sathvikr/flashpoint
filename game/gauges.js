@@ -1536,7 +1536,7 @@ function duelSide(b, f, index, pulse) {
     !rival.airborne &&
     !b.mirror &&
     (guarding(f) || ['idle', 'run', 'charge'].includes(f.mode)) &&
-    separation(f, rival) <= grabReach(f.id)
+    separation(f, rival) <= grabReach(f.id, b.sixPaths)
   ) {
     duelCommand(f, side, ['E+J', '0+1', 'RT+B'][controls], 'GRAB');
   } else if (preview?.self || preview?.rival) {

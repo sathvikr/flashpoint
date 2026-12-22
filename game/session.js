@@ -84,6 +84,8 @@ class DuelSession {
     this.stablePhysics = false;
     this.limboPressure = false;
     this.chakraDash = false;
+    this.zigzagRetreat = false;
+    this.sixPaths = false;
     this.closed = false;
     this.localReady = false;
     this.remoteReady = false;
@@ -182,6 +184,8 @@ class DuelSession {
       stablePhysics: true,
       limboPressure: true,
       chakraDash: true,
+      zigzagRetreat: true,
+      sixPaths: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -267,6 +271,9 @@ class DuelSession {
         this.limboPressure = this.stablePhysics && m.limboPressure === true;
         // A 3.25 peer expects K to jump and Almighty Push to recover in four seconds.
         this.chakraDash = this.limboPressure && m.chakraDash === true;
+        // A 3.26 peer simulates a straight retreat and has no double-tap aura flag.
+        this.zigzagRetreat = this.chakraDash && m.zigzagRetreat === true;
+        this.sixPaths = this.zigzagRetreat && m.sixPaths === true;
         if (!this.validFighter(m.fighter) || (this.helloSent && !this.validFighter(this.fighter)))
           return this.fail('Both players need the same game version.');
         this.sendHello(this.rinneganSight, this.phaseKit, this.limboKit);
@@ -357,6 +364,8 @@ class DuelSession {
     game.stablePhysics = this.stablePhysics;
     game.limboPressure = this.limboPressure;
     game.chakraDash = this.chakraDash;
+    game.zigzagRetreat = this.zigzagRetreat;
+    game.sixPaths = this.sixPaths;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

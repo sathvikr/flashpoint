@@ -582,6 +582,13 @@ window.makeCypressFalls = (scene, clock, wash, storm, output, stone, foliage) =>
       delta.x+=abs(uv.y)*(.025+.045*st.y)*sin(phase);
       delta.y+=abs(uv.y)*.031*cos(phase*.71);
       pt=position+horizontal*delta.x+vertical*delta.y;
+      // During a wide pullback, cull the entire foreground leaf card.
+      // Cutting through a billboard per pixel leaves rectangles in the sky.
+      if(dot(position.xz,cameraPosition.xz-position.xz)>-1. ||
+         dot(position.xz,cameraPosition.xz)>.61*dot(cameraPosition.xz,cameraPosition.xz)){
+        gl_Position=vec4(2.,2.,2.,1.);
+        return;
+      }
       ink=pigment;
       gl_Position=projectionMatrix*viewMatrix*vec4(pt,1.);
     }`,
@@ -590,7 +597,7 @@ window.makeCypressFalls = (scene, clock, wash, storm, output, stone, foliage) =>
       uniform sampler2D canopy;
       void main(){
         vec4 leaf=texture2D(canopy,st);
-        if(leaf.a<.43 || occluding())discard;
+        if(leaf.a<.43)discard;
         vec3 color=leaf.rgb*ink;
         color=mix(color,vec3(.079,.286,.284),.31*(1.-smoothstep(.45,3.12,pt.y)));
         gl_FragColor=vec4(mist(color),1.);

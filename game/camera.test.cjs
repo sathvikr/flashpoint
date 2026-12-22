@@ -337,3 +337,31 @@ test('the revealed Itachi faces the current rival as both move around the arena'
     }
   }
 });
+
+test('full-court retreats leave room below both fighters through each cut', () => {
+  for (const seat of [0, 1]) {
+    const { b, camera, advance } = setup();
+    b.kind = 3;
+    b.localSeat = seat;
+    b.netSeed = 327;
+    b.p[seat].x = 640;
+    b.p[1 - seat].x = 925;
+    for (let n = 0; n < 105; n++) advance();
+    const input = { press: 'chakraRetreat', walk: true };
+    advance(seat ? {} : input, seat ? input : {});
+    const actor = b.p[seat];
+    assert.ok(actor.retreatPath);
+    for (let i = 0; i < 60 && actor.retreatPath; i++) {
+      const floor = fighters[seat].root.position.clone().project(camera);
+      assert.ok(floor.y > -0.83, 'low ground ' + floor.y + ' on tick ' + actor.t);
+      for (const foot of ['footL', 'footR']) {
+        const footBone = fighters[seat].bones[foot];
+        const toe = new THREE.Vector3(0, -0.075, 0.19)
+          .applyMatrix4(footBone.matrixWorld)
+          .project(camera);
+        assert.ok(toe.y > -0.93, 'low toe ' + toe.y + ' on tick ' + actor.t);
+      }
+      advance();
+    }
+  }
+});

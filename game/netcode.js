@@ -48,9 +48,17 @@ class NetMatch {
   static chakraStart = NetMatch.guardStart + 72 * NetMatch.guardButtons.length + 1;
   static chakraDanceStart = NetMatch.chakraStart + 72 * NetMatch.chakraButtons.length;
 
+  // Reserve one high bit above all 3.26 inputs (0..3457). The aura can
+  // outlast M itself and overlap a buffered button or held Flash Dance.
+  static readyOffset = 4096;
+  static pack(input) {
+    const code = NetMatch.packCommand(input);
+    return input.chargeReady && code >= 0 ? code + NetMatch.readyOffset : code;
+  }
+
   // The low digit is a one-shot command. Predict only the held directions
   // and stances, never another press or an arbitrary move name from a peer.
-  static pack({
+  static packCommand({
     dir = 0,
     depth = 0,
     guard = false,
@@ -77,6 +85,8 @@ class NetMatch {
     return extra < 0 ? -1 : NetMatch.gravityStart + held * NetMatch.gravityButtons.length + extra;
   }
   static unpack(value) {
+    const chargeReady = value >= NetMatch.readyOffset;
+    if (chargeReady) value -= NetMatch.readyOffset;
     const defense = value >= NetMatch.guardStart;
     let dance = !defense && value >= NetMatch.danceStart;
     if (dance) value -= NetMatch.danceStart;
@@ -105,6 +115,7 @@ class NetMatch {
       guard: !!(Math.floor(held / 9) & 1),
       walk: !!(Math.floor(held / 18) & 1),
       charge: held >= 36,
+      ...(chargeReady && { chargeReady: true }),
       ...(dance && { dance: true }),
       press,
     };
@@ -120,6 +131,10 @@ class NetMatch {
 
   validInput(v, seat) {
     if (!Number.isInteger(v) || v < 0) return false;
+    if (v >= NetMatch.readyOffset) {
+      if (!this.battle.zigzagRetreat) return false;
+      v -= NetMatch.readyOffset;
+    }
     if (v < NetMatch.buttons.length * 72) return true;
     if (v >= NetMatch.chakraStart)
       return (
@@ -412,6 +427,7 @@ class NetMatch {
     let input = readLocal();
     // Preserve movement and the original W+I edge in mixed rooms.
     if (input.dance && !this.battle.flashDance) input = { ...input, dance: false };
+    if (input.chargeReady && !this.battle.zigzagRetreat) input = { ...input, chargeReady: false };
     if (!this.battle.chakraDash && NetMatch.chakraButtons.includes(input.press))
       input = { ...input, press: 'jump' };
     if (!this.battle.guardKit && NetMatch.guardButtons.includes(input.press))

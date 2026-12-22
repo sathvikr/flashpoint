@@ -462,31 +462,82 @@
       battle = new Battle(3, back ? 1 : 5, 1, true, 0);
       battle.intro = battle.localSeat = 0;
       battle.time = 210;
-      battle.netSeed = 326;
+      battle.netSeed = 327;
       openScreen('fight');
       const [actor, rival] = battle.p;
       const tick = () => battle.tick([readControls(keys[0], 0), { dir: 0, walk: true }]);
       key('KeyD', true);
       tap('KeyM');
       tick();
+      if (actor.chargeReady) throw Error('Single tap primed charged dash');
       key('KeyM', true);
       tick();
+      if (actor.chargeReady !== 1) throw Error('Missing double-tap charge');
+      play();
+      key('KeyM', false);
+      for (let i = 0; i < 7; i++) tick();
+      if (!actor.chargeReady) throw Error('Charge window ended on key-up');
+      play();
       if (back) key('KeyS', true);
       tap('KeyK');
       tick();
       if (actor.mode !== 'dash' || actor.energy !== 40) throw Error('Charged dash input failed');
       for (const code of ['KeyM', 'KeyD', 'KeyS']) key(code, false);
-      for (let i = 0; i < 20 && actor.mode === 'dash'; i++) {
+      if (actor.chargeReady) throw Error('Launch left aura primed');
+      let turns = 0,
+        previous = 0;
+      for (let i = 0; i < 50 && actor.mode === 'dash'; i++) {
         if (!(i % 3)) play();
+        const lateral = actor.z - actor.lastZ;
+        if (previous * lateral < 0) turns++;
+        previous = lateral;
         tick();
       }
+      if (back && (turns !== 4 || Math.abs(actor.x) < 1479))
+        throw Error('Missed a zigzag turn or the back boundary');
       const distance = battle.distance(actor, rival);
-      if (actor.mode !== 'idle' || !(back ? distance > 1500 : distance < 130))
+      if (actor.mode !== 'idle' || !(back ? distance > 1800 : distance < 130))
         throw Error('Charged dash landed at ' + distance);
       if (Stage.view.renderer.getContext().getError()) throw Error('Charged dash rendering failed');
     }
     clearControls();
-    report('Verified M M K and M M S+K while holding D, meter costs and landing range.');
+    report(
+      'Verified double-tap charge, M M K and four M M S+K turns to the back wall while holding D.',
+    );
+  }
+  function checkSixPaths() {
+    kind = 3;
+    for (const sky of [false, true]) {
+      clearControls();
+      battle = new Battle(3, 5, 1, true, 0);
+      battle.intro = battle.localSeat = 0;
+      battle.time = 240;
+      battle.netSeed = 328;
+      openScreen('fight');
+      const [a, r] = battle.p;
+      a.x = a.lastX = sky ? -600 : -415;
+      r.x = r.lastX = -a.x;
+      const direction = sky ? 'KeyS' : 'KeyW';
+      key(direction, true);
+      tap('KeyI');
+      key(direction, false);
+      const samples = sky ? [17, 28, 41, 54] : [16, 24];
+      for (let i = 0; i < 160 && samples.length; i++) {
+        battle.tick([readControls(keys[0], 0), { walk: true }]);
+        if (i === 0 && (a.energy !== 0 || !(sky ? a.meteors?.length === 3 : a.cleave)))
+          throw Error('Madara special input failed');
+        if (a.t !== samples[0]) continue;
+        samples.shift();
+        play();
+        const { camera, renderer } = Stage.view;
+        if (!camera.matrixWorld.elements.every(Number.isFinite) || renderer.getContext().getError())
+          throw Error('Madara special rendering failed');
+      }
+      if (samples.length || Math.abs(r.hp - (sky ? 90.48 : 93)) > 0.001)
+        throw Error('Madara special impact failed at ' + a.t + ' HP ' + r.hp);
+    }
+    clearControls();
+    report('Verified Madara W+I sword and S+I triple meteor inputs, camera and damage.');
   }
   function checkArcDash() {
     kind = 3;
@@ -530,7 +581,7 @@
       battle.netSeed = 314;
       openScreen('fight');
       const [a, r] = battle.p;
-      a.x = a.lastX = id ? -70 : -210;
+      a.x = a.lastX = [-210, -70, -90, -90, -165, -285][id];
       r.x = r.lastX = -a.x;
       const frame = () => battle.tick([readControls(keys[0], 0), { walk: true, guard: true }]);
       key('KeyM', true);
@@ -550,6 +601,8 @@
       for (let i = 0; i < 58; i++) {
         frame();
         if (i === 6 || i === 19 || i === 29 || i === 46) play();
+        if (id === 3 && i === 29 && Stage.view.rigs[id].root.visible)
+          throw Error('Itachi remained visible in the flock');
         if (i === 23 && (a.mode !== 'throw' || r.mode !== 'caught'))
           throw Error('Grab missed ' + id);
         if (!id && i === 29 && !a.throwCrossed) throw Error('No kunai flicker');
@@ -1352,6 +1405,7 @@
           checkRaijinRoutes();
           checkFlashDance();
           checkChakraDash();
+          checkSixPaths();
           checkArcDash();
           checkThrows();
           checkForest();

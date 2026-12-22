@@ -209,7 +209,7 @@ class FightControls {
     this.held = 0;
     for (const bit of this.sources.values()) this.held |= bit;
   }
-  read(heading = 1) {
+  read(heading = 1, tick = this.chargeAt) {
     const command = this.queue.shift();
     const dir = command?.dir ?? this.axis(0) * heading;
     const depth = this.axis(2);
@@ -223,6 +223,8 @@ class FightControls {
       guard: this.guarded(),
       press: command?.press || (step ? 'guardDash' : ''),
     };
+    // Key-up ends ordinary charge, but the second tap still arms K.
+    if (this.doubleCharge && tick - this.chargeAt <= chargeTapWindow) input.chargeReady = true;
     // A tap can start a pass, but only physically held Up + Special
     // sustains it. A release must reach combat even during hit-stop.
     if (

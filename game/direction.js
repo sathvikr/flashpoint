@@ -234,7 +234,10 @@ window.makeDirector = function (camera) {
         ? curve(0, 15, wake.age + wake.t) * (1 - curve(6, wake.life, wake.t))
         : 0;
     const meteor = b.p.find((f) => f.id === 5 && f.mode === 'nova' && f.focusPoint && !f.broken);
-    const falling = meteor && !b.cut ? curve(2, 21, meteor.t) * (1 - curve(28, 46, meteor.t)) : 0;
+    const falling =
+      meteor && !meteor.meteors && !b.cut
+        ? curve(2, 21, meteor.t) * (1 - curve(28, 46, meteor.t))
+        : 0;
     const pillar =
       whis.mode === 'barrage' && !b.cut && whis.focusPoint ? 1 - curve(39, 57, whis.t) : 0;
     const rewind = b.rewind && !b.cut ? 1 - curve(18, b.rewind.duration, whis.t) : 0;
@@ -251,7 +254,7 @@ window.makeDirector = function (camera) {
               : ninja.route === 'up'
                 ? 'rise'
                 : 'cross'
-            : ninja.id === 5 && ninja.mode === 'barrage'
+            : ninja.id === 5 && ninja.mode === 'barrage' && !ninja.cleave
               ? 'tag'
               : ninja.mode;
     const angel =
@@ -824,6 +827,35 @@ window.makeDirector = function (camera) {
       lens = lerp(lens, 44, shoulder);
       roll *= 1 - shoulder;
     }
+    // Keep the tip of the blade and all three falling bodies in frame.
+    // Return to the live follow camera before either move finishes recovery.
+    const caster = b.p.find((f) => (f.cleave || f.meteors) && !f.broken);
+    if (caster && !portrait && !b.cut && !b.rewind && !shoulder && !orbit && !framingThree) {
+      const t = caster.t + (b.stop ? 0 : clock - b.time);
+      const sky = caster.meteors;
+      const u = curve(0, 14, t) * (1 - (sky ? curve(55, 79, t) : curve(26, 51, t)));
+      const fall = sky ? curve(20, 55, t) : curve(18, 26, t);
+      const turn = yaw + u * wrap(bearing + caster.face * (sky ? -0.24 : 0.26) - yaw);
+      front.set(sin(turn), 0, cos(turn));
+      const elevation = camera.position.y - look.y;
+      hook.copy(track(caster)).lerp(track(caster === a ? b2 : a), 0.5);
+      if (sky) {
+        trace.set(caster.focusPoint.x / 143, 0, caster.focusPoint.z / 143);
+        hook.lerp(trace, 0.42);
+      } else {
+        trace.copy(track(caster));
+        trace.x += caster.aim.x * caster.face * 2.9;
+        trace.z += caster.aim.z * caster.face * 2.9;
+        hook.lerp(trace, 0.55);
+      }
+      hook.y = sky ? lerp(7.85, 2.65, fall) : lerp(5.97, 3.6, fall);
+      look.lerp(hook, u);
+      const arm = sky ? lerp(22.2, 13.4, fall) : lerp(16.3, 12.2, fall);
+      camera.position.copy(look).addScaledVector(front, lerp(distance, max(arm, half * 1.45), u));
+      camera.position.y += lerp(elevation, sky ? 1.9 + fall * 2 : -1.6 + fall, u);
+      lens = lerp(lens, sky ? 53 : 52, u);
+      roll = lerp(roll, caster.face * (sky ? 0.03 : -0.052) * (1 - fall), u);
+    }
     const thrower =
       !portrait &&
       !b.cut &&
@@ -848,11 +880,16 @@ window.makeDirector = function (camera) {
       // Hold on the target as Minato vanishes. Both sides of the cut share
       // the same focal point even though his root travels two body widths.
       const blink = !thrower.id ? curve(8, 18, t) * (1 - curve(18, 31, t)) : 0;
-      const sweep = thrower.id === 2 ? curve(1, 13, t) * (1 - curve(18, 29, t)) : 0;
+      const sweep =
+        !thrower.grip && thrower.id === 2 ? curve(1, 13, t) * (1 - curve(18, 29, t)) : 0;
       const lift = thrower.id === 4 ? curve(5, 25, t) * (1 - curve(31, 41, t)) : 0;
-      hook.copy(track(thrower)).lerp(track(victim), 0.5 + 0.5 * blink);
+      const flock = thrower.grip && thrower.id === 3 ? curve(1, 14, t) * (1 - curve(22, 35, t)) : 0;
+      hook.copy(track(thrower)).lerp(track(victim), 0.5 + 0.5 * (blink + flock));
       hook.y += 1.26 + (tall ? 0.19 : 0) + 0.17 * blink - 0.47 * sweep + 0.19 * lift;
-      const arm = 2.49 + (tall ? 0.29 : 0) - 0.24 * arc + 0.62 * sweep - 0.35 * blink;
+      if (thrower.grip && thrower.id === 2) hook.y += 0.12;
+      const arm = thrower.grip
+        ? (thrower.id === 2 ? 4.05 : 3.25) + max(0, half - 0.75) * 1.35 - 0.24 * arc
+        : 2.49 + (tall ? 0.29 : 0) - 0.24 * arc + 0.62 * sweep - 0.35 * blink;
       front.set(sin(turn), 0, cos(turn));
       // Blend the camera boom in polar space. A straight interpolation
       // between the two eye positions would drive through an actor's head.
@@ -918,6 +955,9 @@ window.makeDirector = function (camera) {
           continue;
         }
         const rig = rigFor(f);
+        // On a lateral cut the leading toe can extend well past the foot
+        // bone. Reserve the extra room through the turn, then ease back.
+        const paddingY = f.retreatPath ? 0.28 : 0.075;
         const showStaff =
           f.id === 1 &&
           (f.mode === 'nova' ||
@@ -938,7 +978,7 @@ window.makeDirector = function (camera) {
           need = max(
             need,
             eyeSpace.z + (abs(eyeSpace.x) + 0.34) / (0.928 * tanX),
-            eyeSpace.z + (abs(eyeSpace.y) + 0.075) / ((i === 5 ? 0.78 : 0.94) * tanY),
+            eyeSpace.z + (abs(eyeSpace.y) + paddingY) / ((i === 5 ? 0.78 : 0.94) * tanY),
           );
         }
       }

@@ -13,7 +13,8 @@ const GUARD_DASH_TICKS = 14,
   ARC_TICKS = 22,
   TIRED_TICKS = 42,
   THROW_TICKS = 46;
-const grabReach = (id) => (id === 0 ? 295 : 204);
+const grabReach = (id, sixPaths = false) =>
+  sixPaths && id === 5 ? 630 : sixPaths && id === 4 ? 370 : id === 0 ? 295 : 204;
 const guarding = (f) => f.mode === 'guard' || f.mode === 'guardDash';
 // Camera cuts, poses and the name brush share the same simulation clock.
 const ENTRANCE_TICKS = 29;
@@ -146,6 +147,14 @@ const LIMBO_RESERVE = 1,
   LIMBO_RECHARGE = 6 * 60,
   SHIFT_RECOVERY = 90;
 const LIMBO_COST = { fan: 25, step: 5 };
+// All three strikes share one recovery. Store the timing and the footprint
+// together so each warning ring describes the corresponding hit exactly.
+const cleaveMove = [24, 29, 53, 1180, 25, 0];
+const meteorMoves = [
+  [28, 30, 80, 540, 10, 0],
+  [41, 43, 80, 580, 10, 0],
+  [54, 56, 80, 650, 14, 0],
+];
 const PUSH_COST = 15,
   PUSH_RADIUS = 430,
   PUSH_RECOVERY = 60;
@@ -464,8 +473,15 @@ class Actor {
     });
   }
   set(m, keepTravel = false) {
+    if (this.retreatPath) {
+      delete this.retreatPath;
+      this.drift = null;
+    }
     if (this.chakraRush) delete this.chakraRush;
     if (this.raijinRoute) delete this.raijinRoute;
+    if (this.grip) delete this.grip;
+    if (this.cleave) delete this.cleave;
+    if (this.meteors) delete this.meteors;
     if (this.dance) delete this.dance;
     if (this.mode === 'throw' || this.mode === 'caught') {
       delete this.thrower;
@@ -500,6 +516,8 @@ class Actor {
     return this.id === 0 && this.mode === 'dash' && !this.tagged && this.t >= 1 && this.t < 8;
   }
   get move() {
+    if (this.cleave) return cleaveMove;
+    if (this.meteors) return meteorMoves[this.slice];
     if (this.mode === 'dance') return danceTiming;
     if (this.mode === 'chain') return this.finisher ? endTiming : chainTiming;
     if (this.id === 4 && this.mode === 'nova' && this.focusPoint?.line)
@@ -649,6 +667,8 @@ class Battle {
     this.stablePhysics = kind === 3;
     this.limboPressure = true;
     this.chakraDash = true;
+    this.zigzagRetreat = true;
+    this.sixPaths = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -989,7 +1009,7 @@ class Battle {
       !a.airborne &&
       (b.mode === 'tired' || (b.mode === 'guard' && b.guard > 23)) &&
       a.mode !== 'grab' &&
-      d <= grabReach(a.id) &&
+      d <= grabReach(a.id, this.sixPaths) &&
       b.t >= [18, 10, 5][lv] &&
       pick() < 0.13
     )
@@ -1212,7 +1232,11 @@ class Battle {
                   ? 'super'
                   : 'barrage';
         else if (a.id === 5)
-          press = d < 890 && a.limbo.length ? 'barrage' : pick() < 0.5 ? 'nova' : 'super';
+          press = (this.sixPaths ? d < cleaveMove[3] : d < 890 && a.limbo.length)
+            ? 'barrage'
+            : pick() < 0.5
+              ? 'nova'
+              : 'super';
         else if (a.id === 3)
           press =
             a.energy >= 75 && d < 460
@@ -1874,9 +1898,79 @@ class Battle {
     a.face = this.direction(a, b);
     this.orient();
   }
+  // Freeze a world-space escape lane at takeoff. Its immutable waypoints
+  // survive rollback and keep an opponent's strafe from steering the dash.
+  planRetreat(a, b) {
+    const away = -this.direction(a, b);
+    const axis = this.attackAxis(a);
+    let dx = axis.x * away,
+      dz = axis.z * away;
+    const room = (pos, dir, limit) =>
+      Math.abs(dir) < 1e-8 ? Infinity : (limit - pos * sign(dir)) / Math.abs(dir);
+    const width = room(a.x, dx, STAGE_HALF),
+      depth = room(a.z, dz, STAGE_DEPTH);
+    let length = Math.min(width, depth);
+    let endX = onStage(a.x + dx * length),
+      endZ = depthLimit(a.z + dz * length);
+    // With our back against a wall, continue down that wall toward its
+    // open end. Clipping each step against it would erase the cuts.
+    if (length < 540) {
+      if (width <= depth) endZ = -sign(b.z) * STAGE_DEPTH;
+      else endX = -sign(b.x) * STAGE_HALF;
+      if (this.geometry.hypot(endX - a.x, endZ - a.z) < 540) {
+        if (width <= depth) endZ = -endZ;
+        else endX = -endX;
+      }
+      length = this.geometry.hypot(endX - a.x, endZ - a.z);
+      dx = (endX - a.x) / length;
+      dz = (endZ - a.z) / length;
+    }
+    const path = [{ x: a.x, z: a.z, t: 0 }];
+    const reach = Math.min(410, length * 0.21);
+    const speed = movement[a.id].retreat * 3.35;
+    let side = 1;
+    for (const [u, scale] of [
+      [0.25, 1],
+      [0.54, -0.92],
+      [0.71, 0.64],
+      [0.86, -0.43],
+      [1, 0],
+    ]) {
+      const x = lerp(a.x, endX, u),
+        z = lerp(a.z, endZ, u);
+      const space = (s) => Math.min(room(x, -dz * s, STAGE_HALF), room(z, dx * s, STAGE_DEPTH));
+      if (path.length === 1 && space(1) < Math.min(reach, space(-1))) side = -1;
+      const turn = side * sign(scale);
+      const offset = turn * Math.min(space(turn), reach * Math.abs(scale));
+      const next = { x: onStage(x - dz * offset), z: depthLimit(z + dx * offset) };
+      const prev = path[path.length - 1];
+      next.t = prev.t + Math.max(3, Math.ceil(this.distance(prev, next) / speed));
+      path.push(next);
+    }
+    return path;
+  }
+  followRetreat(a, b) {
+    const path = a.retreatPath;
+    const i = path.findIndex((p) => p.t > a.t);
+    if (i < 0) return false;
+    const from = path[i - 1],
+      to = path[i];
+    const progress = (a.t + 1 - from.t) / (to.t - from.t);
+    const u = lerp(progress, easeUnit(progress), 0.38);
+    const x = lerp(from.x, to.x, u) - a.x,
+      z = lerp(from.z, to.z, u) - a.z;
+    // A swap or forced displacement must not snap the fighter back.
+    if (this.geometry.hypot(x, z) > 180) return false;
+    this.drive(a, { x, z }, 1, this.attackAxis(a));
+    a.face = this.direction(a, b);
+    if (a.t === from.t && a.t && !a.airborne)
+      this.effect('dust', a.x, 3, -a.face, colors[a.id], 0.86, 14, a.z).actorId = a.id;
+    return true;
+  }
   // The signed combat axis tracks the actual target, even through camera
   // turns. Do not let the held movement lane bend either rush sideways.
   advanceRush(a, b) {
+    if (a.retreatPath) return this.followRetreat(a, b);
     const back = a.chakraRush < 0;
     if (a.t >= (back ? RETREAT_TICKS : RUSH_LIMIT)) return false;
     if (!back && b.riftAxis) return false;
@@ -1910,6 +2004,7 @@ class Battle {
     if (rushCommands.includes(key)) {
       a.energy -= RUSH_COST;
       a.chakraRush = retreat ? -1 : 1;
+      if (retreat && this.zigzagRetreat) a.retreatPath = this.planRetreat(a, b);
       this.advanceRush(a, b);
       heading = a.face * a.chakraRush;
     } else {
@@ -1918,7 +2013,25 @@ class Battle {
       const speeds = movement[a.id];
       a.vx = heading * (retreat ? speeds.retreat : speeds.dash);
     }
-    if (!a.id) this.effect('flashDash', a.x, a.y + 125, heading, colors[0], 1, 16, a.z);
+    if (!a.id || a.retreatPath) {
+      const life = a.retreatPath ? a.retreatPath.at(-1).t + 10 : 16;
+      const flash = this.effect(
+        a.id ? 'retreatWake' : 'flashDash',
+        a.x,
+        a.y + 125,
+        heading,
+        colors[a.id],
+        1,
+        life,
+        a.z,
+      );
+      if (a.chakraRush && this.zigzagRetreat) flash.chakraRush = true;
+      if (a.retreatPath) {
+        flash.zigzag = true;
+        flash.actorId = a.id;
+        flash.path = [];
+      }
+    }
     this.effect('dust', a.x, a.y + 4, heading, colors[a.id], 0.9, 15, a.z).actorId = a.id;
     Sound.play('dash', this.pan(a.x));
   }
@@ -2811,8 +2924,32 @@ class Battle {
         this.shoot(a, b, m);
         Sound.play(this.majesticWave ? 'majestic' : 'fireball', this.pan(a.x));
       }
-      if (m === 'barrage') this.limboAssault(a, b);
-      if (m === 'nova' && t === move[0]) {
+      if (a.cleave) {
+        if (t === 4) Sound.play('susanoo', this.pan(a.x));
+        if (t === 18) Sound.play('swordrush', this.pan(a.x));
+        if (t === move[0]) {
+          Sound.play('heavy', this.pan(a.x));
+          this.shake = 11;
+          for (let d = 170; d <= move[3]; d += 200) {
+            const x = a.x + a.aim.x * a.face * d,
+              z = a.z + a.aim.z * a.face * d;
+            if (x !== onStage(x) || z !== depthLimit(z)) break;
+            this.markFloor({ x, z }, 1.15);
+            this.effect('dust', x, 6, a.face, '#b9c8eb', 1.35, 24, z);
+          }
+        }
+      } else if (m === 'barrage') this.limboAssault(a, b);
+      if (a.meteors) {
+        const index = meteorMoves.findIndex((strike) => t === strike[0]);
+        if (index >= 0) {
+          a.slice = index;
+          a.used = false;
+          const p = a.meteors[index];
+          this.shake = 8 + 2 * index;
+          this.markFloor(p, meteorMoves[index][3] / 143, true);
+          Sound.play('meteor', this.pan(p.x));
+        }
+      } else if (m === 'nova' && t === move[0]) {
         this.shake = 12;
         Sound.play('meteor', this.pan(a.focusPoint.x));
       }
@@ -3520,13 +3657,13 @@ class Battle {
   }
   // Physics and attack reactions use the fight axis. Project only at the
   // boundary so turning to face the adversary never rotates prior momentum.
-  drive(a, vector, rate = 1) {
+  drive(a, vector, rate = 1, axis = this.axis) {
     const prior = a.drift;
     const x = lerp(prior?.x || 0, vector.x, rate);
     const z = lerp(prior?.z || 0, vector.z, rate);
     a.drift = { x: x * 0.81, z: z * 0.81 };
-    a.vx = x * this.axis.x + z * this.axis.z;
-    a.vz = z * this.axis.x - x * this.axis.z;
+    a.vx = x * axis.x + z * axis.z;
+    a.vz = z * axis.x - x * axis.z;
   }
   locomotion(a, input, scale = 1) {
     // Only brake a straight approach. A side chord, hidden pass or dash
@@ -4163,7 +4300,7 @@ class Battle {
       b.phantom ||
       b.mode === 'down' ||
       b.mode === 'hit' ||
-      this.distance(a, b) > grabReach(a.id)
+      this.distance(a, b) > grabReach(a.id, this.sixPaths)
     )
       return;
     if (b.mode === 'grab' && b.t === GRAB_CONTACT) {
@@ -4195,18 +4332,84 @@ class Battle {
     a.face = side;
     b.face = -side;
     b.thrower = a.id;
+    if (this.sixPaths && a.id >= 2) {
+      const gap = this.distance(a, b);
+      // Capture the actual line of contact, including a sidestep during startup.
+      a.grip = {
+        x: a.x,
+        z: a.z,
+        gap,
+        dx: gap ? (b.x - a.x) / gap : this.axis.x * side,
+        dz: gap ? (b.z - a.z) / gap : this.axis.z * side,
+      };
+    }
     const spark = this.effect('hit', b.x, 149, side, colors[a.id], 0.7, 12, b.z);
     spark.attackerId = a.id;
     spark.attack = 'grab';
     Sound.play('hit', this.pan(b.x));
     this.shake = 2;
   }
+  signatureThrow(a, b, t) {
+    const { x, z, gap, dx, dz } = a.grip;
+    if (a.id === 3) {
+      // The flock conceals the cross-up. Keep the original side if the
+      // arena wall leaves no room to reappear behind the victim.
+      if (t <= 8) {
+        const shift = (gap - 144) * easeUnit(t / 8);
+        a.x = onStage(x + dx * shift);
+        a.z = depthLimit(z + dz * shift);
+      } else if (t === 18) {
+        const tx = onStage(b.x + dx * 144),
+          tz = depthLimit(b.z + dz * 144);
+        if (this.geometry.hypot(tx - b.x, tz - b.z) >= 120) {
+          a.x = a.lastX = tx;
+          a.z = a.lastZ = tz;
+          a.face *= -1;
+          b.face = -a.face;
+          a.throwCrossed = b.throwCrossed = true;
+        }
+      }
+      if (t === 10 || t === 26) Sound.play('reveal', this.pan(a.x));
+    } else {
+      const crush = a.id === 2,
+        chain = a.id === 4;
+      const u = crush ? easeUnit(t / 8) : chain ? easeUnit((t - 10) / 13) : easeUnit(t / 17);
+      const reach = lerp(gap, crush ? 206 : chain ? 165 : 150, u);
+      // If the victim backs into a wall, give the same space to the caster.
+      b.x = onStage(x + dx * reach);
+      b.z = depthLimit(z + dz * reach);
+      a.x = onStage(b.x - dx * reach);
+      a.z = depthLimit(b.z - dz * reach);
+      if (crush) {
+        b.y = 78 * easeUnit((t - 10) / 13) * (1 - easeUnit((t - 36) / 10));
+        if (t === 9) Sound.play('susanoo', this.pan(a.x));
+        if (t === 29) {
+          Sound.play('heavy', this.pan(b.x));
+          this.shake = 5;
+        }
+      } else if (chain) {
+        b.y = 115 * easeUnit((t - 12) / 13) * (1 - easeUnit((t - 31) / 9));
+        if (t === 10) Sound.play('swing', this.pan(b.x));
+        if (t === 40) {
+          this.shake = 6;
+          this.effect('dust', b.x, 3, a.face, '#d4ba9b', 1.4, 19, b.z);
+        }
+      } else {
+        b.y = 45 * easeUnit(t / 14) * (1 - easeUnit((t - 36) / 9));
+        if (t === 1) Sound.play('warp', this.pan(b.x));
+        if (t === 39) this.effect('shockwave', b.x, 128, a.face, '#dcc6ff', 1.3, 19, b.z);
+      }
+    }
+    this.orient();
+    if (t === 18 || t === THROW_TICKS) this.updateMoveAxis();
+  }
   // Both actors share one 46-tick timeline. Projectiles, the round clock,
   // hazards and status timers wait so an unrelated hit cannot strand either rig.
   advanceThrow(a, b) {
     const t = ++a.t;
     b.t = t;
-    if (t <= 8) {
+    if (a.grip) this.signatureThrow(a, b, t);
+    else if (t <= 8) {
       // Ease to arm's length without snapping on the first close-up frame.
       const gap = this.distance(a, b);
       const step = (gap - 144) / (9 - t);
@@ -4229,15 +4432,15 @@ class Battle {
       this.effect('shield', b.x, 40, a.face, colors[1], 0.76, 22, b.z);
       Sound.play('charge', this.pan(a.x));
     }
-    if (a.id === 2 && t === 16) {
+    if (!a.grip && a.id === 2 && t === 16) {
       this.effect('dust', b.x, 5, a.face, '#c2aaee', 0.93, 17, b.z).actorId = 2;
       Sound.play('swing', this.pan(a.x));
     }
-    if (a.id === 3 && t === 13) {
+    if (!a.grip && a.id === 3 && t === 13) {
       this.effect('flock', a.x, 121, a.face, colors[3], 1, 27, a.z).actorId = 3;
       Sound.play('reveal', this.pan(a.x));
     }
-    if (a.id === 4 && t === 24) {
+    if (!a.grip && a.id === 4 && t === 24) {
       this.effect('phase', b.x, 153, a.face, colors[4], 1.4, 22, b.z);
       Sound.play('warp', this.pan(b.x));
     }
@@ -4247,6 +4450,11 @@ class Battle {
     a.set('idle');
     this.strike(a, b, [0, 0, 0, 0, 7, 0], 'throw');
     if (a.id === 1) b.vy = 13;
+    if (this.sixPaths && a.id === 2) b.vy = 3;
+    if (this.sixPaths && a.id === 5) {
+      b.vx = 29 * a.face;
+      b.vy = 11;
+    }
     if (a.id === 4) {
       this.markFloor(b, 1.44);
       b.vy = 4;
@@ -4521,6 +4729,7 @@ class Battle {
       const duration = a.tagged ? (nextWarp ? BLINK_TICKS : key ? 5 : 7) : 11;
       const inReach = drivingDouble && this.distance(a, b) <= 160;
       if (a.chakraRush ? this.advanceRush(a, b) : a.t < duration && !inReach) return;
+      if (a.retreatPath) a.vz = 0;
       a.vx = 0;
       a.set(a.airborne ? 'jump' : 'idle');
     }
@@ -4770,6 +4979,7 @@ class Battle {
         follow = 'air';
       a.vz = 0;
       a.set(follow);
+      if (this.sixPaths && a.id === 5 && follow === 'barrage') a.cleave = true;
       a.pursuit = a.id === 2 && m === 'step' && key === 'jab';
       a.aim = this.attackAxis(a);
       a.noticeTime = 0;
@@ -4812,7 +5022,22 @@ class Battle {
         a.energy -= LIMBO_COST.fan;
         Sound.play('charge', this.pan(a.x));
       }
-      if (a.id === 5 && follow === 'nova') a.focusPoint = { x: b.x, y: 0, z: b.z };
+      if (a.id === 5 && follow === 'nova') {
+        a.focusPoint = { x: b.x, y: 0, z: b.z };
+        if (this.sixPaths) {
+          // Lock three overlapping circles at cast time. The player can
+          // escape the later impacts, even after stepping into the first.
+          const { x, z } = a.aim;
+          a.meteors = [
+            a.focusPoint,
+            ...[-410, 410].map((offset) => ({
+              x: onStage(b.x + a.face * (x * 140 - z * offset)),
+              y: 0,
+              z: depthLimit(b.z + a.face * (z * 140 + x * offset)),
+            })),
+          ];
+        }
+      }
       if (a.id === 4) {
         a.energy -= riftCost(a, follow, this.realm);
         if (follow === 'nova') {
@@ -4994,6 +5219,14 @@ class Battle {
     if (a.id === 3 && (a.mode === 'super' || (a.mode === 'nova' && a.t > 20 && a.t < 31)))
       return false;
     if ((a.id === 4 || a.id === 5) && a.mode === 'super') return false;
+    if (a.cleave) {
+      const dx = b.x - a.x,
+        dz = b.z - a.z;
+      const along = (dx * a.aim.x + dz * a.aim.z) * a.face;
+      const side = Math.abs(dx * a.aim.z - dz * a.aim.x);
+      return along >= -30 - margin && along <= m[3] + margin && side <= 310 + margin && b.y <= 300;
+    }
+    if (a.meteors) return this.distance(a.meteors[a.slice], b) <= m[3] + margin && b.y < 480;
     if (a.id === 5 && a.mode === 'nova')
       return this.distance(a.focusPoint, b) <= m[3] + margin && b.y < 480;
     if (isForestMove(m)) return inForest(a.focusPoint, b, margin);
@@ -5119,7 +5352,7 @@ class Battle {
     // Resolve on the last active frame of each swing, even if Whis has
     // already dashed away. A late hit always takes priority over a miss.
     let end = m[1];
-    if (a.mode === 'barrage') end = a.contactTick + 2;
+    if (a.mode === 'barrage' && !a.cleave) end = a.contactTick + 2;
     else if (!a.slice) {
       if (a.mode === 'chain' && !a.finisher) end = 7;
       if (a.mode === 'susanoo') end = 24;
@@ -5209,6 +5442,8 @@ class Battle {
         (mode === 'dance' && a.slice === 3) ||
         ['heavy', 'dive', 'fireball', 'planet', 'burial'].includes(mode),
       flurry =
+        move === meteorMoves[0] ||
+        move === meteorMoves[1] ||
         (mode === 'dance' && a.slice !== 3) ||
         (mode === 'super' && a.raijinRoute && a.raijinRoute.index < a.raijinRoute.points.length) ||
         (mode === 'nova' && a.id === 3 && !a.slice) ||
@@ -5696,6 +5931,10 @@ class Battle {
     for (let i = 0; i < 2; i++) {
       const f = this.p[i],
         tap = inputs[i]?.press === 'breakTsuku';
+      // The aura follows the input window, even at full meter or on key-up.
+      if (this.zigzagRetreat && inputs[i]?.chargeReady && !f.tsuku && !f.mindPause && f.hp > 0)
+        f.chargeReady = Math.min(25, (f.chargeReady || 0) + 1);
+      else if (f.chargeReady) delete f.chargeReady;
       // Resolve W+L before hit-stop buffering so it cannot spend a
       // ground blade as an escape when the opponent is unmarked.
       if (
@@ -6011,8 +6250,13 @@ class Battle {
       const wake = this.fx.findLast((e) => e.guarded && e.t === flashing.t);
       if (wake) wake.path = [...wake.path, { x: flashing.x, z: flashing.z }];
     }
-    this.trackTravel(a);
-    this.trackTravel(b);
+    for (const f of this.p) {
+      if (f.retreatPath) {
+        const wake = this.fx.findLast((e) => e.zigzag && e.actorId === f.id && e.t === f.t);
+        if (wake) wake.path = [...wake.path, { x: f.x, y: f.y + 125, z: f.z }];
+      }
+      this.trackTravel(f);
+    }
     this.updateMoveAxis();
     for (const f of this.p) {
       travelSample(f, f === a ? b : a, this.geometry);
@@ -6034,6 +6278,12 @@ class Battle {
       obito.face = this.direction(obito, victim);
       obito.aim = this.attackAxis(obito);
       obito.focusPoint = { x: victim.x, y: 0, z: victim.z, line: obito.aim };
+    }
+    // Lock the sword before the downswing to keep late sidesteps meaningful.
+    if (madara?.cleave && !madara.broken && madara.t <= 14) {
+      const victim = this.targetFor(madara, madara === a ? b : a);
+      madara.aim = this.attackAxis(madara);
+      madara.face = this.direction(madara, victim);
     }
     // Resolve simultaneous contacts from one snapshot. Heavy trades keep their knockback.
     const hits = this.p.map((f, i) => {

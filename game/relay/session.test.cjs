@@ -149,6 +149,10 @@ async function start(peers, id) {
     assert.equal(games.at(-1).limboPressure, true);
     assert.equal(session.chakraDash, true);
     assert.equal(games.at(-1).chakraDash, true);
+    assert.equal(session.zigzagRetreat, true);
+    assert.equal(session.sixPaths, true);
+    assert.equal(games.at(-1).sixPaths, true);
+    assert.equal(games.at(-1).zigzagRetreat, true);
     assert.equal(session.fighterCount, 6);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
@@ -995,6 +999,54 @@ for (const [version, count, combat] of [
   });
 }
 
+test('3.27 rooms retain zigzag retreats and use earlier grabs and Madara specials', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, sent, games, failures } = captureHello(t, seat, 5);
+    session.receive(JSON.stringify({ ...sent[0], at: 1 }));
+    const { sixPaths, ...previous } = sent.find((m) => m.t === 'hello');
+    assert.equal(sixPaths, true);
+    session.receive(JSON.stringify({ ...previous, fighter: 4, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 4 }));
+    const [b] = games;
+    assert.equal(b.zigzagRetreat, true);
+    assert.equal(b.sixPaths, false);
+    assert.deepEqual(failures, []);
+  }
+});
+
+test('3.26 rooms send legacy inputs and retain the straight charged retreat in either seat', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, sent, games, failures } = captureHello(t, seat, 5);
+    session.receive(JSON.stringify({ ...sent[0], at: 1 }));
+    const { zigzagRetreat, ...previous } = sent.find((m) => m.t === 'hello');
+    assert.equal(zigzagRetreat, true);
+    session.receive(JSON.stringify({ ...previous, fighter: 4, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 4 }));
+    const [b] = games;
+    assert.equal(b.chakraDash, true);
+    assert.equal(b.zigzagRetreat, false);
+    b.intro = 0;
+    const f = b.p[seat];
+    const start = f.x;
+    session.tick(() => ({ walk: true }));
+    session.tick(() => ({ walk: true, chargeReady: true }));
+    session.tick(() => ({ walk: true, press: 'chakraRetreat' }));
+    const inputs = sent.filter((p) => p.t === 'input').map((p) => p.v);
+    assert.equal(inputs.length, 3);
+    assert.equal(inputs[0], inputs[1]);
+    assert.equal(inputs[2], 3170 + 22 * 2 + 1);
+    for (let tick = 0; tick < 15; tick++) {
+      b.tick(b.p.map((p) => (p === f && !tick ? { press: 'chakraRetreat' } : {})));
+      assert.equal(f.z, 0);
+    }
+    assert.equal(f.mode, 'idle');
+    assert.ok(Math.abs(Math.abs(f.x - start) - 788.8) < 0.01);
+    assert.deepEqual(failures, []);
+  }
+});
+
 test('3.25 rooms retain four-second Push and fall back to jump on both seats', (t) => {
   for (const seat of [0, 1]) {
     const { session, sent, games, failures } = captureHello(t, seat, 5);
@@ -1007,6 +1059,7 @@ test('3.25 rooms retain four-second Push and fall back to jump on both seats', (
     const [b] = games;
     assert.equal(b.limboPressure, true);
     assert.equal(b.chakraDash, false);
+    assert.equal(b.zigzagRetreat, false);
     b.intro = 0;
     const m = b.p[seat];
     m.set('hit');
@@ -1103,36 +1156,51 @@ test('hello and ready both require the sixth fighter capability', (t) => {
   assert.equal(valid.games.length, 0);
 });
 
-test('keyboard M M K closes distance and M M S K retreats over WebSocket', async (t) => {
+test('both WebSocket peers see double taps before a homing dash and a zigzag retreat', async (t) => {
   const peers = await pair(t, 0);
   await start(peers, 1);
-  for (const { games: [b] } of peers) {
+  for (const {
+    games: [b],
+  } of peers) {
     b.intro = 0;
     b.p[0].x = b.p[0].lastX = -420;
     b.p[1].x = b.p[1].lastX = 420;
     for (const f of b.p) f.energy = 100;
   }
   let gap;
+  const sawRivalAura = [false, false];
+  const sawRetreatTurn = [false, false];
   await throughSecondCheckpoint(peers, (seat, frame) => {
-    const { keyboard, games: [b] } = peers[seat];
-    const elapsed = frame - (seat ? 65 : 0);
+    const {
+      keyboard,
+      games: [b],
+    } = peers[seat];
+    sawRivalAura[seat] ||= !!b.p[1 - seat].chargeReady;
+    sawRetreatTurn[seat] ||= Math.abs(b.p[1].z) > 60;
+    const elapsed = frame - (seat ? 60 : 0);
     if (seat && elapsed === 0) gap = b.distance(...b.p);
     const tap = (key) => {
       keyboard.down(key, b.p[seat], key, frame);
       keyboard.up(key);
     };
     if (elapsed === 0 || elapsed === 4) tap('KeyM');
-    if (elapsed === 6) {
+    if (elapsed === 14) {
       const modifier = seat ? 'KeyS' : 'KeyA';
       keyboard.down(modifier, b.p[seat], modifier, frame);
       tap('KeyK');
       keyboard.up(modifier);
     }
-    return keyboard.read();
+    return keyboard.read(1, frame);
   });
   assert.ok(gap < 500, 'host closed in despite A');
-  for (const { games: [b] } of peers)
-    assert.ok(b.distance(...b.p) > gap + 200, 'guest retreated with S');
+  assert.deepEqual(sawRivalAura, [true, true]);
+  assert.deepEqual(sawRetreatTurn, [true, true]);
+  for (const {
+    games: [b],
+  } of peers) {
+    assert.ok(b.p[1].x > 1400, 'guest reached the rear boundary');
+    assert.ok(b.p.every((f) => !f.chargeReady && f.energy === 90));
+  }
 });
 
 for (const owner of [0, 1]) {
@@ -1179,40 +1247,47 @@ for (const owner of [0, 1]) {
     const peers = await pair(t, owner ? 4 : 5, { Math: math });
     peers[1].session.rival = owner ? 5 : 4;
     await start(peers, 1);
-    for (const { games: [b] } of peers) {
+    for (const {
+      games: [b],
+    } of peers) {
       b.intro = 0;
       b.p[1].z = b.p[1].lastZ = 26;
     }
     await throughSecondCheckpoint(peers, (seat, frame) =>
       seat === owner ? { press: frame === 0 ? 'fan' : '' } : { press: frame === 95 ? 'step' : '' },
     );
-    for (const { games: [b] } of peers) {
+    for (const {
+      games: [b],
+    } of peers) {
       assert.equal(b.p[owner].limbo.length, 4);
       assert.ok(b.p[1 - owner].riftEscape > 0);
     }
   });
 
-  test('Madara catches a sidestep with the flame wave as ' + (owner ? 'guest' : 'host'), async (t) => {
-    const peers = await pair(t, owner ? 2 : 5);
-    peers[1].session.rival = owner ? 5 : 2;
-    await start(peers, 1);
-    for (const { games } of peers) {
-      const b = games[0];
-      b.intro = 0;
-      b.p[0].x = b.p[0].lastX = -780;
-      b.p[1].x = b.p[1].lastX = 780;
-    }
-    await throughSecondCheckpoint(peers, (seat, frame) =>
-      seat === owner
-        ? { press: frame ? '' : 'super' }
-        : { walk: true, dir: frame >= 56 && frame < 90 ? 1 : 0 },
-    );
-    for (const { games } of peers) {
-      const rival = games[0].p[1 - owner];
-      assert.ok(Math.abs(rival.z) > 200);
-      assert.equal(rival.hp, 92.72);
-    }
-  });
+  test(
+    'Madara catches a sidestep with the flame wave as ' + (owner ? 'guest' : 'host'),
+    async (t) => {
+      const peers = await pair(t, owner ? 2 : 5);
+      peers[1].session.rival = owner ? 5 : 2;
+      await start(peers, 1);
+      for (const { games } of peers) {
+        const b = games[0];
+        b.intro = 0;
+        b.p[0].x = b.p[0].lastX = -780;
+        b.p[1].x = b.p[1].lastX = 780;
+      }
+      await throughSecondCheckpoint(peers, (seat, frame) =>
+        seat === owner
+          ? { press: frame ? '' : 'super' }
+          : { walk: true, dir: frame >= 56 && frame < 90 ? 1 : 0 },
+      );
+      for (const { games } of peers) {
+        const rival = games[0].p[1 - owner];
+        assert.ok(Math.abs(rival.z) > 200);
+        assert.equal(rival.hp, 92.72);
+      }
+    },
+  );
   test('summon four Limbo shadows and swap online as ' + (owner ? 'guest' : 'host'), async (t) => {
     const peers = await pair(t, owner ? 2 : 5);
     peers[1].session.rival = owner ? 5 : 2;

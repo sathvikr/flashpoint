@@ -1647,7 +1647,7 @@
     link(bones.thumbTip, 0.029, 0.013);
   }
 
-  function animateGrip(bones, actor, time, dt, angel, seal = 0) {
+  function animateGrip(bones, actor, time, dt, angel, seal = 0, openHand) {
     // Open at the windup. Sweep the fingertips together as force is released.
     const m = actor.mode;
     let open = 0.18 + 0.06 * Math.sin(time * 2.85);
@@ -1685,8 +1685,12 @@
     }
     if (m === 'down' && actor.hp && actor.t > 27)
       open += (1.04 - open) * smooth((actor.t - 27) / 3) * (1 - smooth((actor.t - 35) / 5));
+    // Match the fingers to a scripted grip on the same tick as the wrist.
+    if (openHand != null) open = openHand;
     const relax = (angle, target, rate) =>
-      dt < 0 ? target : T.MathUtils.damp(angle, target, m === 'tag' ? 44 : rate, dt);
+      dt < 0 || openHand != null
+        ? target
+        : T.MathUtils.damp(angle, target, m === 'tag' ? 44 : rate, dt);
     fingers.forEach((key, i) => {
       const base = bones[key],
         mid = bones[key + 'Mid'],
@@ -3350,7 +3354,7 @@
     let last = -1,
       prev,
       flow = 0;
-    return function update(time, f) {
+    return function update(time, f, seal, openHand) {
       const dt = prev === f && time >= last && time - last < 0.25 ? time - last : -1;
       prev = f;
       last = time;
@@ -3361,7 +3365,7 @@
             ? 0.68 * (f[footwork]?.speed ?? 0)
             : Math.min(0.9, Math.hypot(f.vx || 0, f.vz || 0) / 20);
       flow = dt < 0 ? speed : T.MathUtils.damp(flow, speed, 11, dt);
-      animateGrip(bones, f, time, dt, false);
+      animateGrip(bones, f, time, dt, false, seal, openHand);
       bendLiners(bones);
       front.update();
       back.update();
@@ -3844,8 +3848,8 @@
     });
     for (let i = 0; i < 6; i++) orbs.add(new T.Mesh(orbGeo, obsidian));
     const robe = cloudCloak(bones, true);
-    function updateCloth(t, f, seal) {
-      robe(t, f, seal);
+    function updateCloth(t, f, seal, openHand) {
+      robe(t, f, seal, openHand);
       const air = Math.sin(t * 2.45) * 0.015;
       orbs.position.y = bones.hips.position.y + 0.405 + air;
       orbs.position.z = -0.505;
@@ -3993,12 +3997,12 @@
       turned = new V();
     const left = legEnvelope(bones, 'L'),
       right = legEnvelope(bones, 'R');
-    return function update(time, f, seal) {
+    return function update(time, f, seal, openHand) {
       const dt = prev === f && time >= last && time - last < 0.25 ? time - last : -1;
       prev = f;
       last = time;
       bendLiners(bones);
-      animateGrip(bones, f, time, dt, false, seal);
+      animateGrip(bones, f, time, dt, false, seal, openHand);
       const speed =
         f.mode === 'dash'
           ? 1

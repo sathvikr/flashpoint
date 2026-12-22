@@ -535,9 +535,10 @@ for (const seat of [0, 1]) {
     assert.ok(!m.connected && !m.pressure);
   });
 
-  test(label + 'can rush alone or send three shadows to flank while one stays back during Limbo Assault', () => {
+  test(label + 'legacy rooms can rush alone or send three shadows to flank while one stays back during Limbo Assault', () => {
     for (const active of [false, true]) {
       const { m, r, b, tick, wait, until } = duel(seat, 0, 580);
+      b.sixPaths = false;
       // Count only Assault hits, without a free attack during summon recovery.
       if (active) b.summonLimbo(m);
       tick('barrage');
@@ -637,9 +638,10 @@ for (const seat of [0, 1]) {
       assert.equal(r.hp, defense === 'guard' ? 98.6 : 100);
     }
   });
-  test(label + 'locks Heavenfall to the original position, allowing a dash out', () => {
+  test(label + 'legacy rooms lock Heavenfall to the original position, allowing a dash out', () => {
     for (const dodge of [false, true]) {
       const { m, r, b, tick, wait, until } = duel(seat, 0, 2400);
+      b.sixPaths = false;
       const target = point(r);
       tick('nova');
       assert.equal(m.energy, 0);

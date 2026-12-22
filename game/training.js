@@ -118,8 +118,8 @@ const practice = {
         repulse: 'Almighty Push',
         shot: 'Truth-Seeking Orb',
         super: 'Destroyer Flame',
-        barrage: 'Limbo Assault',
-        nova: 'Heavenfall',
+        barrage: battle.sixPaths ? 'Susanoo Cleave' : 'Limbo Assault',
+        nova: battle.sixPaths ? 'Triple Heavenfall' : 'Heavenfall',
       }[mode];
     const head = actor.chakraRush
       ? actor.chakraRush > 0
@@ -138,7 +138,11 @@ const practice = {
     else if (mode === 'guardDash') phase = 'Guarded';
     else if (actor.chakraRush) phase = '10 ' + meterName(actor.id);
     else if (caught) phase = 'Grab connected';
-    else if (move) {
+    else if (actor.meteors) {
+      if (actor.t < move[0]) phase = 'Startup';
+      else if (actor.t <= move[1]) phase = 'Impact ' + (actor.slice + 1) + '/3';
+      else phase = actor.slice < 2 ? 'Falling' : 'Recovery';
+    } else if (move) {
       if (actor.connected) phase = 'Connected';
       else if (actor.t < (mode === 'grab' ? GRAB_CONTACT : actor.contactTick)) phase = 'Startup';
       else phase = actor.t > move[1] ? 'Recovery' : 'Active';
@@ -153,7 +157,10 @@ const practice = {
     if (frames) {
       rect(-13, 14, 147, 6, '#4e587a');
       const w = 147 / frames;
-      if (move) rect(-13 + move[0] * w, 14, (move[1] - move[0] + 1) * w, 6, '#ffad35');
+      if (move) {
+        for (const strike of actor.meteors ? meteorMoves : [move])
+          rect(-13 + strike[0] * w, 14, (strike[1] - strike[0] + 1) * w, 6, '#ffad35');
+      }
       rect(-13 + Math.min(actor.t, frames) * w, 11, 2.5, 13, paper);
       txt(actor.t + ' / ' + frames, 147, 17, 14, paper, 'left', plain, 2);
     }

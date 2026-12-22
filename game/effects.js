@@ -30,9 +30,12 @@ window.makeEffects3D = function (scene, camera, rigs) {
   scene.add(light);
   // Both bodies have the attacker's id. Resolve the victim separately
   // so a blade, palm or chain follows the copy while Itachi moves away.
+  function opposingRig(b, id) {
+    if (b.mirror?.target.id === id && rigs.mirror) return rigs.mirror;
+    return rigs[b.p.find((f) => f.id !== id).id];
+  }
   function opposingBody(b, id) {
-    if (b.mirror?.target.id === id && rigs.mirror) return rigs.mirror.root;
-    return rigs[b.p.find((f) => f.id !== id).id].root;
+    return opposingRig(b, id).root;
   }
   function take(type, factory) {
     if (!pools.has(type)) pools.set(type, { items: [], index: 0 });
@@ -399,7 +402,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
 
   // Incomplete annuli. Their planes are inclined to the actual flight path,
   // leaving a trailing crescent as the shinobi reappears.
-  function pulseRing(p, dir, age, seed, size) {
+  function pulseRing(p, dir, age, seed, size, edge = goldEdge, core = lemon) {
     if (age < 0 || age >= 10) return;
     const u = age / 10;
     const fade = pow(1 - u, 0.87);
@@ -428,8 +431,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
           .copy(p)
           .addScaledVector(tangent, radius + 0.009 * sin(a * 12 + seed) * d)
           .addScaledVector(forward, 0.14 * u + 0.033 * sin(a * 5 + age * 0.4));
-        if (j < 3)
-          pair(!i, offset, tangent, -w, w * 0.22, goldEdge, d * fade * 0.85, lemon, d * fade);
+        if (j < 3) pair(!i, offset, tangent, -w, w * 0.22, edge, d * fade * 0.85, core, d * fade);
         else pair(!i, offset, tangent, -0.018 * d, 0.014 * d, hot, d * fade);
       }
     }
@@ -515,10 +517,15 @@ window.makeEffects3D = function (scene, camera, rigs) {
     const i = Math.floor(t);
     const a = e.path[i - 1] || e;
     const b = e.path[i] || a;
-    return out.set(lerp(a.x, b.x, t - i), e.y, lerp(a.z, b.z, t - i)).divideScalar(meter);
+    return out
+      .set(lerp(a.x, b.x, t - i), lerp(a.y ?? e.y, b.y ?? e.y, t - i), lerp(a.z, b.z, t - i))
+      .divideScalar(meter);
   }
   function stepWake(e, p, age) {
     if (!e.path?.length) return;
+    const tinted = e.zigzag && e.actorId;
+    const edge = tinted ? (e.actorId === 1 ? lilac : brushBlue) : goldEdge;
+    const core = tinted ? aqua : lemon;
     const head = min(age, e.path.length);
     const since = age - head;
     const fade = 1 - ease(0, 8, since);
@@ -526,16 +533,20 @@ window.makeEffects3D = function (scene, camera, rigs) {
     const land = ease(13, 16, head) * (1 - ease(0, 4, since));
     const tip = stepPoint(e, head, new V());
     span.subVectors(stepPoint(e, 1, end), p).normalize();
-    pulseRing(p, span, age - 1, e.seed, 0.85);
+    pulseRing(p, span, age - 1, e.seed, 0.85, edge, core);
     if (since > 0) {
       span.subVectors(tip, stepPoint(e, head - 1, start)).normalize();
-      pulseRing(tip, span, since, e.seed + 2.1, 0.94);
+      pulseRing(tip, span, since, e.seed + 2.1, 0.94, edge, core);
     }
     if (!fade) return;
-    const tail = max(0, age - 11);
+    const tail = max(0, age - (e.zigzag ? 19 : 11));
     const length = head - tail;
     const run = ease(0, 3, length) * fade;
-    // Depth-tested gold, white core and thin streamers share the existing
+    // A vertical strip becomes edge-on under a high camera. Rotate the
+    // strip toward the view around each segment's travel direction.
+    const tilt = e.zigzag ? ease(0.28, 0.8, -camera.getWorldDirection(forward).y) : 0;
+    const widthAxis = tilt ? normal : up;
+    // The depth-tested ribbon and fine streamers share the existing
     // stroke batch. Form each cross section in the local path frame.
     for (let j = 0; j < 7 && run > 0; j++) {
       const phase = e.seed + j * 2.4;
@@ -546,21 +557,24 @@ window.makeEffects3D = function (scene, camera, rigs) {
         stepPoint(e, t, offset);
         const envelope = sin(pi * u) * (0.33 + u);
         const power = min(1, 1.33 * envelope) * run;
-        if (j < 2) {
-          const h = (j ? 1 : -1) * 0.17 * power;
-          pair(!i, offset, up, 0, h, goldEdge, 0.76 * power, goldEdge, 0);
-        } else if (j === 2) {
-          pair(!i, offset, up, -0.037 * power, 0.029 * power, lemon, power, hot, power);
-        } else {
+        if (tilt || j > 2) {
           stepPoint(e, max(0, t - 0.45), start);
           stepPoint(e, min(head, t + 0.45), end);
           tangent.subVectors(end, start).normalize();
           lateral.crossVectors(tangent, up);
+          if (tilt) normal.copy(up).lerp(lateral, tilt).normalize();
+        }
+        if (j < 2) {
+          const h = (j ? 1 : -1) * 0.17 * power;
+          pair(!i, offset, widthAxis, 0, h, edge, 0.76 * power, edge, 0);
+        } else if (j === 2) {
+          pair(!i, offset, widthAxis, -0.037 * power, 0.029 * power, core, power, hot, power);
+        } else {
           const angle = phase + (0.2 + bias * 0.33) * t - age * 0.08;
           const r = (j % 2 ? 0.19 : 0.34) * envelope;
           offset.addScaledVector(lateral, cos(angle) * r).addScaledVector(up, sin(angle) * r);
           const w = power * (0.01 + 0.005 * sin(phase + t * 2.1));
-          pair(!i, offset, up, -w, 0.54 * w, goldEdge, power, lemon, power);
+          pair(!i, offset, widthAxis, -w, 0.54 * w, edge, power, core, power);
         }
       }
     }
@@ -574,18 +588,19 @@ window.makeEffects3D = function (scene, camera, rigs) {
       offset.x += cos(a) * r;
       offset.z += sin(a) * r;
       offset.y += sin(a * 3) * r + 0.15 * u;
-      if (!(j % 3)) glint(offset, 0.013, 0.09 + 0.08 * noise(j), lemon, flash);
+      if (!(j % 3)) glint(offset, 0.013, 0.09 + 0.08 * noise(j), core, flash);
       else {
         stepPoint(e, max(0, t - 1.4), start);
         stepPoint(e, t, end);
         tangent.subVectors(end, start);
         pair(true, offset, up, 0, 0, hot, 0);
         offset.addScaledVector(tangent, -0.27);
-        pair(false, offset, up, -0.013, 0.009, goldEdge, flash, hot, flash);
+        pair(false, offset, up, -0.013, 0.009, edge, flash, hot, flash);
         offset.addScaledVector(tangent, -0.76);
         pair(false, offset, up, 0, 0, lemon, 0);
       }
     }
+    if (tinted) return;
     if (launch) {
       glint(p, 0.051, 0.93, lemon, launch);
       sprites.push({ kind: 'light', p, size: 0.86, color: '#ffbb05', alpha: 0.85 * launch });
@@ -704,7 +719,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
 
   const flashBeats = ['cross', 'kick', 'rise', 'finish'];
   function bladeMode(f) {
-    if (f.id === 5 && f.mode === 'barrage') return 'tag';
+    if (f.id === 5 && f.mode === 'barrage') return f.cleave ? null : 'tag';
     if (f.mode === 'dance') return ['cross', 'step', 'rise', 'heavy'][f.slice];
     if (f.id === 4 && ['cross', 'arc', 'absorb'].includes(f.mode)) return 'tag';
     if (f.id === 4 && ['wheel', 'dive'].includes(f.mode)) return 'kick';
@@ -966,6 +981,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
         uniforms: {
           phase: { value: 0 },
           heat: { value: 0 },
+          boost: { value: 0 },
           divine: { value: false },
         },
         vertexShader: `
@@ -976,7 +992,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
           }`,
         fragmentShader: `
           varying vec2 v;
-          uniform float phase,heat;
+          uniform float phase,heat,boost;
           uniform bool divine;
           float hash(vec2 p){
             vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -1009,7 +1025,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
             vec3 blue=divine?vec3(.28,.037,1.):vec3(.001,.136,1.);
             vec3 cyan=divine?vec3(.39,.77,1.):vec3(.004,.97,1.);
             vec3 col=mix(blue,cyan,clamp(edge*.54+body*.85,0.,1.));
-            col=mix(col,vec3(.94,1.,1.),clamp(body*body+.4*spark+.15*grain,0.,1.));
+            col=mix(col,vec3(.94,1.,1.),clamp(body*body+.4*spark+.15*grain+boost*(.36*edge+.25*spark),0.,1.));
             float fade=smoothstep(.0,.26,y)*(1.-smoothstep(.72,1.,y));
             fade*=1.-smoothstep(.78,1.,abs(v.x));
             gl_FragColor=vec4(col,heat*fade*min(1.,.64*halo+edge*.49+.25*body));
@@ -1055,13 +1071,32 @@ window.makeEffects3D = function (scene, camera, rigs) {
     mesh.renderOrder = 2;
     return mesh;
   }
-  function charging(f, root, t, time) {
-    // Wind up with the stance and flare when energy starts to refill.
+  // Paired, opposing pressure rings leave the body visible through the burst.
+  // The launch repeats them closer together for M M K in one render frame.
+  function chargeRings(p, age, divine, launch) {
+    const tint = divine ? lilac : aqua;
+    const edge = divine ? silver : brushBlue;
+    const delay = launch ? 2 : 6;
+    pulseRing(p, axial.set(0.22, 1, 0), age, 0, 1.43, edge, tint);
+    pulseRing(p, axial.set(-0.16, 1, 0), age - delay, pi, 1.22, tint, hot);
+    if (launch && age < 8)
+      sprites.push({
+        kind: 'light',
+        p: p.clone(),
+        color: divine ? '#bd9aff' : '#44eaff',
+        size: 1.66 + 0.09 * age,
+        alpha: 0.81 * (1 - ease(0, 8, age)),
+      });
+  }
+  function charging(f, root, t, time, primed) {
+    // A single hold winds up with the stance. Double taps peak immediately
+    // and again six ticks later, even at full meter or after letting go.
     const divine = f.id === 1;
-    const surge = 1 - ease(0, 9, abs(t - 13));
-    const heat = ease(-2, 10, t);
+    const surge = primed ? 1 - ease(0, 3, min(t, abs(t - 6))) : 1 - ease(0, 9, abs(t - 13));
+    const heat = primed ? 1 : ease(-2, 10, t);
     const pulse = sin(0.37 * t);
-    const scale = 0.72 + 0.28 * heat + 0.085 * surge + 0.028 * pulse;
+    const boost = primed ? 0.63 + 0.37 * surge : 0;
+    const scale = 0.72 + 0.28 * heat + 0.085 * surge + 0.028 * pulse + 0.4 * boost;
     const flame = take('charge plume', chargePlume);
     const u = flame.material.uniforms;
     flame.position.copy(root.position);
@@ -1070,20 +1105,27 @@ window.makeEffects3D = function (scene, camera, rigs) {
       camera.position.z - root.position.z,
     );
     flame.scale.set(1.13 * scale, (divine ? 2.95 : 2.44) * scale, scale);
-    u.phase.value = (divine ? 0.074 : 0.101) * time + 7.2 * f.id;
+    u.phase.value = (divine ? 0.074 : 0.101) * time + 7.2 * f.id + (primed ? t * 0.093 : 0);
     u.heat.value = heat;
+    u.boost.value = boost;
     u.divine.value = divine;
-    const floor = take('charge ground', chargeGround);
-    floor.rotation.x = -pi / 2;
-    floor.position.copy(root.position).y += 0.026;
-    floor.scale.setScalar(1.24 * scale);
-    floor.material.uniforms.phase.value = t / 23;
-    floor.material.uniforms.heat.value = heat;
-    floor.material.uniforms.tint.value.setHex(divine ? 0xa177ff : 0x00ccff);
-    if (t < 22) dust(root.position, t / 22, 0.94, 83 + f.id);
+    if (!f.airborne) {
+      const floor = take('charge ground', chargeGround);
+      floor.rotation.x = -pi / 2;
+      floor.position.copy(root.position).y += 0.026;
+      floor.scale.setScalar(1.24 * scale);
+      floor.material.uniforms.phase.value = t / (primed ? 12 : 23);
+      floor.material.uniforms.heat.value = heat;
+      floor.material.uniforms.tint.value.setHex(divine ? 0xa177ff : 0x00ccff);
+      if (t < 22) dust(root.position, t / 22, 0.94 + 0.51 * boost, 83 + f.id);
+    }
+    if (primed) {
+      centre.copy(root.position).y += 0.53 + 0.034 * t;
+      chargeRings(centre, t, divine, false);
+    }
 
     const tint = divine ? lilac : aqua;
-    const height = divine ? 2.59 : 2.12;
+    const height = (divine ? 2.59 : 2.12) * (1 + 0.27 * boost);
     const wind = time * (divine ? 0.026 : 0.043);
     // Luminous brush streaks rise at different speeds, split off above
     // the shoulders, then taper to fine points. All share the strip draw.
@@ -1133,7 +1175,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
       p: centre.clone(),
       color: divine ? '#a398ff' : '#14caff',
       size: 1.42 * scale,
-      alpha: heat * (0.47 + 0.14 * surge + 0.045 * pulse),
+      alpha: heat * (0.47 + 0.14 * surge + 0.045 * pulse + 0.12 * boost),
     });
   }
 
@@ -2228,12 +2270,18 @@ window.makeEffects3D = function (scene, camera, rigs) {
     return mesh;
   }
   function heavenfall(f, t, time) {
-    const focus = f.focusPoint;
+    if (f.meteors) {
+      for (let i = 0; i < f.meteors.length; i++) fallingRock(f, t, time, f.meteors[i], i);
+    } else fallingRock(f, t, time, f.focusPoint, 0);
+  }
+  function fallingRock(f, t, time, focus, index) {
     if (!focus || f.broken) return;
     const p = new V(focus.x / meter, 0.028, focus.z / meter);
-    const radius = f.move[3] / meter;
-    const hit = f.contactTick;
+    const strike = f.meteors ? meteorMoves[index] : f.move;
+    const radius = strike[3] / meter;
+    const hit = strike[0];
     const at = t - hit;
+    if (f.meteors && at >= 26) return;
     // The shadow sweeps out the full hitbox as the rock falls. The centre
     // never follows a fighter who has already jumped clear of the strike.
     if (at < 3) {
@@ -2252,22 +2300,30 @@ window.makeEffects3D = function (scene, camera, rigs) {
         offset.set(cos(a) * radius, height, sin(a) * radius).add(p);
         glint(offset, 0.012, 0.062, brass, fade);
       }
-      if (t >= 12) {
+      if (t >= (f.meteors ? 4 : 12)) {
         const intact = 1 - ease(0, 3, at);
         const core = p.clone();
-        core.y = 1.21 * intact + (1 - fall) * 6.74;
-        const meteor = meteorCore(core, radius * 0.81 * intact, t, fall);
+        if (f.meteors) {
+          // Fan the two trailing bodies across the sky, then bring each
+          // down into its own marked circle on the simulation's hit tick.
+          const drift = (index === 0 ? 0 : index === 1 ? -7.6 : 7.2) * (1 - fall);
+          core.x += f.aim.x * drift;
+          core.z += f.aim.z * drift;
+          core.y = radius * 0.68 * intact + (1 - fall) * (7.6 + 1.1 * index);
+        } else core.y = 1.21 * intact + (1 - fall) * 6.74;
+        const size = f.meteors ? 0.87 * ease(4, 12, t) : 0.81;
+        const meteor = meteorCore(core, radius * size * intact, t + index * 6, fall);
         meteor.name = 'Heavenfall';
       }
     }
     if (at < 0) return;
     // Burst even on a miss. All fragments are ballistic and use the same
     // seed at the same locked point after a rollback.
-    const elapsed = clamp(at / (f.move[2] - hit), 0, 1);
+    const elapsed = clamp(at / (f.meteors ? 26 : f.move[2] - hit), 0, 1);
     const burst = 1 - ease(0, 12, at);
-    debris(p, elapsed, 1.24, 33, 513);
+    debris(p, elapsed, f.meteors ? 2.18 : 1.24, 33, 513 + index * 67);
     if (burst) {
-      inferno(p, radius * (1.2 - burst * 0.33), 2.7 * burst, burst, time, 24);
+      inferno(p, radius * (1.2 - burst * 0.33), (f.meteors ? 4.6 : 2.7) * burst, burst, time, 24);
       spark.position.copy(p).y = 0.87;
       spark.color.setHex(0xff9924);
       spark.intensity = 1.55 * burst;
@@ -2445,11 +2501,19 @@ window.makeEffects3D = function (scene, camera, rigs) {
   // The near end follows the palm even as the elbow folds. The far end
   // follows the victim only on contact, so a miss never appears to connect.
   function universalPull(f, rig, b, t) {
-    const power = ease(1, 7, t) * (1 - ease(f.connected ? 16 : 9, f.connected ? 21 : 14, t));
+    // Madara holds the field through the capture. Sasuke releases his
+    // shorter pull as soon as the target enters his melee string.
+    const caught = f.mode === 'throw';
+    const age = t;
+    if (caught) t += GRAB_CONTACT;
+    const release = caught ? GRAB_CONTACT + 39 : f.connected ? 16 : 9;
+    const power =
+      ease(1, 7, t) * (1 - ease(release, caught ? GRAB_CONTACT + THROW_TICKS : release + 5, t));
     if (power < 0.01) return;
     hand.set(0, -0.065, 0).applyMatrix4(rig.bones.handL.matrixWorld);
-    const target = opposingBody(b, f.id);
-    end.copy(target.position).addScaledVector(up, 1.14);
+    const target = opposingRig(b, f.id);
+    if (caught) target.bones.chest.getWorldPosition(end);
+    else end.copy(target.root.position).addScaledVector(up, 1.14);
     forward.subVectors(end, hand);
     const reach = forward.length();
     if (reach < 0.08) forward.set(0, 0, 1).applyQuaternion(rig.root.quaternion);
@@ -2496,9 +2560,11 @@ window.makeEffects3D = function (scene, camera, rigs) {
         }
       }
     }
-    if (!f.connected || t < 9) return;
+    if ((!caught && !f.connected) || t < 9) return;
     // Accelerating filaments wind from the opponent to the palm in a cone.
-    const catchPower = power * ease(8, 11, t) * ease(0.18, 0.86, reach);
+    const spread = ease(0.18, 0.86, reach);
+    const catchPower = power * ease(8, 11, t) * (caught ? 0.67 + 0.33 * spread : spread);
+    const aperture = caught ? 0.6 + 0.4 * spread : 1;
     for (let j = 0; j < 18; j++) {
       const d = ((t - 9) * 0.093 + noise(j * 53)) % 1;
       const wide = j % 3 === 0;
@@ -2506,7 +2572,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
         const v = i / 14,
           u = min(1, max(0, d * 1.51 - (wide ? 0.52 : 0.23) * v));
         const a = 2.4 * j + 2.3 * u * u + t * 0.09;
-        const radius = (0.51 + 0.43 * noise(j * 71)) * (1 - u ** 2) + 0.05;
+        const radius = (0.51 + 0.43 * noise(j * 71)) * (1 - u ** 2) * aperture + 0.05;
         tangent.copy(lateral).multiplyScalar(cos(a)).addScaledVector(normal, sin(a));
         offset
           .copy(end)
@@ -2524,6 +2590,15 @@ window.makeEffects3D = function (scene, camera, rigs) {
           violetEdge,
           0.02,
         );
+      }
+    }
+    if (caught) {
+      span.subVectors(end, hand).normalize();
+      if (age < 18) pulseRing(end, span, 10 - (age % 9), 3, 0.68, violetEdge, lilac);
+      if (age >= 39) {
+        pulseRing(hand, span, age - 39, 1, 0.98, violetEdge, lilac);
+        glint(hand, 0.105 * power, 0.74 * power, lilac, power);
+        sprites.push({ kind: 'light', p: hand.clone(), color: '#c49bff', size: 1.9, alpha: power });
       }
     }
   }
@@ -2791,6 +2866,63 @@ window.makeEffects3D = function (scene, camera, rigs) {
       crowCenter.z += 0.52 * cos(i * 5 + v * 2);
       crowCenter.y += (1 - v) * (1.26 + 0.61 * sin(i));
       feather(crowCenter, i + v * 6, 0.116 + 0.093 * noise(i), sin(pi * v) * expand);
+    }
+  }
+  // The birds take the long way around the captive while the player changes
+  // sides. Keep the orbit in the original attack frame during that crossing.
+  function crowAmbush(f, rig, b, t) {
+    const caught = f.mode === 'throw';
+    const age = caught ? GRAB_CONTACT + t : t;
+    const fade = ease(1, 8, age) * (1 - (caught ? ease(33, 46, t) : ease(10, 22, t)));
+    if (!fade) return;
+    const face = f.throwCrossed ? -f.face : f.face;
+    if (f.grip) forward.set(f.grip.dx, 0, f.grip.dz);
+    else forward.set(b.axis.x * face, 0, b.axis.z * face);
+    lateral.crossVectors(up, forward);
+    start.copy(rig.root.position).y += 1.04;
+    centre.copy(opposingBody(b, f.id).position).y += 1.06;
+    const spread = caught ? ease(4, 15, t) * (1 - ease(21, 32, t)) : 0;
+    if (spread) {
+      // Against the wall, finish the orbit back on the starting side.
+      const returnArc = f.throwCrossed ? 0 : ease(18, 29, t);
+      for (let j = 0; j < 16; j++) {
+        const side = j % 2 ? -1 : 1;
+        const u = ease(6 + 6 * noise(j + 31), 23 + 7 * noise(j + 8), t);
+        const a = pi * (u + returnArc);
+        const r = 0.71 + 0.61 * noise(j + 22);
+        crowCenter
+          .copy(centre)
+          .addScaledVector(forward, -r * cos(a))
+          .addScaledVector(lateral, side * r * sin(a))
+          .lerp(start, 1 - spread);
+        crowCenter.y += (0.82 * sin(j * 2.4) + 0.22 * sin(j + 2 * a)) * spread;
+        crowDir
+          .copy(forward)
+          .multiplyScalar(sin(a))
+          .addScaledVector(lateral, side * cos(a));
+        crowDir.y = 0.28 * cos(j + 2 * a);
+        crow(
+          crowCenter,
+          crowDir.normalize(),
+          (0.24 + 0.19 * noise(j + 5)) * (0.58 + 0.42 * spread),
+          t * (0.34 + 0.08 * noise(j)) + j * 2.1,
+          min(1, spread * 2.1),
+        );
+      }
+    }
+    start.lerp(centre, spread);
+    for (let j = 0; j < 28; j++) {
+      const v = (age * 0.026 + noise(j + 23)) % 1;
+      const a = 2.4 * j + age * 0.15;
+      const r = (0.24 + 0.34 * noise(j)) * (1 + 1.4 * spread);
+      crowCenter.set(r * sin(a), 1.9 * v - 0.96, r * cos(a)).add(start);
+      feather(crowCenter, j + 4 * v, 0.105 + noise(j + 27) * 0.13, fade * sin(pi * v));
+    }
+    if (caught && t >= 37) {
+      rig.bones.handL.getWorldPosition(tip);
+      const flash = ease(37, 42, t) * (1 - ease(43, 46, t));
+      glint(tip, 0.046 * flash, 0.37 * flash, garnet, flash);
+      sprites.push({ kind: 'light', p: tip.clone(), color: '#ff1936', size: 0.53, alpha: flash });
     }
   }
   function scatterCrows(p, u, time, reveal) {
@@ -3251,18 +3383,91 @@ window.makeEffects3D = function (scene, camera, rigs) {
   // slack back into the hand. Alternate the link planes along the curve.
   const ironLink = new T.TorusGeometry(0.039, 0.009, 5, 12);
   const chainPose = new T.Object3D();
-  function snare(f, rig, b, t) {
-    if (t < 4 || t > 24) return;
-    const links = take('snare', () => {
+  function bindingLinks() {
+    return take('snare', () => {
       const mesh = new T.InstancedMesh(
         ironLink,
         new T.MeshLambertMaterial({ color: 0x68748e, flatShading: true }),
-        54,
+        96,
       );
       mesh.name = 'Binding links';
       mesh.frustumCulled = false;
       return mesh;
     });
+  }
+  function placeLink(links, j) {
+    chainPose.position.copy(point).lerp(tip, 0.5);
+    line.subVectors(tip, point);
+    chainPose.scale.set(1, max(0.47, line.length() * 15.7), 1);
+    chainPose.quaternion.setFromUnitVectors(up, line.normalize());
+    chainPose.rotateY(j % 2 ? 1.22 : -0.4);
+    chainPose.updateMatrix();
+    links.setMatrixAt(j, chainPose.matrix);
+    point.copy(tip);
+  }
+  function chainGrab(f, rig, b, t) {
+    const caught = f.mode === 'throw';
+    const cast = caught ? 1 - ease(40, 46, t) : ease(1, GRAB_CONTACT, t) * (1 - ease(11, 23, t));
+    if (cast < 0.01) return;
+    const links = bindingLinks();
+    const target = opposingRig(b, f.id);
+    rig.bones.handR.getWorldPosition(start);
+    forward.set(b.axis.x * f.face, 0, b.axis.z * f.face);
+    lateral.crossVectors(up, forward);
+    // The coil follows the torso through the lift and slam. On a miss,
+    // the chain falls short and returns without binding the opponent.
+    target.bones.chest.getWorldPosition(centre);
+    axial.copy(up).transformDirection(target.bones.chest.matrixWorld);
+    const reach = grabReach(f.id, b.sixPaths) / meter;
+    if (!caught && rig.root.position.distanceTo(target.root.position) > reach) {
+      centre.copy(rig.root.position).addScaledVector(forward, reach);
+      centre.y += 1.16;
+      axial.copy(up);
+    }
+    normal.crossVectors(lateral, axial).normalize();
+    lateral.crossVectors(axial, normal).normalize();
+    end.copy(centre).addScaledVector(normal, -0.255).addScaledVector(axial, -0.27);
+    const taut = caught ? ease(3, 13, t) : 0;
+    const swing = (0.34 * (1 - taut) + 0.29 * (1 - cast)) * cast;
+    const curl = caught ? ease(0, 10, t) * (1 - ease(36, 42, t)) : 0;
+    const turns = 1.96;
+    const wrap = Math.ceil(turns * curl * 25);
+    const capacity = links.instanceMatrix.count - wrap;
+    const lead = min(capacity, Math.ceil((start.distanceTo(end) * cast + 1.6 * swing) / 0.08));
+    links.count = lead + wrap;
+    point.copy(start);
+    for (let j = 0; j < lead; j++) {
+      const u = (j + 1) / lead;
+      const bow = sin(pi * u) * swing;
+      tip
+        .copy(start)
+        .lerp(end, u * cast)
+        .addScaledVector(lateral, bow)
+        .addScaledVector(up, -bow * 0.69);
+      placeLink(links, j);
+      if (j % 7 === 2) glint(tip, 0.011, 0.074, silver, cast);
+    }
+    for (let j = 0; j < wrap; j++) {
+      const u = ((j + 1) * curl) / wrap;
+      const angle = tau * turns * u;
+      tip
+        .copy(centre)
+        .addScaledVector(normal, -0.255 * cos(angle))
+        .addScaledVector(lateral, 0.365 * sin(angle))
+        .addScaledVector(axial, -0.27 + 0.42 * u);
+      placeLink(links, lead + j);
+      if (j % 6 === 3) glint(tip, 0.012, 0.081, silver, 0.7 + 0.3 * sin(j + t * 0.5));
+    }
+    links.instanceMatrix.needsUpdate = true;
+    glint(point, 0.022, 0.19, brass, cast);
+    if (caught && t >= 39) {
+      centre.y = 0.04;
+      pulseRing(centre, up, t - 39, 4, 1.03, brass, silver);
+    }
+  }
+  function snare(f, rig, b, t) {
+    if (t < 4 || t > 24) return;
+    const links = bindingLinks();
     const rival = opposingBody(b, f.id);
     const pull = ease(4, 11, t) * (1 - ease(14, 24, t));
     rig.bones.handR.getWorldPosition(start);
@@ -3293,15 +3498,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
           .addScaledVector(lateral, 0.39 * sin(a) * curl)
           .addScaledVector(up, 0.043 * a * curl);
       }
-      chainPose.position.copy(point).lerp(tip, 0.5);
-      line.subVectors(tip, point);
-      chainPose.scale.set(1, max(0.47, line.length() * 15.7), 1);
-      chainPose.quaternion.setFromUnitVectors(up, line.normalize());
-      chainPose.rotateY(j % 2 ? 1.22 : -0.4);
-      chainPose.updateMatrix();
-      links.setMatrixAt(j, chainPose.matrix);
+      placeLink(links, j);
       if (j % 7 === 3) glint(tip, 0.009, 0.067, silver, 0.93 * pull);
-      point.copy(tip);
     }
     links.instanceMatrix.needsUpdate = true;
     glint(point, 0.018, 0.16, brass, pull);
@@ -3590,7 +3788,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
       return;
     }
     if (!b.cut && f.mode === 'nova') heavenfall(f, t, time);
-    if (f.mode !== 'fan' && f.mode !== 'barrage') return;
+    if (f.cleave || (f.mode !== 'fan' && f.mode !== 'barrage')) return;
     const age = b.cut ? (38 - b.cut) * 0.23 : t;
     const weight = ease(0, 8, age) * (1 - ease(10, 18, age));
     const eye = new V(0.035, 0.009, 0.109).applyMatrix4(rig.bones.head.matrixWorld);
@@ -3657,8 +3855,12 @@ window.makeEffects3D = function (scene, camera, rigs) {
       root = rig.root;
     if (f.id === 3 && !b.cut && (f.flight || f.mode === 'reform')) flyingCrows(f, b, time, root);
     if (!root.visible || !f.move || b.cut || b.rewind) sweeps.delete(f);
-    if (!root.visible) return;
     const t = f.t + (!b.cut && !b.stop ? time - b.time : 0);
+    const grabbing = b.sixPaths && !b.cut && !b.rewind && (f.mode === 'grab' || f.mode === 'throw');
+    if (grabbing && f.id === 3 && (root.visible || f.mode === 'throw')) crowAmbush(f, rig, b, t);
+    if (!root.visible) return;
+    if (grabbing && f.id === 4) chainGrab(f, rig, b, t);
+    if (grabbing && f.id === 5) universalPull(f, rig, b, t);
     if (f.id === 2) sasuke(f, rig, b, t, time);
     if (f.id === 4) phaseArts(f, rig, b, t, time);
     if (f.id === 5) limboCast(f, rig, b, t, time);
@@ -3689,7 +3891,14 @@ window.makeEffects3D = function (scene, camera, rigs) {
       eyeMark(rig.bones.head.getWorldPosition(centre).addScaledVector(up, 0.64), age, fade);
     }
     const cast = f.id === 1 && (f.mode === 'barrage' || f.mode === 'nova');
-    if (f.mode === 'charge') charging(f, root, t, time);
+    if (f.chargeReady && !f.veil && !b.cut && !b.rewind) {
+      const age = f.chargeReady - 1 + (b.stop ? 0 : time - b.time);
+      charging(f, root, age, time, true);
+    } else if (f.mode === 'charge') charging(f, root, t, time, false);
+    if (f.id && f.chakraRush && t < 12) {
+      centre.copy(root.position).y += 0.82;
+      chargeRings(centre, t, f.id === 1, true);
+    }
     if (!f.id && (f.mode === 'grab' || f.mode === 'throw')) grabBlade(f, rig, b, t);
     if (f.id === 1) {
       if (f.barrier > 0 && !b.cut) divineShell(root.position, f.barrier, time);
@@ -4512,10 +4721,14 @@ window.makeEffects3D = function (scene, camera, rigs) {
     }
   }
   function impact(e, time, b, hiddenCaster) {
-    if (e.type === 'flashDash') {
+    if (e.type === 'flashDash' || e.type === 'retreatWake') {
       // Cinematic pauses and hit-stop do not advance collision or the dash.
       const p = new V(e.x, e.y, e.z).divideScalar(meter);
-      dashWake(e, p, b, e.t + (b.stop ? 0 : time - b.time));
+      const age = e.t + (b.stop ? 0 : time - b.time);
+      // Minato vanishes mid-flash. Keep the burst at his takeoff point.
+      if (!e.actorId && e.chakraRush && age < 12) chargeRings(p, age, false, true);
+      if (e.zigzag) stepWake(e, p, age);
+      else dashWake(e, p, b, age);
       return;
     }
     const elapsed = time - e.born;

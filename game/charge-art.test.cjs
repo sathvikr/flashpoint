@@ -77,6 +77,78 @@ test('chakra and Ki envelop moving fighters, wind up, then clear on hide or rele
   }
 });
 
+test('the second charge tap immediately surges twice, even at full meter after release', () => {
+  for (const id of [0, 2, 3, 4, 5]) {
+    const { b, rigs, scene, draw, visible } = stage(id);
+    for (const f of b.p) {
+      f.set('charge');
+      f.t = 14;
+    }
+    draw();
+    const normal = visible('Charge plume').map((p) => p.scale.y);
+    const normalFloor = visible('Charge footprint').map((p) => p.scale.x);
+    const surge = (age, mode) => {
+      for (const f of b.p) {
+        f.set(mode);
+        f.energy = 100;
+        f.chargeReady = age;
+        f.y = mode === 'jump' ? 89 : 0;
+        rigs[f.id].root.position.set(age / 5, f.y / 143, f.side * 1.2);
+      }
+      b.time = age;
+      draw();
+      const flames = visible('Charge plume');
+      assert.equal(flames.length, 2);
+      for (const [i, flame] of flames.entries()) {
+        assert.ok(flame.position.equals(rigs[b.p[i].id].root.position));
+        assert.equal(flame.material.uniforms.divine.value, i === 1);
+        assert.ok(flame.material.uniforms.heat.value >= 1);
+        assert.ok(flame.scale.y > normal[i] * 1.1);
+      }
+      return flames.map((p) => p.scale.y);
+    };
+    const first = surge(1, 'charge');
+    for (const [i, floor] of visible('Charge footprint').entries())
+      assert.ok(floor.scale.x > normalFloor[i] * 1.25);
+    const allocated = scene.children.length;
+    const between = surge(4, 'idle');
+    const second = surge(7, 'run');
+    for (const i of [0, 1]) {
+      assert.ok(first[i] > between[i] && second[i] > between[i]);
+    }
+    surge(19, 'jump');
+    assert.equal(visible('Charge footprint').length, 0);
+    assert.equal(scene.children.length, allocated);
+    rigs[id].root.visible = false;
+    delete b.p[1].chargeReady;
+    draw();
+    assert.equal(visible('Charge plume').length, 0);
+  }
+});
+
+test('an immediate M M K adds a short launch burst to a moving fighter or Minato’s flash', () => {
+  for (const id of [0, 2]) {
+    const { b, rigs, scene, draw } = stage(id);
+    const f = b.p[0];
+    f.set('dash');
+    const flash = !id && b.effect('flashDash', f.x, 125, 1, '#fff', 1, 16, f.z);
+    const strokes = scene.children.find((m) => m.geometry?.attributes.color);
+    const count = (t, charged) => {
+      b.time = f.t = t;
+      if (flash) {
+        flash.t = t;
+        flash.chakraRush = charged;
+        rigs[0].root.visible = !f.flashStep;
+      }
+      f.chakraRush = charged ? 1 : undefined;
+      draw();
+      return strokes.geometry.drawRange.count;
+    };
+    assert.ok(count(2, true) > count(2, false));
+    assert.equal(count(15, true), count(15, false));
+  }
+});
+
 test('the same shield covers the dash and the stationary guard', () => {
   for (const id of [0, 2]) {
     const { b, rigs, scene, draw } = stage(id);
@@ -126,4 +198,38 @@ test('Minato’s grab blade leaves the hand, tracks the caught chest until the b
   assert.ok(at(15).position.x > at(10).position.x);
   assert.equal(at(18), undefined);
   assert.equal(b.shots.length + b.anchors.length, 0);
+});
+
+test('a charged retreat leaves a continuous fading ribbon through the actual turns', () => {
+  for (const id of [0, 5]) {
+    const { b, scene, rigs, draw } = stage(id);
+    const f = b.p[0];
+    f.x = 640;
+    b.p[1].x = 900;
+    const path = [];
+    const strokes = scene.children.find((m) => m.geometry?.attributes.color);
+    for (let t = 0; t < 60; t++) {
+      b.tick([{ press: t ? '' : 'chakraRetreat', dir: 0, walk: true }, { dir: 0 }]);
+      rigs[id].root.position.set(f.x, f.y, f.z).divideScalar(143);
+      rigs[id].root.visible = !f.flashStep;
+      if (f.mode === 'dash') path.push([f.x, f.z]);
+      const wake = b.fx.find((e) => e.zigzag);
+      if (t < 14) {
+        assert.ok(wake);
+        assert.deepEqual(
+          Array.from(wake.path, (v) => [v.x, v.z]),
+          path,
+        );
+        draw();
+        const vertices = () => (strokes.visible ? strokes.geometry.drawRange.count : 0);
+        const visible = vertices();
+        b.fx = b.fx.filter((e) => e !== wake);
+        draw();
+        if (t >= 2) assert.ok(visible > vertices(), 'missing trail for ' + id + ' at ' + t);
+        b.fx.push(wake);
+      }
+    }
+    assert.ok(path.length > 18);
+    assert.ok(!b.fx.some((e) => e.zigzag));
+  }
 });

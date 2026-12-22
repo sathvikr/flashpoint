@@ -1,17 +1,31 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.26 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.28 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi, orange-mask Obito and Six Paths Madara. Play against the CPU, practice in Training or challenge a friend locally or online.
 
-## Homing dash and retreat in 3.26
+## Signature grabs and Madara’s Susanoo in 3.28
+
+Press **E+J** to grab through a normal guard for 7 HP. Madara pulls a distant rival into a palm blast. Itachi vanishes into crows and strikes from behind when there’s room. Sasuke lifts and crushes the rival in a skeletal Susanoo hand. Obito reels them in with chains and slams them down.
+
+Madara’s **W+I** summons a giant blue Susanoo for an overhead sword cleave. Sidestep once the sword starts down. **S+I** drops three giant meteors on separate overlapping circles. The hits deal 9.52 HP combined before scaling. Each special costs 50 Chakra.
+
+Use **3.28 or later** on both Macs. A room with an older build keeps the earlier grabs, Limbo Assault and single meteor.
+
+## Zigzag retreat and double-tap aura in 3.27
+
+Double-tap **M** for a brighter aura and two expanding rings. The cue stays visible during the dash input window, even if you release M or already have full energy.
+
+Press **S+K** during that window to cut left and right four times on the way to the back boundary. When you're backed up against a wall, the route turns along it. Both players need **3.27 or later** for this online. A match with 3.26 keeps the short straight retreat and single charge effect.
+
+## Homing dash and retreat controls
 
 Tap **M twice**, then press **K** to chase your opponent into striking range. Hold **S** as you press **K** to dash away. A, W and D won't steer either move. Allow up to 0.4 seconds between taps. You can keep the second M held.
 
 | Move | Player 1 or online | Local Player 2 | Gamepad |
 | --- | --- | --- | --- |
 | Homing dash | M M K | 7 7 2 | LB LB A |
-| Retreat | M M S+K | 7 7 ↓+2 | LB LB ↓+A |
+| Zigzag retreat | M M S+K | 7 7 ↓+2 | LB LB ↓+A |
 
 Each costs 10 Chakra or 10 Ki for Whis. The regular L dash and S+L retreat remain free. Madara’s **Almighty Push** now recharges in **one second**. Both players need **3.26 or later** online. In a room with 3.25, K jumps and Push still takes four seconds.
 
@@ -40,7 +54,7 @@ When Limbo is active, **S+U** swaps Madara with the shadow farthest from his riv
 
 Madara sees his own shadows. Only Sasuke can see an opponent’s shadows. On a shared local screen they appear only for Madara versus Sasuke. Both players need 3.22 or later for half-damage shadows online. A 3.21 room uses 1 HP per shadow hit. A 3.20 room uses four jab-only shadows. A 3.19 room keeps the original pair. Earlier versions keep their previous roster.
 
-Use **U** for a Truth-Seeking Orb, **W+I** for Limbo Assault and **S+I** for Heavenfall. During Limbo Assault, three active shadows flank the rival as Madara charges in. The fourth stays back.
+Use **U** for a Truth-Seeking Orb. In 3.28, **W+I** performs Susanoo Cleave and **S+I** drops three meteors. Limbo shadows act independently during both moves.
 
 ## Combat balance in 3.18
 
@@ -75,7 +89,7 @@ Use **3.15 or later on both Macs** for these changes. Earlier rooms use the olde
 
 Hold **E** to defend. Minato and Sasuke can block a full standard combo on a fresh guard. Once the attacker lands seven or more strikes on you or your guard, finishing the string leaves them **tired for 0.7 seconds**. Watch for the **GRAB** prompt.
 
-- **E+J** throws through a normal guard for 7 HP. Minato flickers to his thrown kunai. Whis flicks his staff, Sasuke sweeps into a pommel strike, Itachi strikes through crows and Obito slams with Kamui. Only a successful catch starts the close-up.
+- **E+J** throws through a normal guard for 7 HP. Minato flickers to his thrown kunai. Whis flicks his staff. The four other throws are listed under 3.28. Only a successful catch starts the close-up.
 - **E then W, A, S or D** gives Minato and Sasuke a guarded dash. Press the direction first to walk under guard. Whis, Itachi and Obito keep their special stances.
 - For Obito’s phased combo, start with **J** and then hold **E**. Press **J** during an existing combo to keep it going.
 - Hold **M** for an aura of blue Chakra or Whis’s violet Ki. You can keep moving while charging.
@@ -153,7 +167,7 @@ Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** fir
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.26
+## Cypress Falls playtest 3.28
 
 Choose Cypress Falls or Fire Court in the Arena row. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -186,7 +200,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.26 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.28 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -208,6 +222,7 @@ Both online players use the same keys. The [play guide](Play-Guide.txt) covers l
 | Grab | E+J |
 | Guard dash as Minato or Sasuke | Hold E, then press W, A, S or D |
 | Charge while moving or standing | Hold M |
+| Homing dash / Zigzag retreat | M M K / M M S+K |
 | Break Tsukuyomi as Sasuke | Tap Q while trapped |
 | Attack, jump, dash | J, K, L |
 | Technique, special, assist | U, I, O |
@@ -228,7 +243,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.26 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.28 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

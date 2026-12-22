@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.26
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.28
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -46,6 +46,14 @@ The yellow section marks the active frames. The white line tracks time.
 T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
+
+Use 3.28 or later on both Macs for the new throws, Susanoo
+Cleave and Triple Heavenfall. With earlier peers you get the
+previous grabs, Limbo Assault and a single meteor.
+
+Use 3.27 or later on both Macs for the full-court zigzag retreat
+and double-tap aura. Matches with 3.26 use the short, straight
+retreat and the original charge effect.
 
 Use 3.26 or later on both Macs for the homing dash, charged
 retreat and one-second Almighty Push cooldown. With a 3.25
@@ -180,7 +188,7 @@ Jump                     K                 2
 Dash                     L                 3
 Retreat                  S+L               Down+3
 Homing dash (10)         M M K             7 7 2
-Charged retreat (10)     M M S+K           7 7 Down+2
+Zigzag retreat (10)      M M S+K           7 7 Down+2
 Technique                U                 4
 Special                  I                 5
 Echo assist              O                 6
@@ -197,12 +205,18 @@ Dash toward your opponent or hold left or right to pick a direction.
 Retreat takes you away from them. Minato vanishes in a golden flash
 and reappears at the end of either move.
 
-Double-tap M, then press K to chase your rival into striking range.
-Hold S as you press K to dash away. A, W and D do not steer these
-dashes. You can keep the second M held. Press each button within
-0.4 seconds of the last. On a controller, tap LB twice, then A to
-chase or Down+A to retreat. Each costs 10 Chakra or 10 Ki for Whis
-and shares the normal dash cooldown. L and S+L stay free.
+Tap M twice to light up your aura with two expanding rings. The cue
+lasts up to 0.4 seconds, even at full energy or after you release M.
+Press K during that window to chase your rival into striking range.
+Hold S as you press K to zigzag to the back boundary. You change
+direction four times, with tighter cuts near the end. If your back
+is already near a wall, the dash follows the wall to an open end.
+
+A, W and D do not steer these dashes. You can keep the second M held.
+Press each button within 0.4 seconds of the last. On a controller,
+tap LB twice, then A to chase or Down+A to retreat. Each costs 10
+Chakra or 10 Ki for Whis and shares the normal dash cooldown.
+L and S+L stay free.
 
 GUARD AND THROWS
 
@@ -236,8 +250,11 @@ through it. Two simultaneous grabs push both fighters back.
 
 Minato throws a kunai and flashes to it for a slash. This gives him
 extra reach and leaves no permanent seal. Whis launches with his
-staff. Sasuke sweeps into a sword hilt strike. Itachi steps through
-crows for a palm strike. Obito uses Kamui for a slam.
+staff. Sasuke's skeletal Susanoo hand lifts and squeezes the rival.
+Itachi disappears in a flock of crows and strikes from behind when
+there's room. Obito wraps the rival in chains, reels them in and
+slams them down. Madara's Universal Pull has the longest reach.
+It drags a blocking rival into a point-blank palm blast.
 
 Echo assist calls in a supporting projectile and recharges in six seconds.
 
@@ -545,7 +562,7 @@ keeps his mark, planted blades, dash and close-range Rasengan. Whis
 loses Ultra Instinct and auto-counters. He can guard normally, use
 Angel Barrier or rewind. Itachi loses crows and genjutsu. Obito
 loses Kamui but keeps Wood Style, fire and chains. Madara loses
-Limbo, Shift, Almighty Push and Limbo Assault. Shadows pause while
+Limbo, Shift, Almighty Push and Susanoo Cleave. Shadows pause while
 their timers keep running. All fighters can still move, attack,
 dash and guard. Temporal Do-Over clears all three
 effects and also cancels an unused follow-up.
@@ -729,8 +746,8 @@ Limbo (25 Chakra)        W+U               Up+4
 Limbo Shift (5 Chakra)   S+U               Down+4
 Almighty Push (15)       S+U               Down+4
 Majestic Destroyer Flame I                 5
-Limbo Assault (50)       W+I               Up+5
-Heavenfall (50)          S+I               Down+5
+Susanoo Cleave (50)      W+I               Up+5
+Triple Heavenfall (50)   S+I               Down+5
 
 Call four shadows with W+U or Up+X on a pad. Three dash in from
 different angles, turn to pursue a moving target and dash again
@@ -769,10 +786,15 @@ moving sideways. It hits once for 7.28 HP on a clean opening hit.
 Blocking reduces the damage. The dying flames are safe to cross.
 
 Try W+U, then wait for a shadow to close in. Tap S+U and follow
-with J to start a combo. At range, use the flame wave or drop
-Heavenfall on your rival's position. Limbo Assault lets you rush
-forward even without shadows. If you have shadows, three flank your
-rival as you strike. The fourth stays back for an escape with S+U.
+with J to start a combo. W+I calls up a towering blue Susanoo.
+Its sword tracks the rival until the downswing, then strikes a
+long straight path for 7 HP. A late sidestep can evade it. This
+move works with or without Limbo and leaves your shadows free.
+
+S+I drops three giant meteors on overlapping circles around your
+rival's position at cast time. The three impacts land 13 ticks
+apart and deal 2.8, 2.8 and 3.92 HP before combo scaling. Escape
+the marked circles to avoid the next impact.
 
 Inside Kamui you cannot summon or swap. Shadows left outside keep
 their timers running. They cannot hit a rival in another dimension.
