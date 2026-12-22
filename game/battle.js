@@ -35,11 +35,25 @@ const STAGE_HALF = 1480,
   BASE_ZOOM = 0.73;
 const STAGE_DEPTH = 960;
 const depthLimit = (z) => clamp(z, -STAGE_DEPTH, STAGE_DEPTH);
-const separation = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+// A one-bit difference in a normalized axis can change a flank decision,
+// then every subsequent CPU roll. Combat coordinates are stage-bounded,
+// so all peers can use the same sequence of operations without rescaling.
+// Narrow transcendental results where they enter the simulation, before
+// any comparisons. The camera and rendering keep native precision.
+const combatScalar = (n) => Math.round(n * 1e10) / 1e10;
+const combatGeometry = {
+  hypot: (x, z, y = 0) => Math.sqrt(x * x + z * z + y * y),
+  sin: (angle) => combatScalar(Math.sin(angle)),
+  cos: (angle) => combatScalar(Math.cos(angle)),
+  atan2: (y, x) => combatScalar(Math.atan2(y, x)),
+  pow: (base, power) => combatScalar(Math.pow(base, power)),
+};
+const separation = (a, b, geometry = Math) => geometry.hypot(a.x - b.x, a.z - b.z);
 // A projected hit can empty the visible bar down to its last sliver, never score a KO.
 const apparentHP = (f) => Math.max(Math.min(1, f.hp), +(f.hp - (f.illusionDamage || 0)).toFixed(2));
 const TAG_REACH = 177;
-const canTag = (a, b) => !a.id && separation(a, b) <= TAG_REACH && Math.abs(a.y - b.y) < 114;
+const canTag = (a, b, geometry) =>
+  !a.id && separation(a, b, geometry) <= TAG_REACH && Math.abs(a.y - b.y) < 114;
 // The HUD's combo count lingers after a player can move freely. Restrict
 // manual warps during live hit stun and linked attacks, not that display tail.
 const inCombo = (a, b) =>
@@ -91,10 +105,10 @@ function majesticProfile(age) {
   const width = lerp(95, 930, spread);
   return { width, bow: width * 0.24, height: lerp(205, 540, spread), depth: lerp(72, 120, spread) };
 }
-function majesticContact(s, target, ticks = 0, y = target.y || 0) {
+function majesticContact(s, target, geometry, ticks = 0, y = target.y || 0) {
   const x = target.x - s.x,
     z = target.z - s.z;
-  const speed = Math.hypot(s.vx, s.vz);
+  const speed = geometry.hypot(s.vx, s.vz);
   const { width, bow, height, depth } = majesticProfile(s.age + ticks);
   const lateral = (x * s.vz - z * s.vx) / (speed * width);
   if (Math.abs(lateral) > 1) return false;
@@ -110,8 +124,8 @@ function majesticContact(s, target, ticks = 0, y = target.y || 0) {
     y + SHOT_HIGH > floor
   );
 }
-function majesticCrossing(s, p, height, first, last) {
-  for (let t = first; t <= last; t++) if (majesticContact(s, p, t, height)) return true;
+function majesticCrossing(s, p, height, first, last, geometry) {
+  for (let t = first; t <= last; t++) if (majesticContact(s, p, geometry, t, height)) return true;
   return false;
 }
 
@@ -140,7 +154,7 @@ const airRoute = { air: 'arc', arc: 'wheel', wheel: 'dive' };
 // for seeded dust events in 2.1. Each snapshot owns an immutable sample.
 const footwork = Symbol('footwork');
 const easeUnit = (u) => ((u = clamp(u, 0, 1)), u * u * (3 - 2 * u));
-function travelSample(f, other) {
+function travelSample(f, other, geometry = Math) {
   const stride = f[footwork];
   const moving = f.mode === 'run';
   if (!moving && f.mode !== 'idle') {
@@ -149,8 +163,8 @@ function travelSample(f, other) {
   }
   const x = f.x - f.lastX,
     z = f.z - f.lastZ;
-  const speed = Math.hypot(x, z);
-  const gap = separation(f, other);
+  const speed = geometry.hypot(x, z);
+  const gap = separation(f, other, geometry);
   const near = 1 - easeUnit((gap - 100) / 163);
   // Ground control applies 41% of the velocity difference per tick,
   // retaining 81% after motion. Normalize by that steady-state speed.
@@ -163,7 +177,7 @@ function travelSample(f, other) {
   const length = lerp(153, f.id === 1 ? 317 : 278, run);
   const step = shuffle ? Math.min(0.065, speed / length) : 0;
   const old = stride?.phase ?? 0.425;
-  const yaw = speed > 0.2 ? Math.atan2(x, z) : (stride?.yaw ?? 0);
+  const yaw = speed > 0.2 ? geometry.atan2(x, z) : (stride?.yaw ?? 0);
   f[footwork] = {
     phase: (old + step) % 1,
     step,
@@ -206,7 +220,8 @@ const COUNTER_COST = 15,
 const ONLINE_INPUT_DELAY = 3;
 const canCounter = (f) =>
   f.id === 3 && f.mode === 'hit' && f.stun > 0 && f.hp > 0 && !f.tsuku && !f.veil && !f.flight;
-const counterRange = (a, b) => b.hp > 0 && b.mode !== 'down' && separation(a, b) <= EYE_RANGE;
+const counterRange = (a, b, geometry) =>
+  b.hp > 0 && b.mode !== 'down' && separation(a, b, geometry) <= EYE_RANGE;
 const KAMUI_SHARED = 15 * 60,
   KAMUI_SOLO = 5 * 60;
 // Forest Eruption uses half-width in place of forward reach. The line
@@ -621,12 +636,19 @@ class Battle {
     this.limboCombat = true;
     this.limboHalfDamage = true;
     this.majesticWave = true;
+    this.stablePhysics = kind === 3;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
     this.score = [0, 0];
     this.round = 0;
     this.reset();
+  }
+  get geometry() {
+    return this.stablePhysics ? combatGeometry : Math;
+  }
+  distance(a, b) {
+    return separation(a, b, this.geometry);
   }
   get balance318() {
     return this._balance318;
@@ -792,7 +814,7 @@ class Battle {
       return;
     }
     // The victim sees the apparent impact. Only the short lock is real.
-    const span = separation(a, b);
+    const span = this.distance(a, b);
     b.phantomAxis =
       span > 0.01
         ? { x: (b.x - a.x) / span, z: (b.z - a.z) / span }
@@ -872,8 +894,15 @@ class Battle {
   // drawing random numbers from the match seed.
   markFloor(point, radius, scorch = false) {
     const { x, z } = point;
-    const kept = this.scars.filter((s) => s.scorch !== scorch || Math.hypot(s.x - x, s.z - z) > 64);
+    const kept = this.scars.filter(
+      (s) => s.scorch !== scorch || this.geometry.hypot(s.x - x, s.z - z) > 64,
+    );
     this.scars = [...kept.slice(-5), { x, z, radius, scorch, born: this.time }];
+  }
+  // A perpendicular flank or cross-up can leave an almost-zero dot
+  // product. Give both peers the same tie-break as sign(0).
+  projectionSign(dot) {
+    return this.stablePhysics && Math.abs(dot) < 1e-8 ? 1 : sign(dot);
   }
   // The signed combat axis drives facing, knockback and hitboxes. It can
   // turn significantly in a single step at close range.
@@ -884,20 +913,20 @@ class Battle {
       this.mirror && (a === this.mirror.copy || b === this.mirror.copy)
         ? this.mirror.axis
         : this.axis;
-    return sign((b.x - a.x) * axis.x + (b.z - a.z) * axis.z);
+    return this.projectionSign((b.x - a.x) * axis.x + (b.z - a.z) * axis.z);
   }
   orient() {
     if (this.p[0].riftAxis || this.p[1].riftAxis) return;
     if (this.mirror) {
       const { copy, target } = this.mirror;
-      const gap = separation(target, copy);
+      const gap = this.distance(target, copy);
       if (gap >= 1) {
         const k = this.direction(target, copy) / gap;
         this.mirror.axis = { x: (copy.x - target.x) * k, z: (copy.z - target.z) * k };
       }
     }
     const [a, b] = this.p,
-      span = separation(a, b);
+      span = this.distance(a, b);
     if (span < 1) return;
     const scale = this.direction(a, b) / span;
     this.axis = { x: (b.x - a.x) * scale, z: (b.z - a.z) * scale };
@@ -931,7 +960,7 @@ class Battle {
     if (this.impact) this.impact--;
   }
   ai(a, b, double = false) {
-    const d = separation(a, b),
+    const d = this.distance(a, b),
       face = this.direction(a, b),
       attack = b.move,
       lv = double ? 1 : this.level;
@@ -981,7 +1010,7 @@ class Battle {
         !a.shiftCD &&
         a.energy >= LIMBO_COST.step &&
         ((a.mode === 'hit' && a.stun === 7 && pick() < 0.24 + lv * 0.22) ||
-          (!a.move && !a.stun && d > 550 && separation(s, b) < 200))
+          (!a.move && !a.stun && d > 550 && this.distance(s, b) < 200))
       )
         return { ...neutral, press: 'step' };
       if (
@@ -1035,7 +1064,7 @@ class Battle {
     const canFool = !double;
     const useCounter = this.mirrorUpdate
       ? !this.mirror && !a.suppressed
-      : !this.piercesGenjutsu(b) && counterRange(a, b);
+      : !this.piercesGenjutsu(b) && counterRange(a, b, this.geometry);
     if (
       canCounter(a) &&
       b.combo >= 3 &&
@@ -1066,7 +1095,9 @@ class Battle {
       a.wait = Math.floor(24 - 7 * lv + pick(13 - 3 * lv)) + Math.min(12, a.illusion);
       a.intent = d >= 192 ? face : d < 124 && pick() < 0.3 ? -face : 0;
       const r = pick();
-      const incoming = this.shots.some((s) => s.owner === b && !s.evaded && separation(s, a) < 550);
+      const incoming = this.shots.some(
+        (s) => s.owner === b && !s.evaded && this.distance(s, a) < 550,
+      );
       const pressure =
         (attack && b.t <= attack[1] && (d < 270 || specials.includes(b.mode))) || incoming;
       const clearField = a.mark && (this.anchors.length >= 2 || incoming);
@@ -1075,7 +1106,7 @@ class Battle {
         a.energy >= REWIND_COST &&
         (a.mode === 'hit' ||
           (clearField && lv > 0) ||
-          (pressure && this.history.length && separation(this.history[0], a) > 450)) &&
+          (pressure && this.history.length && this.distance(this.history[0], a) > 450)) &&
         r < 0.31 + 0.21 * lv
       )
         press = 'nova';
@@ -1142,11 +1173,11 @@ class Battle {
         a.energy >= DANCE_COST &&
         this.anchors.some(
           (p) =>
-            p.owner === a && (b.mark || separation(p, b) < (this.escapeKit ? DANCE_REACH : 350)),
+            p.owner === a && (b.mark || this.distance(p, b) < (this.escapeKit ? DANCE_REACH : 350)),
         )
       )
         return { ...neutral, press: 'barrage', dance: true };
-      else if (canTag(a, b) && !b.mark && r < 0.34 + 0.07 * lv) press = 'shot';
+      else if (canTag(a, b, this.geometry) && !b.mark && r < 0.34 + 0.07 * lv) press = 'shot';
       else if (a.energy >= 50 && r < 0.21 + 0.096 * lv && (a.id || b.mark || d < 260)) {
         if (a.id === 1) press = pick() < 0.45 ? 'super' : 'barrage';
         else if (a.id === 2)
@@ -1168,7 +1199,8 @@ class Battle {
                 ? 'barrage'
                 : 'super';
         else press = b.mark ? ['super', 'barrage', 'nova'][Math.floor(pick(3))] : 'super';
-      } else if (b.mark && canTag(a, b) && (a.mode === 'tag' || r < 0.43)) press = 'shot';
+      } else if (b.mark && canTag(a, b, this.geometry) && (a.mode === 'tag' || r < 0.43))
+        press = 'shot';
       else if (d < 192) press = r < 0.49 ? 'jab' : r < 0.85 ? 'heavy' : 'jump';
       else if (!a.id && b.mark && d > 220) press = 'chase';
       else if (!a.id && this.anchors.some((p) => p.owner === a) && d > 390 && r < 0.38)
@@ -1406,17 +1438,17 @@ class Battle {
   flashPass(a, b, pass) {
     const side = this.direction(a, b);
     const axis = this.attackAxis(a);
-    const base = Math.atan2(axis.z, axis.x);
+    const base = this.geometry.atan2(axis.z, axis.x);
     const hand = a.side;
     const candidates = [hand * pass.angle, -hand * pass.angle, hand * 0.22, -hand * 0.22, 0];
     let best;
     for (const flip of [1, -1]) {
       for (const theta of candidates) {
-        const dx = Math.cos(base + theta) * side * flip,
-          dz = Math.sin(base + theta) * side * flip;
+        const dx = this.geometry.cos(base + theta) * side * flip,
+          dz = this.geometry.sin(base + theta) * side * flip;
         const x = onStage(b.x + dx * pass.gap),
           z = depthLimit(b.z + dz * pass.gap);
-        const space = Math.hypot(b.x - x, b.z - z);
+        const space = this.geometry.hypot(b.x - x, b.z - z);
         const score = Math.min(space, pass.gap) - 0.02 * Math.abs(dx) - (flip < 0 ? 13 : 0);
         if (!best || score > best.score + 1) best = { x, z, score, space };
         if (space > pass.gap - 0.01) break;
@@ -1443,7 +1475,7 @@ class Battle {
       dir = this.direction(a, b),
       x = assist ? onStage(a.x - this.axis.x * dir * 118) : a.x,
       z = assist ? depthLimit(a.z - this.axis.z * dir * 118) : a.z,
-      range = Math.max(0.01, Math.hypot(b.x - x, b.z - z)),
+      range = Math.max(0.01, this.geometry.hypot(b.x - x, b.z - z)),
       dx = (b.x - x) / range,
       dz = (b.z - z) / range;
     const height = assist ? 158 : a.id === 1 ? 208 : 164;
@@ -1462,8 +1494,12 @@ class Battle {
     const angles = mode !== 'fan' ? [0] : a.id ? [-0.235, 0, 0.235] : [-0.76, -0.34, 0, 0.34, 0.76];
     for (const theta of angles) {
       const overlap = wave && range <= 0.01;
-      const ux = overlap ? this.axis.x * dir : dx * Math.cos(theta) - dz * Math.sin(theta);
-      const uz = overlap ? this.axis.z * dir : dz * Math.cos(theta) + dx * Math.sin(theta);
+      const ux = overlap
+        ? this.axis.x * dir
+        : dx * this.geometry.cos(theta) - dz * this.geometry.sin(theta);
+      const uz = overlap
+        ? this.axis.z * dir
+        : dz * this.geometry.cos(theta) + dx * this.geometry.sin(theta);
       const scatter = !a.id && theta !== 0;
       const reach = scatter
         ? Math.abs(theta) > 0.5
@@ -1521,7 +1557,7 @@ class Battle {
       const wave = s.type === 'majestic';
       const flame = s.mode === 'blackfire' && s.id === 3;
       if (flame && s.age < 19 && !s.evaded && !vanished(b)) {
-        const d = Math.max(1, separation(b, s));
+        const d = Math.max(1, this.distance(b, s));
         s.vx = lerp(s.vx, (26 * (b.x - s.x)) / d, 0.19);
         s.vz = lerp(s.vz, (26 * (b.z - s.z)) / d, 0.19);
         s.vy = clamp((b.y + 125 - s.y) * 0.22, -9, 9);
@@ -1548,8 +1584,8 @@ class Battle {
         b.mode !== 'down' &&
         b.hp > 0 &&
         (wave
-          ? majesticContact(s, b)
-          : separation(s, b) <= (s.type === 'vortex' ? 109 : SHOT_RADIUS) &&
+          ? majesticContact(s, b, this.geometry)
+          : this.distance(s, b) <= (s.type === 'vortex' ? 109 : SHOT_RADIUS) &&
             s.y >= b.y + SHOT_LOW &&
             s.y <= b.y + SHOT_HIGH)
       ) {
@@ -1572,7 +1608,7 @@ class Battle {
         !a.phaseTicks &&
         !a.tsuku &&
         !b.flight &&
-        separation(s, b) <= SHOT_RADIUS + INSTINCT_MARGIN &&
+        this.distance(s, b) <= SHOT_RADIUS + INSTINCT_MARGIN &&
         s.y >= b.y + SHOT_LOW - INSTINCT_MARGIN &&
         s.y <= b.y + SHOT_HIGH + INSTINCT_MARGIN &&
         // Only count a pass when the projectile has crossed Whis's line.
@@ -1644,7 +1680,7 @@ class Battle {
       const rift = zone.type === 'rift';
       if (zone.id === a.id || zone.life - zone.age < first || zone.wait > last) continue;
       if (
-        separation(zone, p) <= (rift ? 92 : fieldRadius) &&
+        this.distance(zone, p) <= (rift ? 92 : fieldRadius) &&
         Math.abs((zone.y || 0) - height) <= (rift ? 163 : 94)
       )
         return true;
@@ -1665,11 +1701,11 @@ class Battle {
             : rival.mode === 'kirin' && rival.t < 38
               ? KIRIN_RADIUS
               : 0;
-      if (radius && separation(rival.focusPoint, p) <= radius) return true;
+      if (radius && this.distance(rival.focusPoint, p) <= radius) return true;
     }
     return this.shots.some((s) => {
       if (s.owner === a || s.evaded || s.feint) return false;
-      if (s.type === 'majestic') return majesticCrossing(s, p, height, first, last);
+      if (s.type === 'majestic') return majesticCrossing(s, p, height, first, last, this.geometry);
       const dx = p.x - s.x,
         dz = p.z - s.z;
       const end = Math.min(last, (s.plantAt ?? Infinity) - (s.age || 0));
@@ -1679,7 +1715,7 @@ class Battle {
       return (
         y >= SHOT_LOW &&
         y <= SHOT_HIGH &&
-        Math.hypot(dx - t * s.vx, dz - t * s.vz) < (s.type === 'vortex' ? 109 : 85)
+        this.geometry.hypot(dx - t * s.vx, dz - t * s.vz) < (s.type === 'vortex' ? 109 : 85)
       );
     });
   }
@@ -1696,7 +1732,8 @@ class Battle {
       !b.barrier &&
       !guarding(b) &&
       b.mode !== 'down' &&
-      (canTag(a, b) || (a.mode === 'hit' && separation(a, b) <= 285 && Math.abs(a.y - b.y) < 160))
+      (canTag(a, b, this.geometry) ||
+        (a.mode === 'hit' && this.distance(a, b) <= 285 && Math.abs(a.y - b.y) < 160))
     );
   }
   placeEscapeSeal(a, b) {
@@ -1722,19 +1759,19 @@ class Battle {
     // Walking sideways must never override a panic escape or its preview.
     const pressure =
       groundOnly ||
-      separation(a, foe) <= 355 ||
+      this.distance(a, foe) <= 355 ||
       (!rival.riftAxis && (rival.move || rival.mode === 'grab' || this.swapPressure(a, rival))) ||
       this.exposedLanding(a, a, rival);
     if (direct && !pressure && !this.exposedLanding(a, direct, rival)) return direct;
-    if (a.groundSeal && separation(a, a.groundSeal) >= 85) planted.push(a.groundSeal);
+    if (a.groundSeal && this.distance(a, a.groundSeal) >= 85) planted.push(a.groundSeal);
     let best = null;
     let bestDistance = -1;
     let unsafe = true;
     for (const p of planted) {
-      if (separation(a, p) <= 1) continue;
+      if (this.distance(a, p) <= 1) continue;
       const danger = this.exposedLanding(a, p, rival);
       if (!unsafe && danger) continue;
-      const distance = Math.round(separation(p, foe) * 1000);
+      const distance = Math.round(this.distance(p, foe) * 1000);
       if ((unsafe && !danger) || distance > bestDistance) {
         best = p;
         bestDistance = distance;
@@ -1762,7 +1799,7 @@ class Battle {
       // Keep U into S+U for catching a deliberate single throw in flight.
       if (!retreat && !danger && p === direct) return p;
       if (!unsafe && danger) continue;
-      const range = separation(p, foe);
+      const range = this.distance(p, foe);
       // A close cross-up gives Minato a jab or a seal without another dash.
       const behind =
         range <= TAG_REACH && (p.x - foe.x) * (foe.x - a.x) + (p.z - foe.z) * (foe.z - a.z) > 0;
@@ -1788,7 +1825,7 @@ class Battle {
     if (a.falseSecurity && a.falseBlades) planted.push(...a.falseBlades);
     if (this.escapeKit && this.smartRaijin && !a.id && !this.film)
       return this.escapeTarget(a, planted, direct, groundOnly);
-    const blades = flying.concat(planted.filter((p) => separation(p, a) > 1));
+    const blades = flying.concat(planted.filter((p) => this.distance(p, a) > 1));
     if (!blades.length) return planted[0] ?? null;
     // A/D explicitly select the leftmost or rightmost usable point
     // projected onto the current fight axis, even in a dangerous area.
@@ -1842,7 +1879,7 @@ class Battle {
   swapPressure(a, b) {
     if (a.mode === 'hit') return true;
     if (b.mode === 'hit' || b.mode === 'charge' || a.connected) return false;
-    const gap = separation(a, b);
+    const gap = this.distance(a, b);
     if (b.mode === 'dash') return b.vx * this.direction(b, a) > 0;
     if (b.move && !b.broken && b.t <= b.move[1] && !ranged.includes(b.mode))
       return gap < Math.max(310, b.move[3] + 180) || b.mode === 'barrage';
@@ -1856,7 +1893,7 @@ class Battle {
     const actor = self ? a : b,
       other = self ? b : a;
     const retreat = this.swapPressure(a, b),
-      gap = separation(a, b);
+      gap = this.distance(a, b);
     const lane = this.moveAxis;
     const weapons = this.shots.filter((s) => !s.assist && (s.mode === 'shot' || s.mode === 'fan'));
     let best = null,
@@ -1864,15 +1901,15 @@ class Battle {
     // Planted weapons win ties. Quantizing tiny distance differences stops
     // the marker hopping back and forth between a symmetrical pair of kunai.
     for (const obj of this.anchors.concat(weapons)) {
-      const travel = separation(obj, actor);
+      const travel = this.distance(obj, actor);
       if (travel < 36 || Math.abs(obj.x) > STAGE_HALF || Math.abs(obj.z) > STAGE_DEPTH) continue;
-      const range = separation(obj, other);
+      const range = this.distance(obj, other);
       const fire = this.zones.find(
         (z) =>
           z.type === 'fire' &&
           (self ? z.id !== a.id : z.id === a.id) &&
           z.age < z.life &&
-          separation(z, obj) <= fieldRadius &&
+          this.distance(z, obj) <= fieldRadius &&
           (obj.y ?? 0) < 229,
       );
       const trap = !self && !!fire;
@@ -1898,11 +1935,11 @@ class Battle {
         // pass as Sasuke's short invulnerability ends.
         const exposed = this.shots.some((s) => {
           if (s === obj || s.owner === a || s.evaded) return false;
-          if (s.type === 'majestic') return majesticCrossing(s, obj, 0, 6, 15);
+          if (s.type === 'majestic') return majesticCrossing(s, obj, 0, 6, 15, this.geometry);
           const dx = obj.x - s.x,
             dz = obj.z - s.z;
           const t = clamp((dx * s.vx + dz * s.vz) / Math.max(1, s.vx * s.vx + s.vz * s.vz), 6, 15);
-          return Math.hypot(dx - t * s.vx, dz - t * s.vz) < 85;
+          return this.geometry.hypot(dx - t * s.vx, dz - t * s.vz) < 85;
         });
         if (exposed) continue;
       }
@@ -1999,7 +2036,7 @@ class Battle {
       high = -1;
     for (const p of this.anchors) {
       if (p.owner !== a || p.shuriken || p.decoy) continue;
-      const d = separation(p, b);
+      const d = this.distance(p, b);
       if (d < low) {
         near = p;
         low = d;
@@ -2057,7 +2094,7 @@ class Battle {
     // from that cut. A clean escape or a new route uses the normal limit.
     const linked = a.dance && a.connected && b.mode === 'hit' && b.stun > 0;
     const reach = DANCE_REACH + (linked ? 100 : 0);
-    if (this.escapeKit && !b.mark && separation(near, b) > reach + 0.001) {
+    if (this.escapeKit && !b.mark && this.distance(near, b) > reach + 0.001) {
       this.refuse(a, 'NO KUNAI IN REACH');
       return false;
     }
@@ -2111,10 +2148,10 @@ class Battle {
         // when every planted blade is on the same side of the arena.
         const dx = b.x - a.dance.fromX,
           dz = b.z - a.dance.fromZ;
-        const d = Math.max(1, Math.hypot(dx, dz));
+        const d = Math.max(1, this.geometry.hypot(dx, dz));
         let x = onStage(b.x + (dx * 148) / d),
           z = depthLimit(b.z + (dz * 148) / d);
-        if (Math.hypot(x - b.x, z - b.z) < 90) {
+        if (this.geometry.hypot(x - b.x, z - b.z) < 90) {
           x = onStage(b.x - (dx * 148) / d);
           z = depthLimit(b.z - (dz * 148) / d);
         }
@@ -2127,7 +2164,7 @@ class Battle {
       }
     }
     if (this.escapeKit && a.t === 4 && !marked) {
-      const gap = separation(a, b);
+      const gap = this.distance(a, b);
       // Recheck after the outbound blink. Leave room for ordinary movement
       // between ticks, while still allowing a deliberate long-range escape.
       if (gap > DANCE_REACH + 120) return this.breakCombo(a);
@@ -2153,7 +2190,7 @@ class Battle {
     }
     // Strike out of the landing in a short arc. No unmarked homing from
     // across the field. A rival who leaves the blade behind can escape.
-    const gap = separation(a, b);
+    const gap = this.distance(a, b);
     a.face = this.direction(a, b);
     if (this.escapeKit) {
       // Cover most of the gap before the active frame, leaving one tick
@@ -2175,7 +2212,7 @@ class Battle {
     const blades = this.anchors.filter((p) => p.owner === a && !p.shuriken);
     if (!blades.length) return null;
     const target = b.riftOrigin || b;
-    blades.sort((p, q) => separation(q, target) - separation(p, target));
+    blades.sort((p, q) => this.distance(q, target) - this.distance(p, target));
     const points = (all ? blades : blades.slice(-1)).map(
       (p) => (p.raijinId ??= ++this.nextRaijinId),
     );
@@ -2209,7 +2246,7 @@ class Battle {
     } else if (a.t > 8 && a.t <= hit && !vanished(b)) {
       // A short thrust out of each flash. Distant blades can still miss.
       a.face = this.direction(a, b);
-      a.vx = a.face * clamp((separation(a, b) - 112) / (hit + 1 - a.t), 0, 36);
+      a.vx = a.face * clamp((this.distance(a, b) - 112) / (hit + 1 - a.t), 0, 36);
     }
   }
   // Shadows are separate from the two hitboxes, camera and assist slots.
@@ -2244,8 +2281,12 @@ class Battle {
   }
   limboTarget(a, b) {
     if (!a.limbo?.length || a.suppressed || this.realm || a.tsuku || a.phantom) return null;
-    const retreat = separation(a, b) < 315 || this.swapPressure(a, b);
-    const distance = (s) => (retreat ? 1 : -1) * separation(s, b);
+    const retreat = this.distance(a, b) < 315 || this.swapPressure(a, b);
+    // Equal-radius flanks keep summon order, including after a recoil.
+    const distance = (s) => {
+      const d = this.distance(s, b);
+      return (retreat ? 1 : -1) * (this.stablePhysics ? combatScalar(d) : d);
+    };
     return a.limbo.reduce((best, s) => (distance(s) > distance(best) ? s : best));
   }
   shiftLimbo(a, b) {
@@ -2343,7 +2384,7 @@ class Battle {
       dz = target.z - s.z;
     if (
       dx * s.ax + dz * s.az < 0 ||
-      Math.hypot(dx, dz) > reach ||
+      this.geometry.hypot(dx, dz) > reach ||
       Math.abs(dx * s.az - dz * s.ax) >= 67 ||
       target.y >= 95 ||
       target.stun ||
@@ -2362,7 +2403,7 @@ class Battle {
     return result === 'hit' || result === 'blocked';
   }
   startLimboStrike(s, target, mode) {
-    const d = separation(s, target);
+    const d = this.distance(s, target);
     if (d > 1) {
       s.ax = (target.x - s.x) / d;
       s.az = (target.z - s.z) / d;
@@ -2379,7 +2420,7 @@ class Battle {
     }
     if (s.cd) s.cd--;
     const move = kits[5][s.mode];
-    const gap = separation(s, target);
+    const gap = this.distance(s, target);
     const dash = s.mode === 'dash';
     if (!dash) {
       // The same Normal CPU as an attacking double makes the reads, including
@@ -2409,7 +2450,7 @@ class Battle {
         return;
       }
       const flank = this.limboFlank(a, target, i);
-      const span = separation(s, flank);
+      const span = this.distance(s, flank);
       if (
         (press === 'jab' || press === 'heavy') &&
         gap <= kits[5][press][3] &&
@@ -2438,19 +2479,22 @@ class Battle {
     // A dash commits to the chosen point. A sidestep can leave it behind.
     const x = s.goalX - s.x,
       z = s.goalZ - s.z,
-      distance = Math.hypot(x, z);
-    if (dash && (s.t >= 11 || distance <= 2)) {
+      distance = this.geometry.hypot(x, z);
+    // A shadow hit causes exactly two units of recoil. Do not turn a
+    // roundoff at that boundary into an extra run step or dash.
+    const arrived = distance <= (this.stablePhysics ? 2 + 1e-8 : 2);
+    if (dash && (s.t >= 11 || arrived)) {
       s.mode = 'idle';
       s.t = 0;
       s.wait = 1;
       return;
     }
     if (s.mode !== 'dash') {
-      const mode = distance > 2 ? 'run' : 'idle';
+      const mode = arrived ? 'idle' : 'run';
       if (s.mode !== mode) s.t = 0;
       s.mode = mode;
     }
-    if (distance <= 2) return;
+    if (arrived) return;
     const stride = Math.min(distance, s.mode === 'dash' ? movement[5].dash : movement[5].run * 0.78);
     s.ax = x / distance;
     s.az = z / distance;
@@ -2483,7 +2527,7 @@ class Battle {
       }
       const dx = target.x - s.x,
         dz = target.z - s.z;
-      const d = Math.hypot(dx, dz);
+      const d = this.geometry.hypot(dx, dz);
       const age = LIMBO_DURATION - s.life;
       // Three attackers and a permanent reserve. In 3.19 rooms the
       // original two shadows still take turns every three seconds.
@@ -2506,7 +2550,12 @@ class Battle {
         const ux = d > 1 ? dx / d : a.face * this.axis.x,
           uz = d > 1 ? dz / d : a.face * this.axis.z;
         const flank = pursue && this.limboFlank(a, target, i);
-        if (lead && d < 144 && target.y < 100 && (!flank || separation(s, flank) < flank.tolerance)) {
+        if (
+          lead &&
+          d < 144 &&
+          target.y < 100 &&
+          (!flank || this.distance(s, flank) < flank.tolerance)
+        ) {
           Object.assign(s, { mode: 'jab', t: 0, ax: ux, az: uz, face: this.direction(s, target) });
           continue;
         }
@@ -2515,7 +2564,11 @@ class Battle {
         s.goalX = flank ? flank.x : onStage(target.x - ux * back - uz * offset);
         s.goalZ = flank ? flank.z : depthLimit(target.z - uz * back + ux * offset);
         // If the wall would pin the reserve next to the opponent, retreat into open space.
-        if (this.limboFour && !lead && Math.hypot(s.goalX - target.x, s.goalZ - target.z) < 445) {
+        if (
+          this.limboFour &&
+          !lead &&
+          this.geometry.hypot(s.goalX - target.x, s.goalZ - target.z) < 445
+        ) {
           s.goalX = target.x - sign(target.x) * 430;
           s.goalZ = target.z - sign(target.z) * 400;
         }
@@ -2523,7 +2576,7 @@ class Battle {
       }
       const x = s.goalX - s.x,
         z = s.goalZ - s.z,
-        span = Math.hypot(x, z);
+        span = this.geometry.hypot(x, z);
       const mode = span > 2 ? 'run' : 'idle';
       if (s.mode !== mode) {
         s.mode = mode;
@@ -2557,7 +2610,7 @@ class Battle {
         const flank = this.limboFour && this.limboFlank(a, b, i);
         s.x = s.lastX = flank ? flank.x : onStage(b.x - axis.z * side * 110);
         s.z = s.lastZ = flank ? flank.z : depthLimit(b.z + axis.x * side * 110);
-        const length = Math.max(1, separation(s, b));
+        const length = Math.max(1, this.distance(s, b));
         Object.assign(s, {
           mode: 'jab',
           t: flank && i === 2 ? 0 : 2 * side,
@@ -2570,7 +2623,7 @@ class Battle {
     }
     if (t >= 9 && t <= 19) {
       a.face = this.direction(a, b);
-      a.vx = a.face * clamp((separation(a, b) - 126) / (20 - t), 0, 66);
+      a.vx = a.face * clamp((this.distance(a, b) - 126) / (20 - t), 0, 66);
     } else if (t > 19) a.vx = 0;
   }
   advanceAttack(a, b) {
@@ -2598,7 +2651,7 @@ class Battle {
       // Step off the attack line and into palm range. At longer distances
       // the pressure wave travels to the shooter.
       a.face = this.direction(a, b);
-      const gap = separation(a, b);
+      const gap = this.distance(a, b);
       a.vz = t <= 5 ? a.dodgeSide * [0, 12, 11, 9, 6, 2][t] : 0;
       a.vx = t <= 5 && gap < 270 ? a.face * clamp((gap - 110) / (6 - t), 0, 13) : 0;
     } else if (m !== 'chain' && t < move[0]) a.vx = a.face * move[5];
@@ -2621,7 +2674,7 @@ class Battle {
       // fighter hit stun, combo credit, meter, a mark or a guard reaction.
       if (a.phaseTicks && t >= move[0] && t <= move[1]) a.feint = true;
       if (airRoute[m] || m === 'dive') {
-        if (t <= move[0]) a.vx = a.face * clamp(separation(a, b) - 121, 0, 30);
+        if (t <= move[0]) a.vx = a.face * clamp(this.distance(a, b) - 121, 0, 30);
         if (t <= move[1] && b.mode === 'hit') a.vy = clamp((b.y - a.y + 14) * 0.42, -19, 19);
       }
     }
@@ -2641,7 +2694,7 @@ class Battle {
       this.shoot(a, b, m);
     if (a.id === 2) {
       if (a.pursuit && t <= move[0]) {
-        a.vx = (a.face * Math.max(0, separation(a, b) - 112)) / (move[0] - t + 1);
+        a.vx = (a.face * Math.max(0, this.distance(a, b) - 112)) / (move[0] - t + 1);
         a.vy = (b.y - a.y) / (move[0] - t + 1);
       } else if (a.pursuit && t === move[0] + 1) {
         a.vx = a.vy = 0;
@@ -2657,9 +2710,10 @@ class Battle {
         a.used = false;
         Sound.play('heavy', this.pan(a.x));
       }
-      if (m === 'susanoo' && t >= 8 && t < 22) a.vx = a.face * clamp(separation(a, b) - 390, 0, 31);
+      if (m === 'susanoo' && t >= 8 && t < 22)
+        a.vx = a.face * clamp(this.distance(a, b) - 390, 0, 31);
       if (['brand', 'lift', 'arc', 'wheel', 'air', 'dive'].includes(m) && t <= move[0])
-        a.vx = a.face * clamp(separation(a, b) - 127, 0, 35);
+        a.vx = a.face * clamp(this.distance(a, b) - 127, 0, 35);
       if (['arc', 'wheel', 'air', 'dive'].includes(m) && t <= move[1] && b.mode === 'hit')
         a.vy = clamp((b.y - a.y + (m === 'dive' ? 64 : 12)) * 0.45, -19, 19);
     }
@@ -2718,7 +2772,7 @@ class Battle {
         surge.attackerId = a.id;
         surge.axis = this.axis;
       }
-      a.vx = t >= 5 && t <= 20 ? a.face * clamp(separation(a, b) - 108, 0, 49) : 0;
+      a.vx = t >= 5 && t <= 20 ? a.face * clamp(this.distance(a, b) - 108, 0, 49) : 0;
     }
     if (a.id === 2 && m === 'barrage' && !vanished(b) && !this.hasFlashPriority(b)) {
       const pass = flashPasses.findIndex((p) => p.blink === t);
@@ -2727,7 +2781,7 @@ class Battle {
         a.used = false;
         this.swapPlaces(a, b);
       }
-      a.vx = t <= a.contactTick ? a.face * clamp(separation(a, b) - 128, 0, 110) : 0;
+      a.vx = t <= a.contactTick ? a.face * clamp(this.distance(a, b) - 128, 0, 110) : 0;
       if (t === a.contactTick - 2 && a.slice)
         Sound.play(a.slice === 3 ? 'blast' : 'swing', this.pan(a.x));
     }
@@ -2763,7 +2817,9 @@ class Battle {
     for (let i = 1; i < path.length; i++) {
       const prev = path[i - 1],
         p = path[i];
-      timing.push(timing[i - 1] + 4 + Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z));
+      timing.push(
+        timing[i - 1] + 4 + this.geometry.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z),
+      );
     }
     this.rewind = {
       path,
@@ -2926,7 +2982,7 @@ class Battle {
         !a.hp
       )
         return true;
-      const gap = separation(zone, b) - (rift ? 92 : fieldRadius);
+      const gap = this.distance(zone, b) - (rift ? 92 : fieldRadius);
       const height = Math.abs(zone.y - b.y) - (rift ? 163 : 94);
       const damage = rift ? (this.balance318 ? 9.5 : 7) : zone.age < 5 ? 10 : 5;
       if (b.inv || this.hasFlashPriority(b) || gap > 0 || height > 0) {
@@ -2973,7 +3029,7 @@ class Battle {
     return m && (f === m.copy || f === m.target) ? m.axis : this.axis;
   }
   mirrorPoint(caster, target) {
-    const gap = separation(caster, target);
+    const gap = this.distance(caster, target);
     if (caster.mode === 'hit' && gap < 350) return caster;
     // Meet an incoming shot on the flight line. Prefer the middle of a
     // fan, and never bring an outbound or spent projectile back into play.
@@ -2983,7 +3039,7 @@ class Battle {
       if (s.owner !== target || s.evaded || s.feint) continue;
       const dx = caster.x - s.x,
         dz = caster.z - s.z;
-      const speed = Math.hypot(s.vx, s.vz);
+      const speed = this.geometry.hypot(s.vx, s.vz);
       const toward = (dx * s.vx + dz * s.vz) / speed;
       if (!(toward > 0)) continue;
       const score = Math.abs(dx * s.vz - dz * s.vx) / speed + toward * 0.2;
@@ -3035,7 +3091,7 @@ class Battle {
     caster.reaction = caster.drift = caster.steering = caster.pass = caster.cancelDir = null;
     caster.queue = '';
     // Clear the copy's silhouette without taking Itachi out of jab range.
-    if (separation(copy, caster) < 90) {
+    if (this.distance(copy, caster) < 90) {
       const { x, z } = this.axis;
       let step = 104 * caster.side;
       if (Math.abs(caster.x - z * step) > STAGE_HALF || Math.abs(caster.z + x * step) > STAGE_DEPTH)
@@ -3121,7 +3177,7 @@ class Battle {
     a.counterUntil = -1;
     if (this.mirrorUpdate) return this.castMirror(a, b);
     if (this.piercesGenjutsu(b)) return this.refuse(a, 'RINNEGAN');
-    if (!counterRange(a, b)) return this.refuse(a, 'OUT OF RANGE');
+    if (!counterRange(a, b, this.geometry)) return this.refuse(a, 'OUT OF RANGE');
     if (a.energy < COUNTER_COST) return this.refuse(a, 'NEED ' + COUNTER_COST + ' CHAKRA');
     a.energy -= COUNTER_COST;
     this.breakCombo(b);
@@ -3266,7 +3322,7 @@ class Battle {
       )
     ) {
       const { x, z } = this.axis;
-      const side = sign(this.moveAxis.x * x + this.moveAxis.z * z);
+      const side = this.projectionSign(this.moveAxis.x * x + this.moveAxis.z * z);
       this.moveAxis = { x: x * side, z: z * side };
       this.settle = 0;
       return;
@@ -3281,9 +3337,10 @@ class Battle {
     const { x, z } = this.moveAxis;
     const dot = x * this.axis.x + z * this.axis.z;
     const cross = x * this.axis.z - z * this.axis.x;
-    const delta = clamp(Math.atan2(cross * sign(dot), Math.abs(dot)), -0.026, 0.026);
-    const c = Math.cos(delta),
-      s = Math.sin(delta);
+    const angle = this.geometry.atan2(cross * this.projectionSign(dot), Math.abs(dot));
+    const delta = clamp(angle, -0.026, 0.026);
+    const c = this.geometry.cos(delta),
+      s = this.geometry.sin(delta);
     this.moveAxis = { x: x * c - z * s, z: x * s + z * c };
   }
   // Lock the course of a held chord in world space. A normal W/S step
@@ -3295,7 +3352,7 @@ class Battle {
     let lane = f.steering || this.moveAxis;
     let dx = rival.x - f.x,
       dz = rival.z - f.z;
-    const gap = Math.hypot(dx, dz);
+    const gap = this.geometry.hypot(dx, dz);
     if (f.riftAxis || rival.riftAxis) {
       const face = f.riftAxis ? f.riftAxis.face : -rival.riftAxis.face;
       dx = this.axis.x * face;
@@ -3311,7 +3368,7 @@ class Battle {
     else {
       if (!f.pass || f.pass.forward !== forward || f.pass.side !== side) {
         if (side) {
-          const facing = sign(dx * lane.x + dz * lane.z);
+          const facing = this.projectionSign(dx * lane.x + dz * lane.z);
           // The opponent may now be far off the original sidestep axis.
           // Aim a fresh diagonal at their current bearing, then hold it.
           if (this.lockOnSteering) f.steering = lane = { x: dx * facing, z: dz * facing };
@@ -3353,7 +3410,7 @@ class Battle {
       !a.airborne &&
       other.y < 86 &&
       approaching
-        ? clamp((separation(a, other) - 110) / 53, 0, 1)
+        ? clamp((this.distance(a, other) - 110) / 53, 0, 1)
         : 1;
     const boost = a.riftAxis ? 1.65 : this.realm && a.id === 4 ? 1.25 : 1;
     const speed = movement[a.id].run * scale * approach * boost;
@@ -3398,14 +3455,14 @@ class Battle {
     if (this.illusoryDouble) {
       // Keep the opening rush. Give a nearby rival a brief reaction window,
       // then use the same reads, attacks and hit confirms as Normal CPU Itachi.
-      if (a.veil.t === 1 && separation(a, b) >= 280 && !a.cd)
+      if (a.veil.t === 1 && this.distance(a, b) >= 280 && !a.cd)
         return { ...cmd, dir: this.direction(a, b), press: 'dash' };
       if (a.veil.t < 11 || a.mode === 'dash') return cmd;
       return this.ai(a, b, true);
     }
     // Earlier peers must replay the original decisions exactly.
     if (a.stun || a.broken || !b.hp) return cmd;
-    const gap = separation(a, b);
+    const gap = this.distance(a, b);
     if (this.rinneganBreak) {
       // One opening dash, then a predictable single punch. Commit before
       // swinging so a retreat, jump or guard can bait a miss. No reads,
@@ -3447,7 +3504,7 @@ class Battle {
     return cmd;
   }
   faceHidden(real, b) {
-    const gap = separation(real, b);
+    const gap = this.distance(real, b);
     if (gap < 1) return;
     real.face = this.direction(real, b);
     real.axis = { x: ((b.x - real.x) * real.face) / gap, z: ((b.z - real.z) * real.face) / gap };
@@ -3461,9 +3518,10 @@ class Battle {
     real.x = onStage(real.x + move.x);
     real.z = depthLimit(real.z + move.z);
     this.faceHidden(real, b);
-    real.strideStep = Math.hypot(real.x - real.lastX, real.z - real.lastZ) / 184;
+    real.strideStep = this.geometry.hypot(real.x - real.lastX, real.z - real.lastZ) / 184;
     real.stride = (real.stride + real.strideStep) % 1;
-    if (real.strideStep) real.travelYaw = Math.atan2(real.x - real.lastX, real.z - real.lastZ);
+    if (real.strideStep)
+      real.travelYaw = this.geometry.atan2(real.x - real.lastX, real.z - real.lastZ);
     for (const k of ['illusion', 'assistCD', 'cd', 'eyeCD', 'inv', 'lastHit'])
       if (real[k]) real[k]--;
     real.red = lerp(real.red, real.hp, 0.08);
@@ -3471,7 +3529,7 @@ class Battle {
   reveal(a, b) {
     const real = a.veil;
     if (!real) return;
-    if (separation(real, a) > 2 || a.hp !== real.hp || a.mark !== real.mark || a.stun) {
+    if (this.distance(real, a) > 2 || a.hp !== real.hp || a.mark !== real.mark || a.stun) {
       this.effect('reveal', a.x, a.y + 105, a.face, colors[3], 1, 28, a.z).actorId = a.id;
       Sound.play('reveal', this.pan(a.x));
     }
@@ -3573,7 +3631,7 @@ class Battle {
     a.face = this.direction(a, b);
     a.ttl = 0;
     a.vz = 0;
-    a.vx = a.face * clamp(separation(a, b) - 124, 0, 14);
+    a.vx = a.face * clamp(this.distance(a, b) - 124, 0, 14);
     if (!a.id && !a.suppressed) a.tagged = true;
     if ((route === 'up' && stage === 1) || route === 'air') a.vy = clamp((b.y - a.y) * 0.22, 4, 14);
     if (a.finisher) {
@@ -3590,7 +3648,7 @@ class Battle {
   }
   strikeLink(a, b) {
     const { t, stage, route } = a;
-    const range = separation(a, b);
+    const range = this.distance(a, b);
     if (!a.finisher && t === 9 && (a.connected || a.feint)) {
       a.slice = 1;
       a.used = false;
@@ -3604,7 +3662,7 @@ class Battle {
       this.effect('flock', a.x, a.y + 116, a.face, colors[3], 1, 18, a.z).actorId = a.id;
       const x = onStage(b.x + this.axis.x * a.face * 112),
         z = depthLimit(b.z + this.axis.z * a.face * 112);
-      if (Math.hypot(x - b.x, z - b.z) > 86) {
+      if (this.geometry.hypot(x - b.x, z - b.z) > 86) {
         a.x = x;
         a.z = z;
         a.face = -a.face;
@@ -3831,12 +3889,12 @@ class Battle {
     if (this.arcDash) {
       const side = input.dir || 0;
       const center = b.riftOrigin || b;
-      const d = separation(a, center);
+      const d = this.distance(a, center);
       const x = d > 1 ? (a.x - center.x) / d : -a.face * this.axis.x;
       const z = d > 1 ? (a.z - center.z) / d : -a.face * this.axis.z;
       // side is already camera-relative. Convert to a signed tangent
       // once, including when the fighters have traded places.
-      let turn = side * sign(x * reference.x + z * reference.z);
+      let turn = side * this.projectionSign(x * reference.x + z * reference.z);
       const retreat = input.depth > 0;
       a.backpedal = retreat;
       if (side) {
@@ -3888,7 +3946,7 @@ class Battle {
     this.drive(a, { x: lane.x * speed, z: lane.z * speed });
     a.face = this.direction(a, b);
     if (!a.steering && !a.backpedal) {
-      a.vx = a.face * clamp(separation(a, b) - 114, 0, speed);
+      a.vx = a.face * clamp(this.distance(a, b) - 114, 0, speed);
       a.vz = 0;
     }
   }
@@ -3908,7 +3966,7 @@ class Battle {
       const span = clamp(d - 112, 0, range);
       // Front-load a short closing step, then brake into grab range.
       const brake = range / Math.max(138, span);
-      radial = d - span * (1 - Math.pow(1 - u, 1 + (brake - 1) * 1.64));
+      radial = d - span * (1 - this.geometry.pow(1 - u, 1 + (brake - 1) * 1.64));
     } else {
       // Curve around one shoulder and come to rest at striking distance.
       // Beyond dash range sweep toward a flank, without warping across
@@ -3928,7 +3986,7 @@ class Battle {
     if (!retreat && !lane.detached && d < range + 360) {
       const dx = b.x - cx,
         dz = b.z - cz;
-      if (b.riftAxis || vanished(b) || Math.hypot(dx, dz) > 14) {
+      if (b.riftAxis || vanished(b) || this.geometry.hypot(dx, dz) > 14) {
         a.stepLane = { ...lane, detached: true };
       } else if (dx || dz) {
         cx += dx;
@@ -3938,7 +3996,7 @@ class Battle {
     }
     const vx = cx + x * radial - z * lateral - a.x;
     const vz = cz + z * radial + x * lateral - a.z;
-    const k = Math.min(1, 92 / Math.max(1, Math.hypot(vx, vz)));
+    const k = Math.min(1, 92 / Math.max(1, this.geometry.hypot(vx, vz)));
     this.drive(a, { x: vx * k, z: vz * k });
     a.face = this.direction(a, b);
   }
@@ -3973,7 +4031,7 @@ class Battle {
       b.phantom ||
       b.mode === 'down' ||
       b.mode === 'hit' ||
-      separation(a, b) > grabReach(a.id)
+      this.distance(a, b) > grabReach(a.id)
     )
       return;
     if (b.mode === 'grab' && b.t === GRAB_CONTACT) {
@@ -4018,7 +4076,7 @@ class Battle {
     b.t = t;
     if (t <= 8) {
       // Ease to arm's length without snapping on the first close-up frame.
-      const gap = separation(a, b);
+      const gap = this.distance(a, b);
       const step = (gap - 144) / (9 - t);
       a.x = onStage(a.x + this.axis.x * a.face * step);
       a.z = depthLimit(a.z + this.axis.z * a.face * step);
@@ -4213,7 +4271,7 @@ class Battle {
       a.cancelDir ??= a.queuedDir;
       a.ttl = 0;
     }
-    if (combo && a.ttl && a.queue === 'shot' && b.mark && canTag(a, b)) {
+    if (combo && a.ttl && a.queue === 'shot' && b.mark && canTag(a, b, this.geometry)) {
       this.refuse(a, 'USE A PLANTED KUNAI');
     }
     if (a.cancelDir !== null && this.comboCancel(a, b)) return;
@@ -4283,7 +4341,8 @@ class Battle {
       this.refuse(a, 'LAND GREAT FIRE ASSAULT');
       key = '';
     }
-    const quickSlash = !a.suppressed && !b.riftAxis && key === 'shot' && b.mark && canTag(a, b);
+    const quickSlash =
+      !a.suppressed && !b.riftAxis && key === 'shot' && b.mark && canTag(a, b, this.geometry);
     if (quickSlash) key = 'step';
     if (key === 'chase' && (a.id || (this.raijinRoutes && !b.mark))) key = 'dash';
     const dashCooling = key !== 'chase' && a.cd > 0;
@@ -4321,7 +4380,7 @@ class Battle {
       // Buffer the next warp even mid-flash, then execute it on arrival.
       const nextWarp = key === 'chase' || key === 'step';
       const duration = a.tagged ? (nextWarp ? BLINK_TICKS : key ? 5 : 7) : 11;
-      const inReach = drivingDouble && separation(a, b) <= 160;
+      const inReach = drivingDouble && this.distance(a, b) <= 160;
       if (a.t < duration && !inReach) return;
       a.vx = 0;
       a.set(a.airborne ? 'jump' : 'idle');
@@ -4487,7 +4546,7 @@ class Battle {
       this.shiftRealm(a, b, false);
       return;
     }
-    if (follow === 'shot' && !b.riftAxis && canTag(a, b)) follow = 'tag';
+    if (follow === 'shot' && !b.riftAxis && canTag(a, b, this.geometry)) follow = 'tag';
     if (!a.id && follow === 'step') {
       const blade = quickSlash ? null : this.bladeTarget(a);
       if (blade?.decoy) {
@@ -4601,7 +4660,7 @@ class Battle {
         a.focusPoint = { x: b.x, y: b.y, z: b.z };
       }
       if (a.id === 2 && ['amaterasu', 'planet', 'fireball', 'burial'].includes(follow)) {
-        const span = separation(a, b);
+        const span = this.distance(a, b);
         const reach = follow === 'amaterasu' ? 980 : a.move[3];
         const u = Math.min(1, reach / Math.max(span, 1));
         a.focusPoint = { x: lerp(a.x, b.x, u), z: lerp(a.z, b.z, u), y: b.y };
@@ -4692,8 +4751,8 @@ class Battle {
     // around the opponent. A blocked runner shouldn't pedal in place.
     const dx = f.x - f.lastX,
       dz = f.z - f.lastZ;
-    const distance = Math.hypot(dx, dz);
-    if (distance > 0.2) f.travelYaw = Math.atan2(dx, dz);
+    const distance = this.geometry.hypot(dx, dz);
+    if (distance > 0.2) f.travelYaw = this.geometry.atan2(dx, dz);
     if (!running) return;
     const step = distance / (f.id === 1 ? 210 : 184);
     f.strideStep = step;
@@ -4717,7 +4776,7 @@ class Battle {
     // A phased stride crosses bodies. Punches stay at arm’s length so
     // a three-hit feint doesn't walk the fourth strike past its target.
     if (a.id === 4 && a.move && a.vx * a.face > 0) {
-      const gap = separation(a, this.targetFor(a, this.p[a === this.p[0] ? 1 : 0]));
+      const gap = this.distance(a, this.targetFor(a, this.p[a === this.p[0] ? 1 : 0]));
       a.vx = a.face * Math.min(Math.abs(a.vx), Math.max(0, gap - 103));
     }
     if (
@@ -4734,7 +4793,7 @@ class Battle {
     const { x, z } = attackingCopy || mirror?.copy === a ? mirror.axis : this.axis;
     if (attackingCopy && !a.steering && a.vx * a.face > 0 && !outOfReach(a)) {
       const reach = a.mode === 'dash' ? 103 : 85;
-      a.vx = a.face * clamp(separation(a, mirror.copy) - reach, 0, Math.abs(a.vx));
+      a.vx = a.face * clamp(this.distance(a, mirror.copy) - reach, 0, Math.abs(a.vx));
     }
     if (a.mode === 'dash' && a.steering) {
       a.x = onStage(a.x - a.steering.z * a.vx);
@@ -4796,25 +4855,29 @@ class Battle {
       return false;
     if ((a.id === 4 || a.id === 5) && a.mode === 'super') return false;
     if (a.id === 5 && a.mode === 'nova')
-      return separation(a.focusPoint, b) <= m[3] + margin && b.y < 480;
+      return this.distance(a.focusPoint, b) <= m[3] + margin && b.y < 480;
     if (isForestMove(m)) return inForest(a.focusPoint, b, margin);
     if (a.id === 4 && a.mode === 'nova')
-      return separation(a.focusPoint, b) <= 295 + margin && b.y < 265 + margin;
+      return this.distance(a.focusPoint, b) <= 295 + margin && b.y < 265 + margin;
     if (a.mode === 'chain' && !a.finisher && a.t > 7 && !a.slice) return false;
     if (
       a.mode === 'chain' &&
       a.finisher &&
       (a.route === 'flame' || (a.id === 3 && a.route === 'neutral'))
     )
-      return separation(a, b) < 550 + margin;
+      return this.distance(a, b) < 550 + margin;
     if (a.mode === 'barrage' && (a.t < a.contactTick || a.t > a.contactTick + 2)) return false;
     if (a.mode === 'susanoo' && a.t > 24 && a.t < 31) return false;
-    if (a.mode === 'riposte') return separation(a, b) <= m[3];
-    if (a.mode === 'kirin') return separation(a.focusPoint, b) <= KIRIN_RADIUS + margin;
+    if (a.mode === 'riposte') {
+      // Use the same length calculation for opposite corners and the range.
+      const range = this.stablePhysics ? this.geometry.hypot(STAGE_HALF, STAGE_DEPTH) * 2 : m[3];
+      return this.distance(a, b) <= range;
+    }
+    if (a.mode === 'kirin') return this.distance(a.focusPoint, b) <= KIRIN_RADIUS + margin;
     if (a.mode === 'planet' || a.mode === 'burial')
-      return separation(a.focusPoint, b) < 161 + margin;
-    if (a.id === 1 && a.mode === 'barrage') return separation(a.focusPoint, b) <= PILLAR_RADIUS;
-    const distance = separation(a, b);
+      return this.distance(a.focusPoint, b) < 161 + margin;
+    if (a.id === 1 && a.mode === 'barrage') return this.distance(a.focusPoint, b) <= PILLAR_RADIUS;
+    const distance = this.distance(a, b);
     if (a.mode === 'pull') {
       const cross = (b.x - a.x) * a.aim.z - (b.z - a.z) * a.aim.x;
       return (
@@ -4973,8 +5036,8 @@ class Battle {
       shot.z = b.z;
       shot.y = b.y + 125;
     }
-    const range = Math.max(1, separation(a, shot));
-    const speed = Math.hypot(shot.vx, shot.vz);
+    const range = Math.max(1, this.distance(a, shot));
+    const speed = this.geometry.hypot(shot.vx, shot.vz);
     delete shot.shuriken;
     Object.assign(shot, {
       owner: b,
@@ -5012,7 +5075,7 @@ class Battle {
         (mode === 'barrage' && a.id !== 5 && a.slice !== 3) ||
         (mode === 'susanoo' && !a.slice),
       superHit = specials.includes(mode) && !flurry,
-      dir = shot ? sign(shot.vx * axis.x + shot.vz * axis.z) : this.direction(a, b);
+      dir = shot ? this.projectionSign(shot.vx * axis.x + shot.vz * axis.z) : this.direction(a, b);
     // Projectiles resolve after melee, including on the slash frame.
     // Mark a passing projectile evaded so it cannot double back on release.
     if (this.hasFlashPriority(b)) return 'dodge';
@@ -5070,7 +5133,7 @@ class Battle {
         Sound.play('block', this.pan(b.x));
         return 'blocked';
       }
-      const span = Math.max(1, separation(a, b));
+      const span = Math.max(1, this.distance(a, b));
       // Snapshot the catch, never the victim object. A real combo breaker
       // changes the mode immediately and releases the pull on the same tick.
       a.focusPoint = {
@@ -5361,7 +5424,7 @@ class Battle {
     }
     if (a.id === 4 && mode === 'heavy' && !guard) {
       // Reel the opponent towards the hand before the downward slam.
-      b.vx = -dir * clamp((separation(a, b) - 98) / 11, 0, 24);
+      b.vx = -dir * clamp((this.distance(a, b) - 98) / 11, 0, 24);
       b.vy = 6;
     }
     if (!guard && (mode === 'dive' || mode === 'planet')) {
@@ -5742,7 +5805,7 @@ class Battle {
     if (this.history.length > REWIND_TICKS) this.history.shift();
     if (this.kind !== 2) this.clock--;
     // Compensate for the radial drift of discrete tangential steps.
-    const radial = separation(a, b),
+    const radial = this.distance(a, b),
       tangent = (a.drift ? 0 : a.vz) - (b.drift ? 0 : b.vz);
     if (
       !a.tsuku &&
@@ -5773,7 +5836,7 @@ class Battle {
     this.drawRival(a, this.targetFor(a, b));
     this.drawRival(b, this.targetFor(b, a));
     this.orient();
-    const d = separation(a, b);
+    const d = this.distance(a, b);
     if (
       !vanished(a) &&
       !vanished(b) &&
@@ -5809,13 +5872,15 @@ class Battle {
     this.trackTravel(b);
     this.updateMoveAxis();
     for (const f of this.p) {
-      travelSample(f, f === a ? b : a);
+      travelSample(f, f === a ? b : a, this.geometry);
       const gait = f[footwork];
       if (this.guardSpacing && gait?.run > 0.32 && gait.phase % 0.5 < gait.step) {
         const side = gait.phase < 0.5 ? 1 : -1;
         const front = 0.146 * gait.length;
-        const x = f.x + front * Math.sin(gait.yaw) + side * 15 * Math.cos(gait.yaw);
-        const z = f.z + front * Math.cos(gait.yaw) - side * 15 * Math.sin(gait.yaw);
+        const x =
+          f.x + front * this.geometry.sin(gait.yaw) + side * 15 * this.geometry.cos(gait.yaw);
+        const z =
+          f.z + front * this.geometry.cos(gait.yaw) - side * 15 * this.geometry.sin(gait.yaw);
         this.effect('dust', x, 0, sign(f.vx), '#ceb596', 0.36, 13, z).actorId = f.id;
       }
     }

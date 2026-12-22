@@ -81,6 +81,7 @@ class DuelSession {
     this.limboCombat = false;
     this.limboHalfDamage = false;
     this.majesticWave = false;
+    this.stablePhysics = false;
     this.closed = false;
     this.localReady = false;
     this.remoteReady = false;
@@ -176,6 +177,7 @@ class DuelSession {
       limboCombat: true,
       limboHalfDamage: true,
       majesticWave: true,
+      stablePhysics: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -256,6 +258,7 @@ class DuelSession {
         this.limboHalfDamage = this.limboCombat && m.limboHalfDamage === true;
         // Use the original fireball's hit area when either player is on 3.22 or earlier.
         this.majesticWave = this.limboHalfDamage && m.majesticWave === true;
+        this.stablePhysics = this.majesticWave && m.stablePhysics === true;
         if (!this.validFighter(m.fighter) || (this.helloSent && !this.validFighter(this.fighter)))
           return this.fail('Both players need the same game version.');
         this.sendHello(this.rinneganSight, this.phaseKit, this.limboKit);
@@ -343,6 +346,7 @@ class DuelSession {
     game.limboCombat = this.limboCombat;
     game.limboHalfDamage = this.limboHalfDamage;
     game.majesticWave = this.majesticWave;
+    game.stablePhysics = this.stablePhysics;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

@@ -356,6 +356,8 @@ const Online = (() => {
         rule = 'Limbo hits deal 1 HP. Madara fires a narrow fireball.';
       } else if (!session.majesticWave && (id === 5 || theirId === 5)) {
         rule = 'Madara fires a narrow fireball.';
+      } else if (!session.stablePhysics) {
+        rule = 'Legacy movement and Limbo targeting.';
       }
       if (rule) {
         line('Older rules  /  ' + rule, 405, 18, gold);

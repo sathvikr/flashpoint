@@ -145,6 +145,7 @@ async function start(peers, id) {
     assert.equal(games.at(-1).limboCombat, true);
     assert.equal(games.at(-1).limboHalfDamage, true);
     assert.equal(games.at(-1).majesticWave, true);
+    assert.equal(games.at(-1).stablePhysics, true);
     assert.equal(session.fighterCount, 6);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
@@ -991,6 +992,30 @@ for (const [version, count, combat] of [
   });
 }
 
+test('3.23 peers keep the original movement math and fire wave for either seat', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, sent, games, failures } = captureHello(t, seat, 5);
+    session.receive(JSON.stringify({ ...sent[0], at: 1 }));
+    const { stablePhysics, ...previous } = sent.find((m) => m.t === 'hello');
+    assert.equal(stablePhysics, true);
+    session.receive(JSON.stringify({ ...previous, fighter: 4, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 4 }));
+    assert.deepEqual(failures, []);
+    const [b] = games;
+    assert.equal(b.majesticWave, true);
+    assert.equal(b.stablePhysics, false);
+    const m = b.p[seat],
+      obito = b.p[1 - seat];
+    b.summonLimbo(m);
+    const shadow = m.limbo[2];
+    shadow.x = obito.x + 1e-13;
+    shadow.z = obito.z + 110;
+    b.startLimboStrike(shadow, obito, 'jab');
+    assert.equal(shadow.face, -1);
+  }
+});
+
 test('3.22 rooms retain half-damage shadows and the single fireball in either seat', (t) => {
   for (const seat of [0, 1]) {
     const { session, sent, failures, games } = captureHello(t, seat, 5);
@@ -1025,6 +1050,25 @@ test('hello and ready both require the sixth fighter capability', (t) => {
 });
 
 for (const owner of [0, 1]) {
+  test('Limbo and Kamui share the same positions with Madara in seat ' + owner, async (t) => {
+    const math = Object.create(Math);
+    math.hypot = (x, z, y = 0) => Math.sqrt(x * x + z * z + y * y);
+    const peers = await pair(t, owner ? 4 : 5, { Math: math });
+    peers[1].session.rival = owner ? 5 : 4;
+    await start(peers, 1);
+    for (const { games: [b] } of peers) {
+      b.intro = 0;
+      b.p[1].z = b.p[1].lastZ = 26;
+    }
+    await throughSecondCheckpoint(peers, (seat, frame) =>
+      seat === owner ? { press: frame === 0 ? 'fan' : '' } : { press: frame === 95 ? 'step' : '' },
+    );
+    for (const { games: [b] } of peers) {
+      assert.equal(b.p[owner].limbo.length, 4);
+      assert.ok(b.p[1 - owner].riftEscape > 0);
+    }
+  });
+
   test('Madara catches a sidestep with the flame wave as ' + (owner ? 'guest' : 'host'), async (t) => {
     const peers = await pair(t, owner ? 2 : 5);
     peers[1].session.rival = owner ? 5 : 2;

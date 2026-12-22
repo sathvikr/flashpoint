@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.23
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.24
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -46,6 +46,10 @@ The yellow section marks the active frames. The white line tracks time.
 T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
+
+Use 3.24 or later on both Macs for the online sync fix. It keeps
+movement, Limbo flanks and swaps consistent across Macs. Rooms
+with an older player still use the older movement rules.
 
 Use 3.23 or later on both Macs for Madara's wide flame wave.
 Earlier rooms keep the narrow fireball.

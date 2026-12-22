@@ -14,9 +14,9 @@ const idle = () => ({ dir: 0, depth: 0, guard: false, press: '' });
 
 // Isolated pages with separate audio mixers. Randomness outside the match
 // seed would allow a menu sound or a rendered particle to change combat.
-function page(choice = 0, rival) {
+function page(choice = 0, rival, mathOverrides = {}) {
   const audio = [];
-  const math = Object.create(Math);
+  const math = Object.assign(Object.create(Math), mathOverrides);
   math.random = () => assert.fail('Unexpected global randomness during network combat');
   const { Battle, NetMatch } = vm.runInNewContext(source, {
     Math: math,
@@ -1366,6 +1366,99 @@ test('all grabs survive late defensive inputs and an uninterrupted block punish 
       assert.ok((!normal || tired) && thrown, 'thrower ' + id + ' in seat ' + seat);
       assert.equal(result.battle.p[1 - seat].hp, 93);
     }
+});
+
+// Both length formulas are valid. The last few bits can differ when a
+// runtime scales the operands before taking a square root.
+const otherRuntime = {
+  hypot: (x, z, y = 0) => Math.sqrt(x * x + z * z + y * y),
+};
+for (const madara of [0, 1]) {
+  test('Limbo flanks stay in sync against Obito with Madara in seat ' + madara, () => {
+    const queues = [[], []];
+    const peers = [0, 1].map((seat) => {
+      const { battle, NetMatch } = page(madara ? 4 : 5, madara ? 5 : 4, seat ? otherRuntime : {});
+      battle.intro = 0;
+      battle.localSeat = seat;
+      battle.guardSpacing = true;
+      battle.p[1].z = battle.p[1].lastZ = 702;
+      return new NetMatch({
+        battle,
+        seed,
+        seat,
+        fail: assert.fail,
+        send: (packet) => queues[1 - seat].push(packet),
+      });
+    });
+    for (let tick = 0; tick < 600; tick++) {
+      // Deliver the previous batch before either player samples this tick.
+      if (tick % 7 === 0) {
+        for (const m of peers) for (const packet of queues[m.seat].splice(0)) m.receive(packet);
+      }
+      for (const m of peers) {
+        m.tick(() => {
+          if (m.seat === madara) return { press: tick === 0 ? 'fan' : tick === 462 ? 'step' : '' };
+          return { guard: tick > 470 && tick < 515, press: tick === 525 ? 'step' : '' };
+        });
+      }
+    }
+    for (const m of peers) {
+      assert.ok(m.lastCheck >= 540);
+      assert.ok(m.rollbacks > 0);
+      assert.equal(m.battle.p[madara].limbo.length, 4);
+      assert.ok(m.battle.p[1 - madara].riftEscape > 0);
+    }
+    assert.equal(peers[0].checksum(), peers[1].checksum());
+  });
+}
+
+test('A perpendicular turn after a Limbo swap keeps the same movement lane', () => {
+  for (const lock of [false, true]) {
+    const lanes = [0, -1e-14].map((x) => {
+      const { battle } = page(5, 4);
+      battle.lockOnSteering = lock;
+      battle.p[0].set('dash');
+      battle.axis = { x, z: 1 };
+      battle.moveAxis = { x: 1, z: 0 };
+      battle.updateMoveAxis();
+      return battle.moveAxis;
+    });
+    assert.ok(lanes[0].z > 0);
+    assert.equal(lanes[1].z, lanes[0].z);
+  }
+});
+
+test('A shadow on the two-unit recoil boundary does not randomly resume running', () => {
+  const { battle } = page(5, 4);
+  const [m, obito] = battle.p;
+  battle.netSeed = seed;
+  battle.summonLimbo(m);
+  const shadow = m.limbo[2],
+    flank = battle.limboFlank(m, obito, 2);
+  shadow.x = flank.x;
+  shadow.z = flank.z + 2 + 1e-13;
+  battle.fightLimbo(m, obito, shadow, 2);
+  assert.equal(shadow.mode, 'idle');
+  shadow.z = flank.z + 2.01;
+  battle.fightLimbo(m, obito, shadow, 2);
+  assert.equal(shadow.mode, 'run');
+});
+
+test('A shadow on a flank and a tied swap have stable directions and destinations', () => {
+  const { battle } = page(5, 4);
+  const [m, obito] = battle.p;
+  obito.x = obito.z = 0;
+  battle.axis = { x: 1, z: 0 };
+  battle.summonLimbo(m);
+  for (const [index, s] of m.limbo.entries()) {
+    s.x = index === 0 ? 1e-13 : 0;
+    s.z = index === 0 ? 110 + 1e-13 : -110;
+    battle.startLimboStrike(s, obito, 'jab');
+  }
+  assert.equal(m.limbo[0].face, m.limbo[1].face);
+  assert.equal(battle.limboTarget(m, obito), m.limbo[0]);
+  m.limbo[2].z = 109;
+  assert.equal(battle.limboTarget(m, obito), m.limbo[2]);
 });
 
 test('Limbo positions, swaps and cooldowns belong to the predicted frame', () => {
