@@ -793,7 +793,12 @@ const guides = [
         'Swap every 1.5s. Escape under pressure or close a gap.',
       ],
       ['Truth-Seeking Orb', 'U', '4', 'Fire a black orb to interrupt an approach.'],
-      ['Majestic Flame  ·  50 Chakra', 'I', '5', 'Hurl a fireball across the arena.'],
+      [
+        'Majestic Destroyer Flame  ·  50 Chakra',
+        'I',
+        '5',
+        'Sweep the arena with a widening wall of fire.',
+      ],
       [
         'Limbo Assault  ·  50 Chakra',
         'W+I',

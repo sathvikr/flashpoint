@@ -804,7 +804,7 @@ function arena(b, sub = 0, clean = false) {
         'Chidori',
         'Amaterasu',
         'Vortex Fireball',
-        'Majestic Flame',
+        'Majestic Destroyer Flame',
       ],
       barrage: [
         'Yellow Flash',

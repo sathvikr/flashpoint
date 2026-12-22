@@ -418,6 +418,68 @@ for (const seat of [0, 1]) {
       assert.equal(b.anchors.length, 0);
     }
   });
+  test(label + 'the first flame frame covers point-blank range', () => {
+    const { b, m, r } = duel(seat, 0, 0);
+    b.shoot(m, r, 'super');
+    b.projectiles();
+    assert.equal(r.hp, 92.72);
+    assert.equal(b.shots.length, 0);
+  });
+  test(label + 'Majestic Destroyer Flame fans out along its release heading and hits once', () => {
+    for (const [range, sidestep, hp] of [
+      [210, 700, 100], // Still narrow at the caster.
+      [1050, 700, 92.72],
+      [1050, 990, 100], // Beyond the fully spread wing.
+    ]) {
+      const { m, r, b, tick, wait, until } = duel(seat, 0, range);
+      m.z = m.lastZ = r.z = r.lastZ = -100;
+      tick('super');
+      until(() => b.shots.length);
+      assert.equal(b.shots[0].type, 'majestic');
+      r.z = r.lastZ = m.z + sidestep;
+      wait(110);
+      assert.equal(r.hp, hp);
+      assert.equal(b.shots.length, 0);
+    }
+  });
+  test(
+    label + 'Majestic Flame sweeps a diagonal wing while older rooms retain the fireball',
+    () => {
+      for (const wave of [true, false]) {
+        const { m, r, b, wait } = duel(seat, 0, 630);
+        b.majesticWave = wave;
+        m.z = m.lastZ = -420;
+        r.z = r.lastZ = 420;
+        b.shoot(m, r, 'super');
+        assert.equal(b.shots[0].type, wave ? 'majestic' : 'vortex');
+        // A 500-unit sidestep perpendicular to the original 630 by 840 line.
+        r.x = r.lastX = r.x - m.face * 400;
+        r.z = r.lastZ = 720;
+        wait(90);
+        assert.equal(r.hp, wave ? 92.72 : 100);
+      }
+    },
+  );
+  test(label + 'Majestic Flame wings respect guard, Ultra Instinct and barrier reflection', () => {
+    for (const defense of ['guard', 'instinct', 'barrier']) {
+      const { m, r, b, until, wait } = duel(seat, defense === 'guard' ? 0 : 1, 1050);
+      b.shoot(m, r, 'super');
+      r.z = r.lastZ = 500;
+      if (defense === 'barrier') {
+        r.barrier = 120;
+        until(() => b.shots[0]?.owner === r);
+        assert.equal(r.barrier, 0);
+        assert.equal(b.shots[0].mode, 'shot');
+        assert.equal(b.shots[0].type, undefined);
+        assert.deepEqual(point(b.shots[0]), point(r));
+      } else if (defense === 'instinct') {
+        until(() => r.dodge > 0, 60, '', guard);
+        assert.ok(b.shots[0].evaded);
+      } else until(() => !b.shots.length, 60, '', guard);
+      wait(60);
+      assert.equal(r.hp, defense === 'guard' ? 98.6 : 100);
+    }
+  });
   test(label + 'locks Heavenfall to the original position, allowing a dash out', () => {
     for (const dodge of [false, true]) {
       const { m, r, b, tick, wait, until } = duel(seat, 0, 2400);

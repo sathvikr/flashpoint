@@ -3296,6 +3296,193 @@ window.makeEffects3D = function (scene, camera, rigs) {
     links.instanceMatrix.needsUpdate = true;
     glint(point, 0.018, 0.16, brass, pull);
   }
+  // Wrapped surfaces keep the crest readable along the attack axis and from
+  // the side. The lower, hotter roll overtakes the tall one at ground level.
+  const flameBank = new T.CylinderGeometry(1, 1, 1, 128, 18, true);
+  function makeMajestic(silhouette) {
+    const mesh = new T.Mesh(
+      flameBank,
+      new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: {
+          size: { value: new T.Vector4() },
+          phase: { value: 0 },
+          roll: { value: 0 },
+          spent: { value: 0 },
+        },
+        vertexShader: `
+        uniform vec4 size;
+        uniform float phase, roll, spent;
+        varying vec3 flow;
+        void main() {
+          float x=position.x, h=position.y+.5, side=position.z;
+          float a=phase+roll*4.;
+          float billow=sin(13.*x-4.*h+a)+.5*sin(28.*x+2.*h-a*1.7);
+          float curl=sin(7.*h-a*1.8+billow*.7);
+          float edge=smoothstep(.86,1.,abs(x));
+          float lift=(1.-.32*x*x-.35*edge)*(1.+.064*billow);
+          float y=h*size.y*(1.47-.47*roll)*lift;
+          float lateral=x*size.x*(.95+.13*h-.05*roll)+.25*h*curl+.18*edge*billow;
+          float wide=.96+.21*billow+.15*curl+.33*sin(3.14*h)+roll*.57;
+          float z=side*size.z*wide-size.w*x*x-.28*h*h*size.y;
+          z+=side*size.z*(.48+.33*sin(x*21.+a*1.4))*max(0.,1.-h*4.);
+          z+=.23*size.z*curl+.13*roll;
+          flow=vec3(x,h,side);
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(lateral,y-.055,z,1.);
+        }`,
+        fragmentShader: `
+        uniform float phase, roll, spent;
+        varying vec3 flow;
+        float hash(vec2 p) {
+          vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
+          q+=dot(q,q.yzx+33.33);
+          return fract((q.x+q.y)*q.z);
+        }
+        float billow(vec2 p) {
+          vec2 i=floor(p), f=fract(p);
+          f=f*f*(3.-2.*f);
+          return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),
+            mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y)-.5;
+        }
+        void main() {
+          float x=flow.x, h=flow.y, t=phase+roll*4.;
+          // Lift the turbulent folds and carry them sideways into both wings.
+          vec2 p=vec2(x*8.+flow.z*1.52,h*4.15-t*1.37);
+          p.x*=1.-.32*h;
+          p.x+=sin(x*14.+h*7.-t*2.)*.26;
+          float turn=billow(p*.65);
+          p+=vec2(.82*turn+.19*sin(12.*h-3.*t+5.*x),turn*.8);
+          float cloud=billow(p);
+          float fold=billow(p*vec2(2.83,1.94)+cloud*1.5+vec2(0.,-t));
+          float tongue=billow(p*vec2(5.9,3.4)+fold*2.+vec2(0.,-2.*t));
+          float heat=.67-h+.48*cloud+.26*fold+.144*tongue+.15*turn;
+          heat+=.055*sin(x*12.-t*1.6);
+          heat-=.09*x*x+.23*smoothstep(.91,1.,abs(x))+.6*spent+.41*spent*billow(p*1.6);
+          float opacity=smoothstep(-.035,.008,heat)*(1.-smoothstep(.91,1.,h));
+          opacity*=1.-smoothstep(.6,1.,spent);
+          if(opacity<.002) discard;
+          float v=heat+.04+.089*roll+.18*cloud+.08*tongue;
+          vec3 col=mix(vec3(.54,.014,.001),vec3(1.,.091,.001),smoothstep(.0,.065,v));
+          col=mix(col,vec3(1.,.245,.003),smoothstep(.14,.22,v));
+          col=mix(col,vec3(1.,.59,.013),smoothstep(.31,.39,v));
+          col=mix(col,vec3(1.,.841,.125),smoothstep(.49,.57,v));
+          col=mix(col,vec3(1.,.99,.76),smoothstep(.72,.89,v));
+          opacity*=1.-roll*.38;
+          gl_FragColor=vec4(col,opacity);
+          #include <colorspace_fragment>
+          if(roll<.5) gl_FragColor.rgb*=opacity;
+        }`,
+      }),
+    );
+    // The compositor stores fighter coverage in destination alpha. Let
+    // the tall bank silhouette visible rigs, then wash them in gold.
+    if (silhouette) {
+      const mat = mesh.material;
+      mat.blending = T.CustomBlending;
+      mat.blendSrc = T.DstAlphaFactor;
+      mat.blendDst = T.OneMinusSrcAlphaFactor;
+      mat.blendSrcAlpha = T.ZeroFactor;
+      mat.blendDstAlpha = T.OneFactor;
+    }
+    mesh.frustumCulled = false;
+    mesh.name = 'Majestic Destroyer Flame';
+    return mesh;
+  }
+  function makeFirelight() {
+    const mesh = new T.Mesh(
+      new T.PlaneGeometry(2, 2, 36, 1),
+      new T.ShaderMaterial({
+        transparent: true,
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+        uniforms: { size: { value: new T.Vector4() }, heat: { value: 1 } },
+        vertexShader: `
+        uniform vec4 size;
+        varying vec2 v;
+        void main(){
+          v=position.xy;
+          float z=-size.w*v.x*v.x-size.z*v.y;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(v.x*size.x,.028,z,1.);
+        }`,
+        fragmentShader: `
+        uniform float heat;
+        varying vec2 v;
+        void main(){
+          float light=(1.-smoothstep(.48,1.,abs(v.x)))*(1.-smoothstep(.0,1.,abs(v.y)));
+          gl_FragColor=vec4(1.,.26,.008,light*light*heat);
+          #include <colorspace_fragment>
+        }`,
+      }),
+    );
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
+    return mesh;
+  }
+  function majestic(s, time, sub, fade = 0) {
+    const age = s.age + sub;
+    const shape = majesticProfile(age);
+    const rise = ease(0, 5, age);
+    const width = shape.width / meter,
+      height = (shape.height / meter) * (0.35 + 0.65 * rise);
+    const bow = shape.bow / meter,
+      depth = (shape.depth / meter) * (0.36 + 0.64 * rise);
+    const angle = Math.atan2(s.vx, s.vz);
+    const forward = new V(sin(angle), 0, cos(angle));
+    const across = new V(forward.z, 0, -forward.x);
+    const base = new V(s.x + sub * s.vx, s.y - 164, s.z + sub * s.vz).divideScalar(meter);
+    const spent = ease(0.13, 1, fade);
+    const heat = 1 - ease(0.21, 0.95, fade);
+    for (let roll = 0; roll <= 1; roll++) {
+      const bank = take(roll ? 'majestic spray' : 'majestic bank', () => makeMajestic(!roll));
+      bank.position.copy(base).y += 0.99 * (1 - rise);
+      bank.rotation.y = angle;
+      bank.renderOrder = 4 + roll;
+      const u = bank.material.uniforms;
+      u.size.value.set(width, height, depth, bow);
+      u.roll.value = roll;
+      u.spent.value = spent;
+      u.phase.value = time * 0.083;
+    }
+    const glow = take('majestic ground', makeFirelight);
+    glow.position.copy(base);
+    glow.rotation.y = angle;
+    glow.material.uniforms.size.value.set(width * 1.32, 0, depth * 4.8, bow * 1.74);
+    glow.material.uniforms.heat.value = 1.48 * heat * rise;
+    spark.position.copy(base).y += 0.9;
+    spark.color.setHex(0xff810d);
+    spark.intensity = 2.3 * heat;
+    bank.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    for (let j = 0; j < 84; j++) {
+      const seed = noise(j * 3.91 + 31);
+      const x = 2 * noise(j * 7.31 + 4) - 1;
+      const u = (time * (0.018 + 0.017 * seed) + noise(j + 155)) % 1;
+      const side = j % 2 ? 1 : -1;
+      ember
+        .copy(base)
+        .addScaledVector(across, width * x * (0.82 + 0.45 * u))
+        .addScaledVector(forward, side * depth * (0.9 + seed) - bow * x * x - u * u * 1.3);
+      ember.y += 0.99 * (1 - rise) + height * (0.12 + 1.32 * u) * (1 - 0.25 * x * x);
+      const d = (0.005 + 0.021 * seed) * sin(pi * u) * (0.4 + 0.6 * rise);
+      if (j % 7 === 1) glint(ember, d * 0.6, d * 3.2, lemon, heat);
+      gust.copy(ember).addScaledVector(across, x * d * 2);
+      gust.y += d * (2 + seed * 5);
+      pair(true, gust, bank, 0, 0, brass, 0);
+      pair(false, ember, bank, -d, d, lemon, heat, hot, heat);
+      gust.copy(ember);
+      gust.y -= d * 1.6;
+      pair(false, gust, bank, 0, 0, flameTip, heat);
+    }
+    for (let j = -2; j <= 2; j++) {
+      const x = j * 0.36;
+      const p = base
+        .clone()
+        .addScaledVector(across, width * x)
+        .addScaledVector(forward, -bow * x * x);
+      p.y += height * 0.39 + 0.99 * (1 - rise);
+      sprites.push({ kind: 'light', p, size: height * 0.91, color: '#ff7113', alpha: 0.21 * heat });
+    }
+  }
   function vortexFlame(p, dir, time, age) {
     const r = 0.29 + 0.439 * ease(0, 6, age);
     fireSphere(p, r, time, 1);
@@ -3353,6 +3540,48 @@ window.makeEffects3D = function (scene, camera, rigs) {
       : ease(1, release - 1, t) * (1 - ease(release, release + 4, t));
     hand.set(0, -0.052, 0.242).applyMatrix4(rig.bones.head.matrixWorld);
     fireSphere(hand, 0.24 * heat, time, heat);
+    if (f.id !== 5 || !b.majesticWave || b.cut || t < release) return;
+    const shot = b.shots.find((s) => s.type === 'majestic' && s.owner === f && s.age < 19);
+    if (!shot) return;
+    // The breath fans out from the mouth and feeds the moving wall. Break
+    // the connection at the source as Madara settles back into his stance.
+    const tail = ease(10, 18, t - release);
+    if (tail >= 1) return;
+    const width = majesticProfile(shot.age).width / meter;
+    hand.set(0, -0.052, 0.115).applyMatrix4(rig.bones.head.matrixWorld);
+    end.set(shot.x, shot.y, shot.z).divideScalar(meter);
+    end.y -= 0.47 * ease(2, 11, shot.age);
+    aim.set(shot.vx, 0, shot.vz).normalize();
+    lateral.crossVectors(aim, up);
+    for (let j = 0; j < 19; j++) {
+      const fan = 2 * noise(87 + j * 45) - 1;
+      const h = noise(6 + 53 * j) - 0.55;
+      for (let i = 0; i <= 16; i++) {
+        const u = lerp(tail, 1, i / 16);
+        const a = 4.2 * j + 11 * u - time * 0.31;
+        ember
+          .copy(hand)
+          .lerp(end, u)
+          .addScaledVector(lateral, u * u * width * (0.42 * fan + 0.035 * sin(a)));
+        ember.y += u * (0.092 * sin(a * 1.6) + h * u * 1.26);
+        gust
+          .copy(up)
+          .multiplyScalar(cos(j * 2.4))
+          .addScaledVector(lateral, sin(j * 2.4));
+        const w = (0.024 + u * 0.176) * (0.8 + 0.2 * sin(a)) * sin((pi * i) / 16);
+        pair(
+          !i,
+          ember,
+          gust,
+          -w,
+          w,
+          j % 3 ? lemon : hot,
+          0.98 * (1 - tail),
+          brass,
+          0.73 * (1 - tail),
+        );
+      }
+    }
   }
 
   function fighter(f, b, time) {
@@ -3884,6 +4113,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     }
   }
   function projectile(s, time, sub) {
+    if (s.type === 'majestic') return majestic(s, time, sub);
     point.set(s.x + s.vx * sub, s.y + s.vy * sub, s.z + s.vz * sub).divideScalar(meter);
     aim.set(s.vx, s.vy, s.vz).normalize();
     if (s.type === 'vortex') return vortexFlame(point, aim, time, s.age + sub);
@@ -4225,6 +4455,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     const age = e.type === 'rewind' || e.type === 'unseal' ? e.t + time - b.time : total;
     const u = clamp(age / e.life, 0, 1);
     if (u >= 1) return;
+    if (e.type === 'majesticWake') return majestic(e, time, 9 * (1 - (1 - u) ** 3), u);
     const p = new V(e.fromX ?? e.x, e.fromY ?? e.y, e.fromZ ?? e.z).divideScalar(meter);
 
     const cross = e.type === 'absorb' || e.type === 'unfold';

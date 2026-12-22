@@ -349,11 +349,13 @@ const Online = (() => {
       } else if (!session.limboKit) {
         rule = names[5] + ' unavailable.';
       } else if (!session.limboFour && (id === 5 || theirId === 5)) {
-        rule = 'Limbo summons two shadows.';
+        rule = 'Two shadows. Madara fires a narrow fireball.';
       } else if (!session.limboCombat && (id === 5 || theirId === 5)) {
-        rule = 'Limbo shadows only jab.';
+        rule = 'Shadows only jab. Madara fires a narrow fireball.';
       } else if (!session.limboHalfDamage && (id === 5 || theirId === 5)) {
-        rule = 'Limbo hits deal 1 HP.';
+        rule = 'Limbo hits deal 1 HP. Madara fires a narrow fireball.';
+      } else if (!session.majesticWave && (id === 5 || theirId === 5)) {
+        rule = 'Madara fires a narrow fireball.';
       }
       if (rule) {
         line('Older rules  /  ' + rule, 405, 18, gold);

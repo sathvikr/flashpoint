@@ -289,6 +289,41 @@ test('A hidden shadow cannot move another player’s camera or change their cont
   assert.ok(left.every((n, i) => Math.abs(n - right[i]) < 1e-9));
 });
 
+test('The two flame rolls follow the shot, survive impact and clear after the burnoff', () => {
+  const { b, owner, rival, tick } = duel(2);
+  owner.x = owner.lastX = -620;
+  rival.x = rival.lastX = 620;
+  const rolls = () =>
+    Stage.view.scene.children.filter((m) => m.visible && m.name === 'Majestic Destroyer Flame');
+  b.shoot(owner, rival, 'super');
+  let lastWidth = 0;
+  for (let i = 0; i < 30; i++) {
+    tick();
+    if (![1, 11, 26].includes(i)) continue;
+    Stage.draw(b, 0.5);
+    validView();
+    assert.equal(rolls().length, 2);
+    const [outer, inner] = rolls();
+    const size = outer.material.uniforms.size.value;
+    assert.ok(size.x > lastWidth && size.y > 0 && size.z > 0);
+    assert.ok(size.equals(inner.material.uniforms.size.value));
+    assert.ok(outer.position.equals(inner.position));
+    assert.equal(outer.position.x, (b.shots[0].x + b.shots[0].vx * 0.5) / 143);
+    lastWidth = size.x;
+  }
+  for (let n = 0; n < 20 && b.shots.length; n++) tick();
+  assert.ok(b.fx.some((e) => e.type === 'majesticWake'));
+  Stage.draw(b);
+  assert.equal(rolls().length, 2);
+  for (let n = 0; n < 50; n++) tick();
+  Stage.draw(b);
+  assert.equal(rolls().length, 0);
+  b.majesticWave = false;
+  b.shoot(owner, rival, 'super');
+  Stage.draw(b);
+  assert.equal(rolls().length, 0);
+});
+
 test('Guard throw, move cut-ins and both menu views keep the sixth rig and camera finite', () => {
   for (const victory of [false, true]) {
     Stage.portrait(5, 125.3, victory);

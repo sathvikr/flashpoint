@@ -225,6 +225,14 @@ window.makeDirector = function (camera) {
       wood?.mode === 'nova' && wood.focusPoint?.line && !wood.broken
         ? curve(0, 9, wood.t) * (1 - curve(15, 29, wood.t))
         : 0;
+    // Ease back along the current camera arm as Madara's fire opens up.
+    const wave = b.shots?.find((s) => s.type === 'majestic');
+    const wake = b.fx.find((e) => e.type === 'majesticWake');
+    const fire = wave
+      ? curve(0, 15, wave.age)
+      : wake
+        ? curve(0, 15, wake.age + wake.t) * (1 - curve(6, wake.life, wake.t))
+        : 0;
     const meteor = b.p.find((f) => f.id === 5 && f.mode === 'nova' && f.focusPoint && !f.broken);
     const falling = meteor && !b.cut ? curve(2, 21, meteor.t) * (1 - curve(28, 46, meteor.t)) : 0;
     const pillar =
@@ -480,7 +488,7 @@ window.makeDirector = function (camera) {
         : 0;
     margin -= 0.52 * slamWeight;
     margin += 0.57 * pillar + 0.48 * rewind - 0.37 * dodge + 0.34 * reveal + 1.96 * eruption;
-    margin += 2.72 * falling;
+    margin += 2.72 * falling + 1.52 * fire;
     const blast = boom ? curve(3, 17, clock - boom.born) * (1 - curve(19, 36, boom.t)) : 0;
     // The line turns twice past the lens on a full circle. Hold room
     // for the radius, avoiding a zoom and height pump on each crossing.
@@ -519,7 +527,7 @@ window.makeDirector = function (camera) {
         glide === a ? other : p,
         arcWeight * 0.28 * (1 - curve(240, 510, glide.stepLane.d)),
       );
-    look.y = 1.004 + 0.54 * up + 0.04 * range + 0.16 * rewind + 0.64 * eruption;
+    look.y = 1.004 + 0.54 * up + 0.04 * range + 0.16 * rewind + 0.64 * eruption + 0.39 * fire;
     look.addScaledVector(side, ((depth * parallel) / distance) * 0.81);
     // The defender is the visual anchor while Minato is gone. Follow the
     // incoming wrist/heel through contact, then hand off to the launched body.

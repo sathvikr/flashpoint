@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.22
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.23
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -46,6 +46,9 @@ The yellow section marks the active frames. The white line tracks time.
 T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
+
+Use 3.23 or later on both Macs for Madara's wide flame wave.
+Earlier rooms keep the narrow fireball.
 
 Use 3.22 or later on both Macs for half-damage Limbo attacks. A
 3.21 room uses 1 HP per shadow hit. In 3.20 and 3.19 rooms the
@@ -703,7 +706,7 @@ Guard                    Hold E            Hold 0
 Truth-Seeking Orb        U                 4
 Limbo (25 Chakra)        W+U               Up+4
 Limbo Shift (5 Chakra)   S+U               Down+4
-Majestic Flame (50)      I                 5
+Majestic Destroyer Flame I                 5
 Limbo Assault (50)       W+I               Up+5
 Heavenfall (50)          S+I               Down+5
 
@@ -731,12 +734,16 @@ for the highlighted shadow to preview your destination. The shadow
 takes your old position. SHIFT shows the 1.5 seconds until you can
 swap again.
 
+Press I for Majestic Destroyer Flame (50 Chakra). The fire spreads
+out in a wide arc as it travels. Aim before release to catch a rival
+moving sideways. It hits once for 7.28 HP on a clean opening hit.
+Blocking reduces the damage. The dying flames are safe to cross.
+
 Try W+U, then wait for a shadow to close in. Tap S+U and follow
-with J to start a combo. If you prefer to keep your distance, fire
-Majestic Flame or drop Heavenfall on your rival's position. Limbo
-Assault lets you rush forward even without shadows. If you have
-shadows, three flank your rival as you strike. The fourth stays
-back so you can still escape with S+U.
+with J to start a combo. At range, use the flame wave or drop
+Heavenfall on your rival's position. Limbo Assault lets you rush
+forward even without shadows. If you have shadows, three flank your
+rival as you strike. The fourth stays back for an escape with S+U.
 
 Inside Kamui you cannot summon or swap. Shadows left outside keep
 their timers running. They cannot hit a rival in another dimension.

@@ -79,9 +79,42 @@ const ANCHOR_TICKS = 7 * 60;
 const KUNAI_TICKS = 30 * 60;
 const PILLAR_RADIUS = 147;
 const INSTINCT_MARGIN = 80; // Extra reach for sensing a miss, never for dealing damage.
+const FLAME_SPEED = 31;
 const SHOT_RADIUS = 55,
   SHOT_LOW = 12,
   SHOT_HIGH = 249;
+// The wave is a moving arc. Gameplay, teleport previews and the renderer
+// use the same dimensions in stage units, measured from its leading center.
+function majesticProfile(age) {
+  const t = clamp(age / 26, 0, 1);
+  const spread = t * (1.65 - 0.65 * t);
+  const width = lerp(95, 930, spread);
+  return { width, bow: width * 0.24, height: lerp(205, 540, spread), depth: lerp(72, 120, spread) };
+}
+function majesticContact(s, target, ticks = 0, y = target.y || 0) {
+  const x = target.x - s.x,
+    z = target.z - s.z;
+  const speed = Math.hypot(s.vx, s.vz);
+  const { width, bow, height, depth } = majesticProfile(s.age + ticks);
+  const lateral = (x * s.vz - z * s.vx) / (speed * width);
+  if (Math.abs(lateral) > 1) return false;
+  const along = (x * s.vx + z * s.vz) / speed - ticks * speed;
+  const floor = s.y - 164;
+  const offset = along + bow * lateral ** 2;
+  // The first update advances before testing contact. Include the starting
+  // position so the wave cannot skip someone standing right against Madara.
+  const trail = s.age + ticks === 1 ? speed : 0;
+  return (
+    offset >= -depth - trail && offset <= depth &&
+    y < floor + height * (1 - 0.32 * lateral ** 2) &&
+    y + SHOT_HIGH > floor
+  );
+}
+function majesticCrossing(s, p, height, first, last) {
+  for (let t = first; t <= last; t++) if (majesticContact(s, p, t, height)) return true;
+  return false;
+}
+
 const pillarHits = [12, 21, 30, 39];
 const onStage = (x) => clamp(x, -STAGE_HALF, STAGE_HALF);
 const specials = ['super', 'barrage', 'nova', 'susanoo', 'kirin'];
@@ -587,6 +620,7 @@ class Battle {
     this.limboFour = true;
     this.limboCombat = true;
     this.limboHalfDamage = true;
+    this.majesticWave = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -1422,12 +1456,14 @@ class Battle {
     // The middle shot still tracks the full initial line. The outer
     // blades diverge across the floor and stick at staggered distances.
     const vortex = (a.id === 4 || a.id === 5) && mode === 'super';
-    const speed = mode === 'blackfire' ? 26 : vortex ? 31 : [40, 26, 34, 37, 43, 37][a.id];
+    const wave = this.majesticWave && a.id === 5 && vortex;
+    const speed = mode === 'blackfire' ? 26 : vortex ? FLAME_SPEED : [40, 26, 34, 37, 43, 37][a.id];
     const slope = clamp((b.y + 137 - y) / Math.max(90, range), -0.55, 0.55);
     const angles = mode !== 'fan' ? [0] : a.id ? [-0.235, 0, 0.235] : [-0.76, -0.34, 0, 0.34, 0.76];
     for (const theta of angles) {
-      const ux = dx * Math.cos(theta) - dz * Math.sin(theta);
-      const uz = dz * Math.cos(theta) + dx * Math.sin(theta);
+      const overlap = wave && range <= 0.01;
+      const ux = overlap ? this.axis.x * dir : dx * Math.cos(theta) - dz * Math.sin(theta);
+      const uz = overlap ? this.axis.z * dir : dz * Math.cos(theta) + dx * Math.sin(theta);
       const scatter = !a.id && theta !== 0;
       const reach = scatter
         ? Math.abs(theta) > 0.5
@@ -1442,12 +1478,12 @@ class Battle {
         y,
         vx: ux * speed,
         vz: uz * speed,
-        vy: scatter ? -y / flight : speed * slope,
+        vy: wave ? 0 : scatter ? -y / flight : speed * slope,
         age: 0,
         assist,
         owner: a,
         mode,
-        ...(a.id === 5 && vortex ? { type: 'vortex' } : {}),
+        ...(a.id === 5 && vortex ? { type: wave ? 'majestic' : 'vortex' } : {}),
         ...(a.id === 4 ? { type: vortex ? 'vortex' : 'lance', feint: !!a.phaseTicks } : {}),
         ...(shuriken ? { shuriken } : {}),
         ...(this.illusoryDouble && a.veil ? { illusory: true } : {}),
@@ -1456,7 +1492,7 @@ class Battle {
         damage: assist ? 6 : kits[a.id][mode][4],
       });
     }
-    Sound.play(a.id ? 'swing' : 'kunai', this.pan(x));
+    if (!wave) Sound.play(a.id ? 'swing' : 'kunai', this.pan(x));
   }
   plant(s) {
     if ((s.id && !s.shuriken) || s.assist || !s.owner.hp) return;
@@ -1473,10 +1509,16 @@ class Battle {
     this.anchors.push(blade);
     this.effect('dust', blade.x, 4, 1, colors[s.id], 0.36, 12, blade.z);
   }
+  breakWave(s) {
+    // Finish the roll in the effects layer without leaving a second hitbox.
+    const fx = this.effect('majesticWake', s.x, s.y, 1, '#ff7816', 1, 27, s.z);
+    Object.assign(fx, { vx: s.vx, vz: s.vz, age: s.age });
+  }
   projectiles() {
     this.shots = this.shots.filter((s) => {
       const a = s.owner,
         b = this.targetFor(a, this.p[a === this.p[0] ? 1 : 0]);
+      const wave = s.type === 'majestic';
       const flame = s.mode === 'blackfire' && s.id === 3;
       if (flame && s.age < 19 && !s.evaded && !vanished(b)) {
         const d = Math.max(1, separation(b, s));
@@ -1505,14 +1547,17 @@ class Battle {
         !b.inv &&
         b.mode !== 'down' &&
         b.hp > 0 &&
-        separation(s, b) <= (s.type === 'vortex' ? 109 : SHOT_RADIUS) &&
-        s.y >= b.y + SHOT_LOW &&
-        s.y <= b.y + SHOT_HIGH
+        (wave
+          ? majesticContact(s, b)
+          : separation(s, b) <= (s.type === 'vortex' ? 109 : SHOT_RADIUS) &&
+            s.y >= b.y + SHOT_LOW &&
+            s.y <= b.y + SHOT_HIGH)
       ) {
         const result = this.strike(a, b, [0, 0, 0, 0, s.damage], s.mode, s);
         if (result === 'reflected') return true;
         // A dodge lets the object pass. It cannot hit twice on the way out.
         if (result !== 'dodge') {
+          if (wave) this.breakWave(s);
           if (s.shuriken) this.plant(s);
           if (flame && result !== 'blocked') this.blackFire(s, 3);
           return false;
@@ -1536,14 +1581,20 @@ class Battle {
       ) {
         s.evaded = true;
       }
+      // A wing can still be in the arena after the center passes the boundary.
+      const arc = wave && majesticProfile(s.age);
+      const overhang = wave ? arc.bow + arc.depth : 0;
       if (
-        Math.abs(s.x) > STAGE_HALF ||
-        Math.abs(s.z) > STAGE_DEPTH ||
+        Math.abs(s.x) >
+          STAGE_HALF + overhang + (wave ? (arc.width * Math.abs(s.vz)) / FLAME_SPEED : 0) ||
+        Math.abs(s.z) >
+          STAGE_DEPTH + overhang + (wave ? (arc.width * Math.abs(s.vx)) / FLAME_SPEED : 0) ||
         s.y <= 0 ||
         s.y > 550 ||
         s.age >= s.plantAt ||
         s.age > (flame ? 39 : 142)
       ) {
+        if (wave) this.breakWave(s);
         if (flame) this.blackFire(s, 3);
         this.plant(s);
         return false;
@@ -1618,6 +1669,7 @@ class Battle {
     }
     return this.shots.some((s) => {
       if (s.owner === a || s.evaded || s.feint) return false;
+      if (s.type === 'majestic') return majesticCrossing(s, p, height, first, last);
       const dx = p.x - s.x,
         dz = p.z - s.z;
       const end = Math.min(last, (s.plantAt ?? Infinity) - (s.age || 0));
@@ -1846,6 +1898,7 @@ class Battle {
         // pass as Sasuke's short invulnerability ends.
         const exposed = this.shots.some((s) => {
           if (s === obj || s.owner === a || s.evaded) return false;
+          if (s.type === 'majestic') return majesticCrossing(s, obj, 0, 6, 15);
           const dx = obj.x - s.x,
             dz = obj.z - s.z;
           const t = clamp((dx * s.vx + dz * s.vz) / Math.max(1, s.vx * s.vx + s.vz * s.vz), 6, 15);
@@ -2576,7 +2629,7 @@ class Battle {
       if (m === 'fan' && t === move[0]) this.summonLimbo(a);
       if (m === 'super' && t === move[0]) {
         this.shoot(a, b, m);
-        Sound.play('fireball', this.pan(a.x));
+        Sound.play(this.majesticWave ? 'majestic' : 'fireball', this.pan(a.x));
       }
       if (m === 'barrage') this.limboAssault(a, b);
       if (m === 'nova' && t === move[0]) {
@@ -4912,6 +4965,14 @@ class Battle {
     }
     // A returned blade becomes Whis's orb. Sasuke can still exchange
     // it in flight, but it won't leave a blade behind on landing.
+    if (shot.type === 'majestic') {
+      this.breakWave(shot);
+      delete shot.type;
+      // Return the orb from the point of contact, even on a distant wing.
+      shot.x = b.x;
+      shot.z = b.z;
+      shot.y = b.y + 125;
+    }
     const range = Math.max(1, separation(a, shot));
     const speed = Math.hypot(shot.vx, shot.vz);
     delete shot.shuriken;

@@ -80,6 +80,7 @@ class DuelSession {
     this.limboFour = false;
     this.limboCombat = false;
     this.limboHalfDamage = false;
+    this.majesticWave = false;
     this.closed = false;
     this.localReady = false;
     this.remoteReady = false;
@@ -174,6 +175,7 @@ class DuelSession {
       limboFour: true,
       limboCombat: true,
       limboHalfDamage: true,
+      majesticWave: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -252,6 +254,8 @@ class DuelSession {
         this.limboCombat = this.limboFour && m.limboCombat === true;
         // A 3.21 peer uses the same combos but deals a flat 1 HP per shadow hit.
         this.limboHalfDamage = this.limboCombat && m.limboHalfDamage === true;
+        // Use the original fireball's hit area when either player is on 3.22 or earlier.
+        this.majesticWave = this.limboHalfDamage && m.majesticWave === true;
         if (!this.validFighter(m.fighter) || (this.helloSent && !this.validFighter(this.fighter)))
           return this.fail('Both players need the same game version.');
         this.sendHello(this.rinneganSight, this.phaseKit, this.limboKit);
@@ -338,6 +342,7 @@ class DuelSession {
     game.limboFour = this.limboFour;
     game.limboCombat = this.limboCombat;
     game.limboHalfDamage = this.limboHalfDamage;
+    game.majesticWave = this.majesticWave;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

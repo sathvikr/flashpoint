@@ -1,10 +1,12 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.22 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.23 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi, orange-mask Obito and Six Paths Madara. Play against the CPU, practice in Training or challenge a friend locally or online.
 
-## Six Paths Madara in 3.22
+## Six Paths Madara in 3.23
+
+Press **I** for **Majestic Destroyer Flame**. The wave spreads in a wide arc over the first 0.43 seconds of travel. It costs 50 Chakra and hits once for 7.28 HP on a clean opening hit. You can guard against it or evade the front and move through the dying flames. Both players need **3.23 or later** online. Earlier rooms keep the narrow fireball.
 
 **W+U** calls four Limbo shadows for 25 Chakra. Three dash in from different angles and use the Normal CPU’s attack decisions. They can land heavy strikes or chain a jab into a kick, cross and finisher. Each shadow hit deals half the damage of Madara’s matching strike at the same combo count. An opening jab deals 0.77 HP and a heavy strike deals 1.65 HP. Guarding blocks all shadow damage. The fourth shadow hangs back for a swap. The shadows last 12 seconds and take six seconds to recharge.
 
@@ -12,7 +14,7 @@ A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi, ora
 
 Madara sees his own shadows. Only Sasuke can see an opponent’s shadows. On a shared local screen they appear only for Madara versus Sasuke. Both players need 3.22 or later for half-damage shadows online. A 3.21 room uses 1 HP per shadow hit. A 3.20 room uses four jab-only shadows. A 3.19 room keeps the original pair. Earlier versions keep their previous roster.
 
-Use **U** for a Truth-Seeking Orb, **I** for Majestic Flame, **W+I** for Limbo Assault and **S+I** for Heavenfall. During Limbo Assault, three active shadows flank the rival as Madara charges in. The fourth stays back.
+Use **U** for a Truth-Seeking Orb, **W+I** for Limbo Assault and **S+I** for Heavenfall. During Limbo Assault, three active shadows flank the rival as Madara charges in. The fourth stays back.
 
 ## Combat balance in 3.18
 
@@ -125,7 +127,7 @@ Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** fir
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.22
+## Cypress Falls playtest 3.23
 
 Choose Cypress Falls or Fire Court in the Arena row. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -158,7 +160,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.22 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.23 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -200,7 +202,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.22 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.23 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

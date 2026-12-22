@@ -144,6 +144,7 @@ async function start(peers, id) {
     assert.equal(games.at(-1).limboFour, true);
     assert.equal(games.at(-1).limboCombat, true);
     assert.equal(games.at(-1).limboHalfDamage, true);
+    assert.equal(games.at(-1).majesticWave, true);
     assert.equal(session.fighterCount, 6);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
   }
@@ -944,6 +945,7 @@ test('3.18 clients never receive the sixth fighter ID, even on the first hello',
     assert.equal(games[0].limboFour, false);
     assert.equal(games[0].limboCombat, false);
     assert.equal(games[0].limboHalfDamage, false);
+    assert.equal(games[0].majesticWave, false);
     for (const f of games[0].p) assert.ok(!('limbo' in f));
   }
 });
@@ -960,6 +962,8 @@ for (const [version, count, combat] of [
       session.receive(JSON.stringify({ ...sent[0], at: 1 }));
       const { limboHalfDamage, ...previous } = sent.find((m) => m.t === 'hello');
       assert.equal(limboHalfDamage, true);
+      // Even if advertised, wave collision requires all preceding rules.
+      assert.equal(previous.majesticWave, true);
       assert.equal(previous.limboCombat, true);
       assert.equal(previous.limboFour, true);
       if (!combat) delete previous.limboCombat;
@@ -976,6 +980,7 @@ for (const [version, count, combat] of [
       assert.equal(game.limboFour, count === 4);
       assert.equal(game.limboCombat, combat);
       assert.equal(game.limboHalfDamage, false);
+      assert.equal(game.majesticWave, false);
       game.summonLimbo(madara);
       assert.equal(madara.limbo.length, count);
       game.intro = 0;
@@ -985,6 +990,26 @@ for (const [version, count, combat] of [
     }
   });
 }
+
+test('3.22 rooms retain half-damage shadows and the single fireball in either seat', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, sent, failures, games } = captureHello(t, seat, 5);
+    session.receive(JSON.stringify({ ...sent[0], at: 1 }));
+    const { majesticWave, ...previous } = sent.find((m) => m.t === 'hello');
+    assert.equal(majesticWave, true);
+    session.receive(JSON.stringify({ ...previous, fighter: 2, seat: 1 - seat }));
+    assert.equal(session.majesticWave, false);
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 2 }));
+    assert.deepEqual(failures, []);
+    const game = games[0];
+    assert.equal(game.limboHalfDamage, true);
+    assert.equal(game.majesticWave, false);
+    game.shoot(game.p[seat], game.p[1 - seat], 'super');
+    assert.equal(game.shots.length, 1);
+    assert.equal(game.shots[0].type, 'vortex');
+  }
+});
 
 test('hello and ready both require the sixth fighter capability', (t) => {
   const old = { t: 'hello', v: 8, seat: 1, seed: 0, phaseKit: true, fighter: 5 };
@@ -1000,6 +1025,27 @@ test('hello and ready both require the sixth fighter capability', (t) => {
 });
 
 for (const owner of [0, 1]) {
+  test('Madara catches a sidestep with the flame wave as ' + (owner ? 'guest' : 'host'), async (t) => {
+    const peers = await pair(t, owner ? 2 : 5);
+    peers[1].session.rival = owner ? 5 : 2;
+    await start(peers, 1);
+    for (const { games } of peers) {
+      const b = games[0];
+      b.intro = 0;
+      b.p[0].x = b.p[0].lastX = -780;
+      b.p[1].x = b.p[1].lastX = 780;
+    }
+    await throughSecondCheckpoint(peers, (seat, frame) =>
+      seat === owner
+        ? { press: frame ? '' : 'super' }
+        : { walk: true, dir: frame >= 56 && frame < 90 ? 1 : 0 },
+    );
+    for (const { games } of peers) {
+      const rival = games[0].p[1 - owner];
+      assert.ok(Math.abs(rival.z) > 200);
+      assert.equal(rival.hp, 92.72);
+    }
+  });
   test('summon four Limbo shadows and swap online as ' + (owner ? 'guest' : 'host'), async (t) => {
     const peers = await pair(t, owner ? 2 : 5);
     peers[1].session.rival = owner ? 5 : 2;

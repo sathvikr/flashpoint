@@ -36,6 +36,7 @@
     ['susanoo', [1.07, 0.176]],
     ['meteor', [1.72, 0.186]],
     ['fireball', [0.69, 0.143]],
+    ['majestic', [1.14, 0.152]],
     ['swordrush', [0.43, 0.109]],
   ]);
   function renderTechnique(name) {
@@ -182,6 +183,16 @@
           rush(at, 440, 2390, 0.004, 0.114, 0.68, pan);
         }
         fragments(117, 1.19, 826, 0.71);
+        break;
+      case 'majestic':
+        // A short exhale opens into two low, spreading rolls and hot cinders.
+        tone(0, 156, 43, 0.08, 0.97, 0.24, 0.014);
+        rush(0, 490, 4600, 0.034, 0.11, 0.9);
+        for (const side of [-1, 1]) {
+          rush(0.024, 61, 408, 0.13, 0.22, 1.24, side * 0.71);
+          rush(0.094 + side * 0.019, 260, 1790, 0.16, 0.146, 0.69, side * 0.88);
+        }
+        fragments(66, 0.73, 1850, 0.43);
         break;
       case 'fireball':
         tone(0, 196, 62, 0.069, 0.9, 0.152, 0.022);

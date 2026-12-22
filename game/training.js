@@ -116,7 +116,7 @@ const practice = {
         fan: 'Limbo',
         step: 'Shift',
         shot: 'Truth-Seeking Orb',
-        super: 'Majestic Flame',
+        super: 'Destroyer Flame',
         barrage: 'Limbo Assault',
         nova: 'Heavenfall',
       }[mode];

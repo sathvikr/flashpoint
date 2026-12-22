@@ -633,6 +633,26 @@
       }
     }
     if (seen.size < 2) throw Error('Missing Limbo dash or combo');
+    battle = new Battle(3, 5, 1, true, 2);
+    battle.netSeed = 5323;
+    battle.time = 400;
+    battle.localSeat = battle.intro = 0;
+    const [, defender] = battle.p;
+    for (let n = 0; n < 97; n++) {
+      battle.tick([{ press: n ? '' : 'super' }, {}]);
+      if (n === 55) defender.z = defender.lastZ = 490;
+      if (![60, 72, 91].includes(n)) continue;
+      battle.localSeat = n === 72 ? 1 : 0;
+      play();
+      const { scene, renderer } = Stage.view;
+      if (
+        !scene.getObjectByName('Majestic Destroyer Flame')?.visible ||
+        renderer.getContext().getError()
+      )
+        throw Error('Fire wave render on frame ' + n);
+    }
+    if (defender.hp !== 92.72) throw Error('Fire wave wing contact');
+    report('Verified Majestic Destroyer Flame from both seats and an off-center hit.');
     Stage.portrait(5, 32);
     Stage.portrait(5, 52, true);
     if (Stage.view.renderer.getContext().getError()) throw Error('Madara portraits');

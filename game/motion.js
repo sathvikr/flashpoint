@@ -2607,6 +2607,20 @@
       p.drive = 0.142 * release;
       p.staff = -0.27 - 0.32 * release;
       p.head = -0.31 * wind + 0.52 * release;
+    } else if (m === 'super' && b.majesticWave) {
+      // Plant the front foot and hold the hand seal through the exhale.
+      p.recover = ease(f.contactTick + 11, f.move[2] - 1, t);
+      p.seal = (b.cut ? wind : 1) * (1 - p.recover);
+      p.sealHeight = 0.14;
+      p.turn = -0.27 + 0.34 * release;
+      p.pitch = -0.085 * wind + 0.46 * release - 0.09 * follow;
+      p.head = 0.08 * wind - 0.19 * release;
+      p.height -= 0.074 * release;
+      p.stepL[0] = 0.19 + 0.17 * release;
+      p.stepR[0] = -0.22 - 0.19 * release;
+      p.waist = -0.34;
+      p.staff = -0.12 - 0.57 * release;
+      p.left = [-0.71 - 0.33 * release, -1.82, 0.38, -0.18];
     } else if (m === 'barrage') {
       const dash = ease(6, 11, t) * (1 - follow);
       p.height -= 0.179 * dash;
