@@ -1,8 +1,14 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.29 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.30 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi, orange-mask Obito and Six Paths Madara. Play against the CPU, practice in Training or challenge a friend locally or online.
+
+## Itachi’s double in 3.30
+
+Hold **E** when your rival is beyond the double’s dash and punch range. The double charges automatically while you steer the real Itachi. After a quarter second, it sends him **10 Chakra per second**, half the normal charging rate. Genjutsu costs 1.5 per second, leaving a net gain of **8.5 per second**.
+
+A hit interrupts the charge. When your rival comes within reach, the double closes in and fights again. Release **E** to keep the Chakra you gained. Both players need 3.30 or later online. In older rooms, the double still chases at any distance.
 
 ## Combo restarts in 3.29
 
@@ -173,7 +179,7 @@ Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** fir
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.29
+## Cypress Falls playtest 3.30
 
 Choose Cypress Falls or Fire Court in the Arena row. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -189,7 +195,7 @@ Whis automatically dodges and counters the seventh clean hit. Misses, dodges and
 
 Hold **E** as Itachi to move while your double fights at Normal CPU skill. Its combos, shuriken and Amaterasu cause hit reactions and apparent HP loss on both screens. Release **E** to reveal your position and both fighters’ real HP. The double cannot score a KO or change the result on time. Attacks the real Itachi launched before the split still count.
 
-Charge with **M** before hiding. Get the real Itachi in range with at least 50 chakra left, then tap **W+I** while holding **E** or as you release it. Even if Sasuke hits your double at that instant, the real Itachi can reveal himself and cast Tsukuyomi.
+Charge with **M** or let the double charge at range. Get the real Itachi in range with at least 50 Chakra left, then tap **W+I** while holding **E** or as you release it. Even if Sasuke hits your double at that instant, the real Itachi can reveal himself and cast Tsukuyomi.
 
 Casting directly from Itachi’s double requires 3.6.2 or later on both Macs. With older opponents, release **E** first. Sasuke keeps sight and the **Q** escape when both players have 3.6 or later. In a room with a pre-3.6 rival he loses those abilities, and Itachi can still use **E** and **W+I**. A 3.6 rival still gets the older double’s slow jabs and real damage.
 
@@ -206,7 +212,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.29 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.30 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -249,7 +255,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.29 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.30 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

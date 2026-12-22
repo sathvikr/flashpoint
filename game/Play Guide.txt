@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.29
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.30
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -46,6 +46,9 @@ The yellow section marks the active frames. The white line tracks time.
 T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
+
+Use 3.30 or later on both Macs for Itachi's double to charge Chakra
+at long range. In older rooms it still chases at any distance.
 
 Use 3.29 or later on both Macs for M+K and combo restarts. With a
 3.26 to 3.28 opponent, tap M twice before K or S+K. Those rooms
@@ -600,6 +603,12 @@ Its shuriken and flames vanish with it. Attacks you launched before
 holding E still deal real damage. Your rival can hit, launch or
 mark the double while you move into position.
 
+When your rival is beyond one dash and a punch from the double,
+it charges automatically. Keep holding E and move freely. After a
+quarter second, you gain 10 Chakra per second. E still costs 1.5
+per second, leaving a net gain of 8.5. Hits interrupt the charge.
+The double dashes in when your rival comes within reach.
+
 Sasuke can see both bodies, but his attacks still hit the double.
 Mirror Genjutsu works on him. He can still
 break Tsukuyomi, so get close before casting and attack right away.
@@ -609,7 +618,7 @@ is a visible backstep. Release E to attack in person, or press S+U
 to shatter the double and escape as a flock. A fresh press of E
 creates another double. You cannot hide while being hit.
 
-Charge with M before hiding. Keep at least 50 chakra for Tsukuyomi.
+Build up 50 Chakra for Tsukuyomi with M or your distant double.
 When the real Itachi is close enough, tap W+I while holding E or as
 you release it. You can even tap it as your double takes a hit.
 The double disappears and the real Itachi casts from his position.

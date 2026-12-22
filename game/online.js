@@ -368,6 +368,8 @@ const Online = (() => {
         rule = 'Earlier grabs, Limbo Assault and one meteor.';
       } else if (!session.comboDash) {
         rule = 'Dash with M, M, K. No combo restart.';
+      } else if (!session.doubleCharge && itachi) {
+        rule = 'Itachi’s double pursues at any distance. No Chakra gain.';
       }
       if (rule) {
         line('Older rules  /  ' + rule, 405, 18, gold);

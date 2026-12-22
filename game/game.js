@@ -712,7 +712,7 @@ const guides = [
         'Genjutsu  ·  hold  ·  1.5 Chakra per second',
         'E',
         '0',
-        'Steer Itachi. Your double fights and fakes damage until release.',
+        'Steer Itachi. At range, the double restores 10 Chakra per second.',
       ],
       ['Jab and kick', 'J J', '1 1', 'Deal 1.76 HP, then 2.2 HP. Tap attack again for a kunai cut.'],
       ['Shuriken', 'U', '4', 'Throw a single blade.'],

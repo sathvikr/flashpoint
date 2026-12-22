@@ -25,9 +25,9 @@ function match(seat, id = 0, gap = 650) {
 for (const seat of [0, 1]) {
   const label = 'P' + (seat + 1) + ' ';
   test(label + 'double rushes in while Itachi retreats, then disappears during hit-stop', () => {
-    const { game, itachi, rival, tick, until } = match(seat, 0, 1500);
-    itachi.z = 640;
-    rival.z = -590;
+    const { game, itachi, rival, tick, until } = match(seat, 0, 480);
+    itachi.z = 180;
+    rival.z = -180;
     const start = itachi.x;
     tick();
     assert.equal(itachi.mode, 'dash');
@@ -209,4 +209,77 @@ test('reflected shuriken cannot leave phantom HP on the real Itachi', () => {
     assert.equal(itachi.hp, 100);
     assert.equal(itachi.illusionDamage, undefined);
   }
+});
+
+for (const seat of [0, 1]) {
+  const label = 'P' + (seat + 1) + ' ';
+  test(label + 'a distant double charges normally and returns half to the moving caster', () => {
+    const { game, itachi, rival, tick } = match(seat, 0, 1000);
+    const start = itachi.x;
+    for (let t = 0; t < 15; t++) tick({ guard: true, depth: -1 });
+    assert.equal(itachi.mode, 'charge');
+    assert.equal(itachi.energy, 50);
+    const real = itachi.veil;
+    assert.equal(real.energy, 50 - 15 * 0.025);
+    for (let t = 0; t < 60; t++) tick({ guard: true, depth: -1 });
+    assert.equal(itachi.x, start);
+    assert.equal(itachi.energy, 70);
+    assert.equal(real.energy, 50 + 10 - 75 * 0.025);
+    assert.ok(game.distance(real, rival) < 600, 'hidden movement does not trigger the dash');
+    tick({});
+    assert.equal(itachi.veil, null);
+    assert.equal(itachi.energy, real.energy);
+    assert.equal(itachi.x, real.x);
+  });
+  test(label + 'double switches from charge to an opening dash within reach, then charges again', () => {
+    const { game, itachi, rival, tick, until } = match(seat, 0, 667);
+    for (let i = 0; i < 40; i++) tick();
+    assert.equal(itachi.mode, 'charge');
+    const before = itachi.veil.energy;
+    rival.x = itachi.x + (seat ? -666 : 666);
+    tick();
+    assert.equal(itachi.mode, 'dash');
+    assert.equal(itachi.veil.energy, (Math.round(before * 600) - 15) / 600);
+    until(() => rival.illusionDamage > 0);
+    assert.equal(rival.hp, 100);
+    rival.x = seat ? -1400 : 1400;
+    until(() => itachi.mode === 'charge');
+    assert.ok(game.distance(itachi, rival) > 666);
+  });
+}
+
+test('a full projected bar never cuts off real gain and neither meter overflows', () => {
+  const { itachi, rival, tick } = match(0, 0, 1800);
+  itachi.energy = 85;
+  for (let t = 0; t < 75; t++) tick();
+  assert.equal(itachi.energy, 100);
+  assert.equal(itachi.veil.energy, 85 + 10 - 75 * 0.025);
+  for (let t = 0; t < 140; t++) tick();
+  assert.equal(itachi.energy, 100);
+  assert.equal(itachi.veil.energy, 100);
+  assert.equal(itachi.mode, 'charge');
+  assert.equal(rival.hp, 100);
+  tick({});
+  assert.equal(itachi.energy, 100);
+});
+
+test('hitting the charging double interrupts the transfer without damaging the caster', () => {
+  const { itachi, tick, until } = match(0, 0, 970);
+  for (let i = 0; i < 25; i++) tick();
+  assert.equal(itachi.mode, 'charge');
+  tick(retreat, { press: 'shot' });
+  until(() => itachi.stun > 0);
+  const energy = itachi.veil.energy;
+  until(() => itachi.mode === 'charge');
+  assert.ok(itachi.veil.energy < energy);
+  assert.equal(itachi.veil.hp, 100);
+  assert.ok(itachi.hp < 100);
+});
+
+test('older rooms still dash at long range', () => {
+  const { game, itachi, tick } = match(0, 0, 1700);
+  game.doubleCharge = false;
+  tick();
+  assert.equal(itachi.mode, 'dash');
+  assert.equal(itachi.veil.energy, 49.975);
 });

@@ -201,12 +201,12 @@ for (const seat of [0, 1]) {
   test(name + ' stays visible to Sasuke while the CPU double deals only apparent damage', () => {
     const { game, itachi, sasuke, tick } = duel(seat);
     const side = seat ? 1 : -1;
-    itachi.x = side * 430;
+    itachi.x = side * 300;
     sasuke.x = -itachi.x;
     tick({ guard: true, depth: 1 });
     assert.equal(itachi.mode, 'dash');
     assert.equal(game.showTruth(itachi), true);
-    assert.ok(itachi.veil.x * side > 430);
+    assert.ok(itachi.veil.x * side > 300);
     for (let i = 0; i < 145 && itachi.combo === 0; i++) tick({ guard: true, dir: 1 });
     assert.ok(itachi.combo === 1 && sasuke.illusionDamage > 0);
     assert.equal(sasuke.hp, 100);

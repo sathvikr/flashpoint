@@ -154,6 +154,8 @@ async function start(peers, id) {
     assert.equal(games.at(-1).sixPaths, true);
     assert.equal(session.comboDash, true);
     assert.equal(games.at(-1).comboDash, true);
+    assert.equal(session.doubleCharge, true);
+    assert.equal(games.at(-1).doubleCharge, true);
     assert.equal(games.at(-1).zigzagRetreat, true);
     assert.equal(session.fighterCount, 6);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
@@ -653,11 +655,62 @@ test('a Whis guest holding guard dodges five attacks without starting a counter'
 const doubleRuntime = { crypto: { getRandomValues: (array) => array.fill(0x90234531) } };
 
 for (const itachi of [0, 1]) {
+  test('a distant double charges the real Itachi in seat ' + itachi, async (t) => {
+    const peers = await pair(t, itachi ? 0 : 3, doubleRuntime);
+    peers[1].session.rival = itachi ? 3 : 0;
+    await start(peers, 1);
+    for (const {
+      games: [game],
+    } of peers) {
+      game.intro = 0;
+      game.p[0].x = game.p[0].lastX = -950;
+      game.p[1].x = game.p[1].lastX = 950;
+    }
+    let first, projected;
+    await throughSecondCheckpoint(peers, (seat, frame) => {
+      if (seat !== itachi) return { walk: true };
+      const {
+        keyboard,
+        games: [game],
+      } = peers[seat];
+      const actor = game.p[seat];
+      if (!frame) keyboard.down('KeyE', actor, 'KeyE', frame);
+      if (frame === 40) {
+        assert.equal(actor.mode, 'charge');
+        first = actor.veil.energy;
+        projected = actor.energy;
+      }
+      if (frame === 100) {
+        assert.equal(actor.mode, 'charge');
+        // One second at full rate on the projection and half rate less E on the caster.
+        assert.ok(Math.abs(actor.energy - projected - 20) < 1e-6);
+        assert.ok(Math.abs(actor.veil.energy - first - 8.5) < 1e-6);
+        keyboard.up('KeyE');
+      }
+      return keyboard.read(1, frame);
+    });
+    for (const {
+      games: [game],
+    } of peers) {
+      const actor = game.p[itachi];
+      assert.equal(actor.veil, null);
+      assert.ok(actor.energy > 60 && actor.energy < 63, 'retained the real gain on release');
+      assert.equal(actor.x, itachi ? 950 : -950);
+      assert.equal(game.p[1 - itachi].hp, 100);
+    }
+  });
+
   test('Itachi’s attacking double stays in sync as ' + (itachi ? 'guest' : 'host'), async (t) => {
     const peers = await pair(t, itachi ? 0 : 3, doubleRuntime);
     peers[1].session.rival = itachi ? 3 : 0;
     await start(peers, 1);
-    for (const { games } of peers) games[0].intro = 0;
+    for (const {
+      games: [game],
+    } of peers) {
+      game.intro = 0;
+      game.p[0].x = game.p[0].lastX = -260;
+      game.p[1].x = game.p[1].lastX = 260;
+    }
     await throughSecondCheckpoint(peers, (seat, frame) => ({
       walk: true,
       guard: seat === itachi,
@@ -1001,6 +1054,27 @@ for (const [version, count, combat] of [
   });
 }
 
+test('3.29 rooms keep Itachi’s opening dash at long range in either seat', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, sent, games, failures } = captureHello(t, seat, 3);
+    session.receive(JSON.stringify({ ...sent[0], at: 1 }));
+    const { doubleCharge, ...previous } = sent.find((m) => m.t === 'hello');
+    assert.equal(doubleCharge, true);
+    session.receive(JSON.stringify({ ...previous, fighter: 0, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+    const [game] = games;
+    assert.equal(game.comboDash, true);
+    assert.equal(game.doubleCharge, false);
+    game.intro = 0;
+    game.p[0].x = game.p[0].lastX = -950;
+    game.p[1].x = game.p[1].lastX = 950;
+    game.tick(game.p.map((_, i) => ({ guard: i === seat, walk: true })));
+    assert.equal(game.p[seat].mode, 'dash');
+    assert.deepEqual(failures, []);
+  }
+});
+
 test('3.28 rooms keep double-tap dash commands without the new combo restart', (t) => {
   for (const seat of [0, 1]) {
     const { session, sent, games, failures, keyboard } = captureHello(t, seat, 5);
@@ -1013,6 +1087,7 @@ test('3.28 rooms keep double-tap dash commands without the new combo restart', (
     const [b] = games;
     assert.equal(b.sixPaths, true);
     assert.equal(b.comboDash, false);
+    assert.equal(b.doubleCharge, false);
     const tap = (key, frame) => {
       keyboard.down(
         key,

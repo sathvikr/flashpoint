@@ -9,6 +9,9 @@ const names = ['Minato', 'Whis', 'Sasuke', 'Itachi', 'Obito', 'Madara'],
 const meterName = (id) => (id === 1 ? 'Ki' : 'Chakra');
 const GRAB_CONTACT = 10,
   GRAB_END = 27;
+const DASH_TICKS = 11,
+  DOUBLE_CONTACT = 160,
+  CHARGE_RATE = 20;
 const GUARD_DASH_TICKS = 14,
   ARC_TICKS = 22,
   TIRED_TICKS = 42,
@@ -672,6 +675,7 @@ class Battle {
     this.zigzagRetreat = true;
     this.sixPaths = true;
     this.comboDash = true;
+    this.doubleCharge = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -3763,9 +3767,14 @@ class Battle {
   doubleInput(a, b) {
     const cmd = { dir: 0, depth: 0, press: '' };
     if (this.illusoryDouble) {
-      // Keep the opening rush. Give a nearby rival a brief reaction window,
-      // then use the same reads, attacks and hit confirms as Normal CPU Itachi.
-      if (a.veil.t === 1 && this.distance(a, b) >= 280 && !a.cd)
+      // Only the visible body's range can influence its decisions. Otherwise
+      // the opponent could locate the hidden caster by watching the aura.
+      const gap = this.distance(a, b);
+      if (this.doubleCharge && gap > movement[a.id].dash * DASH_TICKS + DOUBLE_CONTACT)
+        return { ...cmd, charge: true };
+      // Rush on entry or the moment a charging double can close the gap.
+      const opening = a.veil.t === 1 || (this.doubleCharge && a.mode === 'charge');
+      if (opening && gap >= 280 && !a.cd)
         return { ...cmd, dir: this.direction(a, b), press: 'dash' };
       if (a.veil.t < 11 || a.mode === 'dash') return cmd;
       return this.ai(a, b, true);
@@ -4777,8 +4786,8 @@ class Battle {
     if (m === 'dash') {
       // Buffer the next warp even mid-flash, then execute it on arrival.
       const nextWarp = key === 'chase' || key === 'step';
-      const duration = a.tagged ? (nextWarp ? BLINK_TICKS : key ? 5 : 7) : 11;
-      const inReach = drivingDouble && this.distance(a, b) <= 160;
+      const duration = a.tagged ? (nextWarp ? BLINK_TICKS : key ? 5 : 7) : DASH_TICKS;
+      const inReach = drivingDouble && this.distance(a, b) <= DOUBLE_CONTACT;
       if (a.chakraRush ? this.advanceRush(a, b) : a.t < duration && !inReach) {
         // A full-arena chase can outlast the ordinary 16-frame buffer.
         if (a.comboRush && a.ttl && ['jab', 'rise', 'heavy'].includes(key)) a.ttl = 16;
@@ -5134,14 +5143,15 @@ class Battle {
       return;
     }
     const moving = input.dir || input.depth;
+    const chargingDouble = this.doubleCharge && drivingDouble && this.illusoryDouble;
     if (
       input.charge &&
-      !a.veil &&
+      (!a.veil || chargingDouble) &&
       !input.guard &&
       !key &&
       !a.airborne &&
       (this.mirrorUpdate || !moving) &&
-      a.energy < 100 &&
+      (chargingDouble || a.energy < 100) &&
       !combo
     ) {
       // Keep the held lane and momentum when M is pressed mid-stride.
@@ -5151,8 +5161,13 @@ class Battle {
       else a.vx = a.vz = 0;
       if (this.kamuiUpdate && a.id === 4 && (a.riftEscape || this.realm)) {
         if (a.t >= 6) this.spend(a, -100);
-      } else if (a.t >= 15) this.spend(a, -20);
-      if (a.energy >= 100) a.set(moving ? 'run' : 'idle');
+      } else if (a.t >= 15) {
+        this.spend(a, -CHARGE_RATE);
+        // The illusion fills at normal speed. Keep feeding the hidden body
+        // even if the projected meter has already reached its cap.
+        if (chargingDouble) this.spend(a.veil, -CHARGE_RATE / 2);
+      }
+      if (!chargingDouble && a.energy >= 100) a.set(moving ? 'run' : 'idle');
       return;
     }
     this.locomotion(a, input);

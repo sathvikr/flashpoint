@@ -403,6 +403,40 @@ test('rollback reproduces Itachi walking unseen, a false hit, crow escape, charg
   }
 });
 
+test('rollback preserves half-rate chakra when a rival dashes into the double’s range', () => {
+  for (const seat of [0, 1]) {
+    let charging = false,
+      pursued = false;
+    const { battle } = play(
+      seat ? 0 : 3,
+      (b) => {
+        b.intro = 0;
+        b.score = [1, 1];
+        b.clock = 180;
+        b.p[0].x = b.p[0].lastX = -490;
+        b.p[1].x = b.p[1].lastX = 490;
+        b.p[1 - seat].hp = 99;
+      },
+      (i, t) => ({
+        walk: true,
+        guard: i === seat && t < 110,
+        press: i !== seat && t === 56 ? 'dash' : '',
+      }),
+      seat ? 3 : 0,
+      (b) => {
+        const double = b.p[seat];
+        if (!double.veil) return;
+        if (double.mode === 'charge' && double.veil.energy > 54) charging = true;
+        if (charging && double.mode === 'dash') pursued = true;
+      },
+    );
+    assert.ok(charging && pursued);
+    assert.ok(battle.p[seat].energy > 50);
+    assert.equal(battle.p[seat].veil, null);
+    assert.equal(battle.p[1 - seat].hp, 99);
+  }
+});
+
 test('rollback preserves the concealed player’s movement and clears fake damage on release', () => {
   for (const seat of [0, 1]) {
     let dash = false,
@@ -415,6 +449,8 @@ test('rollback preserves the concealed player’s movement and clears fake damag
         b.intro = 0;
         b.score = [1, 1];
         b.clock = 245;
+        b.p[0].x = b.p[0].lastX = -260;
+        b.p[1].x = b.p[1].lastX = 260;
         b.p[1 - seat].hp = 99;
       },
       (i, t) =>

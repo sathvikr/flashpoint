@@ -87,6 +87,7 @@ class DuelSession {
     this.zigzagRetreat = false;
     this.sixPaths = false;
     this.comboDash = false;
+    this.doubleCharge = false;
     this.closed = false;
     this.localReady = false;
     this.remoteReady = false;
@@ -188,6 +189,7 @@ class DuelSession {
       zigzagRetreat: true,
       sixPaths: true,
       comboDash: true,
+      doubleCharge: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -278,6 +280,8 @@ class DuelSession {
         this.sixPaths = this.zigzagRetreat && m.sixPaths === true;
         // Same dash packet, different cancel and fatigue rules from 3.28.
         this.comboDash = this.sixPaths && m.comboDash === true;
+        // Earlier doubles pursue at any distance, changing both meter and seeded AI decisions.
+        this.doubleCharge = this.comboDash && m.doubleCharge === true;
         if (!this.validFighter(m.fighter) || (this.helloSent && !this.validFighter(this.fighter)))
           return this.fail('Both players need the same game version.');
         this.sendHello(this.rinneganSight, this.phaseKit, this.limboKit);
@@ -371,6 +375,7 @@ class DuelSession {
     game.zigzagRetreat = this.zigzagRetreat;
     game.sixPaths = this.sixPaths;
     game.comboDash = this.comboDash;
+    game.doubleCharge = this.doubleCharge;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

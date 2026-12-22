@@ -136,9 +136,26 @@
     duel.netSeed = 94;
     const [itachi, minato] = duel.p;
     const start = itachi.x;
+    const hold = { walk: true, guard: true, dir: 0, depth: 1 };
+    for (let t = 0; t < 75; t++) duel.tick([hold, { dir: 0 }]);
+    if (
+      itachi.mode !== 'charge' ||
+      itachi.x !== start ||
+      itachi.energy !== 70 ||
+      itachi.veil?.energy !== 58.125 ||
+      !(itachi.veil.x < start)
+    )
+      throw Error('The distant double failed to charge both meters independently');
+    for (const seat of [0, 1]) {
+      duel.localSeat = seat;
+      arena(duel, 0.5);
+      const { rigs, renderer } = Stage.view;
+      if (rigs.extra.root.visible !== !seat || renderer.getContext().getError())
+        throw Error('Charging double visibility or render failure');
+    }
     let dashed = false;
     for (let frame = 0; frame < 180 && !minato.illusionDamage; frame++) {
-      duel.tick([{ walk: true, guard: true, dir: 0, depth: 1 }, { dir: 0 }]);
+      duel.tick([hold, { walk: true, dir: 0, depth: dashed ? 0 : -1 }]);
       if (itachi.mode === 'dash') dashed = true;
     }
     if (
@@ -161,15 +178,17 @@
       )
         throw Error('Attacking double leaked the hidden body or failed to render');
     }
+    const saved = itachi.veil.energy;
     for (let frame = 0; frame < 30 && itachi.veil; frame++) duel.tick([{ dir: 0 }, { dir: 0 }]);
     if (
       itachi.veil ||
+      itachi.energy !== saved ||
       itachi.x >= start ||
       minato.hp !== 100 ||
       duelPerception(duel, minato).hp !== 100
     )
       throw Error('Revealing Itachi lost his position or left false damage on screen');
-    report('Verified attacking double, hidden retreat and HP restored on reveal.');
+    report('Verified half-rate Chakra, dash on approach, hidden retreat and reveal.');
   }
   function checkRinnegan() {
     kind = 3;
@@ -179,6 +198,8 @@
     battle.time = 210;
     openScreen('fight');
     const [sasuke, itachi] = battle.p;
+    sasuke.x = sasuke.lastX = -300;
+    itachi.x = itachi.lastX = 300;
     for (let t = 0; t < 180 && !sasuke.illusionDamage; t++)
       battle.tick([{ dir: 0 }, { walk: true, dir: 1, guard: true }]);
     if (!itachi.veil || !sasuke.illusionDamage || sasuke.hp !== 100)
@@ -1379,6 +1400,8 @@
           // Repeat a line where the double takes the dummy shot. A block
           // otherwise keeps W held until Itachi runs into the arena wall.
           battle.netSeed = 1;
+          actor.x = actor.lastX = -300;
+          target.x = target.lastX = 300;
           sideStart = { x: actor.x, z: actor.z, energy: actor.energy };
           key('KeyE', true);
           key('KeyW', true);
