@@ -1596,7 +1596,7 @@ test('all grabs survive late defensive inputs and an uninterrupted block punish 
           if (b.p[seat].mode === 'throw') thrown = true;
         },
       );
-      assert.ok((!normal || tired) && thrown, 'thrower ' + id + ' in seat ' + seat);
+      assert.ok(!tired && thrown, 'thrower ' + id + ' in seat ' + seat);
       assert.equal(result.battle.p[1 - seat].hp, 93);
     }
 });

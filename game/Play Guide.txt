@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.40
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.41
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -54,6 +54,7 @@ T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
 
+Use 3.41 or later on both Macs for longer combos before fatigue.
 Use 3.40 or later on both Macs for the six finisher cutscenes.
 Earlier rooms skip these scenes on both screens.
 Use 3.39 or later on both Macs for Whis's air juggles, leg sweeps and
@@ -286,9 +287,11 @@ keep their special movement under E.
 
 A fresh guard can withstand a standard full combo. Heavy blows and
 specials drain it faster. Release E between exchanges to recover.
-After seven or more strikes against a fighter or their guard, the
-attacker rests for 0.7 seconds at the end of the string. Watch for
-TIRED. Get close and tap J while holding E to punish the opening.
+A standard combo through its finisher leaves you ready to move
+after the usual follow-through. Keep attacking and fatigue sets in
+after 14 melee hits against a fighter or their guard. The attacker
+rests for 0.7 seconds at the end of the string. Watch for TIRED
+and grab with E+J. A brief break between strings clears fatigue.
 
 All fighters can grab with E+J, 0+1 or RT+B. A grab leaves your
 defensive stance. It takes ten frames to connect and deals 7 HP

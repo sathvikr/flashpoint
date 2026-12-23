@@ -64,8 +64,9 @@ for (const seat of [0, 1])
       wait(19, block);
       assert.equal(r.hp, 93);
     });
-    test(title + 'can finish a full guarded string and be punished during recovery', () => {
-      const { a, r, tick } = duel(id, seat);
+    test(title + 'in 3.40 a full guarded string still leaves a grab opening', () => {
+      const { a, b, r, tick } = duel(id, seat);
+      b.longStamina = false;
       let count = 0;
       for (let t = 0; t < 190 && a.mode !== 'tired'; t++) {
         tick({ press: t < 88 && !(t % 11) ? 'jab' : '' }, block);
@@ -80,21 +81,6 @@ for (const seat of [0, 1])
         tick({ guard: true, press: 'jab' }, { ...block, press: t === 1 ? 'grab' : '' });
       assert.equal(a.mode, 'caught');
       assert.equal(r.mode, 'throw');
-    });
-    test(title + 'rests exactly 42 active ticks after landing a long string', () => {
-      const { a, r, tick } = duel(id, seat);
-      a.energy = 100;
-      for (let t = 0; t < 254 && a.mode !== 'tired'; t++)
-        tick({ press: t < 88 && !(t % 11) ? 'jab' : '' });
-      assert.equal(a.mode, 'tired');
-      assert.ok(r.hp < 90);
-      for (let t = 0; t < 42; t++) {
-        assert.equal(a.mode, 'tired');
-        tick({ press: t % 2 ? 'nova' : 'dash', guard: true, depth: 1, charge: true });
-      }
-      assert.equal(a.mode, 'idle');
-      tick();
-      assert.ok(!a.veil && !a.phaseTicks && !a.move);
     });
     test(title + 'only takes a guard step on eligible direction edges', () => {
       for (let i = 0; i < 4; i++) {
@@ -353,4 +339,61 @@ test('a blocked attack catches the flash and stops the guard dash', () => {
   b.strike(r, a, [1, 2, 3, 500, 5, 0], 'jab');
   assert.ok(a.guard > 0 && !a.flashStep && !a.stepLane);
   assert.equal(a.hp, 100);
+});
+
+for (const seat of [0, 1]) {
+  for (const id of [0, 1, 2, 3, 4, 5]) {
+    const title = names[id] + ' P' + (seat + 1) + ' ';
+    test(title + 'can act after the full guarded string without a fatigue pause', () => {
+      const { a, r, tick } = duel(id, seat);
+      let peak = 0;
+      for (let t = 0; t < 190; t++) {
+        tick({ press: t < 88 && !(t % 11) ? 'jab' : '' }, block);
+        peak = Math.max(peak, a.pressure || 0);
+        assert.equal(r.mode, 'guard');
+        assert.notEqual(a.mode, 'tired');
+      }
+      assert.ok(peak >= 10 && peak < 14);
+      assert.ok(r.hp >= 99 && r.guard < 60 && r.guard >= 45);
+      assert.ok(!a.pressure, 'a break clears the previous string');
+      tick({ press: 'jab' }, block);
+      assert.equal(a.mode, 'jab');
+    });
+
+    test(title + 'rests for 42 active ticks after sustained attacks across two strings', () => {
+      const { a, r, tick } = duel(id, seat);
+      a.energy = 100;
+      let peak = 0;
+      for (let t = 0; t < 470 && a.mode !== 'tired'; t++) {
+        tick({ press: t % 11 ? '' : 'jab' });
+        peak = Math.max(peak, a.pressure || 0);
+      }
+      assert.ok(peak >= 14);
+      assert.equal(a.mode, 'tired');
+      assert.ok(r.hp < 90);
+      for (let t = 0; t < 42; t++) {
+        assert.equal(a.mode, 'tired');
+        tick({ press: t % 2 ? 'nova' : 'dash', guard: true, depth: 1, charge: true });
+      }
+      assert.equal(a.mode, 'idle');
+      tick();
+      assert.ok(!a.veil && !a.phaseTicks && !a.move);
+    });
+  }
+}
+
+test('fatigue starts at 14 contacts on recovery and interrupts cancels at 24', () => {
+  for (const [prior, cancel, expected] of [
+    [12, false, 'idle'], [13, false, 'tired'],
+    [22, true, 'kick'], [23, true, 'tired'],
+  ]) {
+    const { a, tick } = duel(0);
+    a.pressure = prior;
+    a.pressureGap = 0;
+    tick({ press: 'jab' });
+    for (let t = 1; t <= 32 && a.mode === 'jab'; t++) {
+      tick({ press: cancel && t === 5 ? 'jab' : '' });
+    }
+    assert.equal(a.mode, expected, 'after ' + (prior + 1) + ' contacts');
+  }
 });

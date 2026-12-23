@@ -129,11 +129,14 @@ for (const seat of [0, 1]) {
 
 test('a refused cancel cannot clear fatigue, buy a free dash or fire later', () => {
   const { a, tick, string, until } = exchange(4, 0);
-  string(7);
+  // Continue from seven earlier contacts without a neutral break.
+  a.pressure = 7;
+  a.pressureGap = 0;
+  string(14);
   a.energy = 9;
   tick('chase');
   until(() => a.notice === 'NEED 10 CHAKRA', 8);
-  assert.ok(a.pressure >= 7);
+  assert.ok(a.pressure >= 14);
   a.energy = 50;
   until(() => a.mode === 'tired');
   tick('chase');

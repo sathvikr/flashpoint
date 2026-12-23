@@ -2622,10 +2622,11 @@
     }
     return function update(time, actor) {
       const yaw = bones.hips.parent.rotation.y;
-      const sideSpeed = actor.hidden
-        ? 0
-        : (actor.x - (actor.lastX ?? actor.x)) * Math.cos(yaw) -
-          (actor.z - (actor.lastZ ?? actor.z)) * Math.sin(yaw);
+      // A cutscene or costume preview has a posed root but no combat
+      // coordinates. Treat missing history as zero movement on that axis.
+      const dx = actor.lastX == null ? 0 : actor.x - actor.lastX;
+      const dz = actor.lastZ == null ? 0 : actor.z - actor.lastZ;
+      const sideSpeed = actor.hidden ? 0 : dx * Math.cos(yaw) - dz * Math.sin(yaw);
       const speed =
         actor.mode === 'dash'
           ? 1

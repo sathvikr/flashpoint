@@ -370,6 +370,8 @@ const Online = (() => {
         rule = 'Earlier staff routes. Prism Cage blocks movement only.';
       } else if (!session.finaleKit) {
         rule = 'Finisher cutscenes are off for this match.';
+      } else if (!session.longStamina) {
+        rule = 'Fighters tire after shorter combos.';
       }
       if (rule) {
         line('Older rules  /  ' + rule, 405, 18, gold);

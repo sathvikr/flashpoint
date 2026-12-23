@@ -97,6 +97,7 @@ class DuelSession {
     this.foldKit = false;
     this.prismKit = false;
     this.finaleKit = false;
+    this.longStamina = false;
     this.closed = false;
     this.localReady = false;
     this.remoteReady = false;
@@ -208,6 +209,7 @@ class DuelSession {
       foldKit: true,
       prismKit: true,
       finaleKit: true,
+      longStamina: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -310,6 +312,8 @@ class DuelSession {
         this.prismKit = this.foldKit && m.prismKit === true;
         // A finisher pauses combat ticks, so both peers must opt in.
         this.finaleKit = this.prismKit && m.finaleKit === true;
+        // 3.40 peers still rest after an ordinary full combo.
+        this.longStamina = this.finaleKit && m.longStamina === true;
         if (!this.validFighter(m.fighter) || (this.helloSent && !this.validFighter(this.fighter)))
           return this.fail('Both players need the same game version.');
         this.sendHello(this.rinneganSight, this.phaseKit, this.limboKit);
@@ -413,6 +417,7 @@ class DuelSession {
     game.foldKit = this.foldKit;
     game.prismKit = this.prismKit;
     game.finaleKit = this.finaleKit;
+    game.longStamina = this.longStamina;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

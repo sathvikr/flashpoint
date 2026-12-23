@@ -71,3 +71,30 @@ test('Every finisher hits the torso on tick 22 across an oblique axis and releas
     if (!attacker) assert.ok(hero.kunai.visible);
   }
 });
+
+test('Whis keeps his robe throughout a staff finish and while taking a finisher', () => {
+  const whis = makeFighter3D(1);
+  const robe = whis.root.getObjectByName('Angel robe');
+  const { position, normal } = robe.geometry.attributes;
+  function checkRobe(frame) {
+    assert.ok(robe.visible && position.array.every(Number.isFinite), 'invalid robe on ' + frame);
+    assert.ok(normal.array.every(Number.isFinite), 'invalid cloth lighting on ' + frame);
+    robe.geometry.computeBoundingBox();
+    assert.ok(robe.geometry.boundingBox.min.y < -0.45, 'robe does not cover the knees on ' + frame);
+  }
+  const b = new Battle(1, 1, 1, true, 0);
+  b.intro = 0;
+  const f = b.p[0];
+  for (const attacker of [1, 0]) {
+    f.set(attacker === 1 ? 'idle' : 'down');
+    for (let age = 0; age < 44; age += 0.5) {
+      b.finale = { attacker, target: 1 - attacker, age, duration: 44, x: 1, z: 0, route: 'neutral' };
+      poseFighter(whis, f, b, 240 + age, 0.5, age === 0);
+      checkRobe('attacker ' + attacker + ', frame ' + age);
+    }
+    b.finale = null;
+    f.set('idle');
+    poseFighter(whis, f, b, 241, 1, true);
+    checkRobe('gameplay');
+  }
+});

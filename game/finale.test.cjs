@@ -57,6 +57,7 @@ for (let id = 0; id < 6; id++) {
         for (let i = 0; i < 50; i++) {
           tick();
           assert.equal(b.finale, null);
+          assert.notEqual(hero.mode, 'tired');
           assert.equal(target.hp, hp);
         }
         assert.ok(b.clock < clock);

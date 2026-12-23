@@ -727,6 +727,7 @@ class Battle {
     this.foldKit = true;
     this.prismKit = true;
     this.finaleKit = true;
+    this.longStamina = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -5469,8 +5470,10 @@ class Battle {
       !a.veil &&
       !a.broken &&
       !this.film &&
-      a.pressure >= 7 &&
-      (a.t >= move[2] || a.pressure >= 12)
+      // Allow one full string to recover normally. Continuous pressure
+      // can still force a rest even when the next cancel is buffered.
+      a.pressure >= (this.longStamina ? 14 : 7) &&
+      (a.t >= move[2] || a.pressure >= (this.longStamina ? 24 : 12))
     )
       return this.rest(a);
     if (move) a.set(a.airborne ? 'jump' : 'idle');

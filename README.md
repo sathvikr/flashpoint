@@ -1,8 +1,14 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.40 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.41 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi, orange-mask Obito and Six Paths Madara. Play against the CPU, practice in Training or challenge a friend locally or online.
+
+## Combo recovery in 3.41
+
+All six fighters can finish a standard combo and move as soon as the attack recovers. Fatigue starts after 14 consecutive melee hits, including blocked strikes. The rest still lasts 0.7 seconds. Both players need **3.41** or later for this change online. Earlier rooms keep the seven-hit threshold.
+
+Whis’s robe now stays visible throughout the staff cutscene and when he takes a finishing blow.
 
 ## Cinematic finishers in 3.40
 
@@ -169,7 +175,7 @@ Use **3.15 or later on both Macs** for these changes. Earlier rooms use the olde
 
 ## Guard and throws in 3.14
 
-Hold **E** to defend. Minato and Sasuke can block a full standard combo on a fresh guard. Once the attacker lands seven or more strikes on you or your guard, finishing the string leaves them **tired for 0.7 seconds**. Watch for the **GRAB** prompt.
+Hold **E** to defend. Minato and Sasuke can block a full standard combo on a fresh guard. Sustained attacks can leave the attacker **tired for 0.7 seconds**. Watch for the **GRAB** prompt.
 
 - **E+J** throws through a normal guard for 7 HP. Minato flickers to his thrown kunai. Whis drops his rival through two portals. The four other throws are listed under 3.28. Only a successful catch starts the close-up.
 - **E then W, A, S or D** gives Minato and Sasuke a guarded dash. Press the direction first to walk under guard. In 3.37, Whis can also dash under guard. Itachi and Obito keep their special stances.
@@ -249,7 +255,7 @@ Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** fir
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.40
+## Cypress Falls playtest 3.41
 
 Select Cypress Falls or Fire Court after locking in both fighters. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -280,7 +286,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.40 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.41 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 

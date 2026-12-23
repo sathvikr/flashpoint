@@ -172,6 +172,8 @@ async function start(peers, id) {
     assert.equal(games.at(-1).prismKit, true);
     assert.equal(session.finaleKit, true);
     assert.equal(games.at(-1).finaleKit, true);
+    assert.equal(session.longStamina, true);
+    assert.equal(games.at(-1).longStamina, true);
     assert.equal(games.at(-1).spatialRecall, true);
     assert.equal(games.at(-1).zigzagRetreat, true);
     assert.equal(session.fighterCount, 6);
@@ -398,6 +400,8 @@ test('a marked ping sends one full hello, even on repeated requests', (t) => {
   session.receive(ping);
   const hello = sent.find((m) => m.t === 'hello');
   assert.ok(hello.rinneganSight && hello.rinneganBreak && hello.revealCast);
+  // The deployed room relay caps each WebSocket message at 1024 bytes.
+  assert.ok(Buffer.byteLength(JSON.stringify({ ...hello, seed: 0xffffffff })) <= 1024);
   session.receive(ping);
   session.receive(JSON.stringify({ ...hello, seat: 1, fighter: 2 }));
   session.receive(ping);
@@ -895,8 +899,33 @@ test('a guest’s connected finisher stays in sync through playback and recovery
     for (const { games: [game] } of peers) {
       assert.equal(game.p[0].hp, 86.66);
       if (checkpoint === 60) assert.equal(game.finale?.attacker, 1);
-      else assert.equal(game.finale, null);
+      else {
+        assert.equal(game.finale, null);
+        assert.equal(game.p[1].mode, 'idle', 'Whis can act after his eleven-hit finisher');
+      }
     }
+  }
+});
+
+test('3.40 rooms keep the finisher and the earlier fatigue threshold in either seat', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, sent, games } = captureHello(t, seat, 1);
+    session.receive(JSON.stringify({ ...sent[0], at: 1 }));
+    const { longStamina, ...previous } = sent.find((m) => m.t === 'hello');
+    assert.equal(longStamina, true);
+    session.receive(JSON.stringify({ ...previous, fighter: 0, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+    const [game] = games;
+    assert.equal(game.finaleKit, true);
+    assert.equal(game.longStamina, false);
+    startWhisString(game, seat);
+    for (let i = 1; i <= 130; i++) {
+      game.tick([{ walk: true }, { walk: true }]);
+      if (i === 70) assert.equal(game.finale?.attacker, 1);
+    }
+    assert.equal(game.p[1 - seat].hp, 86.66);
+    assert.equal(game.p[seat].mode, 'tired');
   }
 });
 
@@ -912,6 +941,7 @@ test('3.39 rooms keep Prism Cage but omit the finisher pause in either seat', (t
     const [game] = games;
     assert.equal(game.prismKit, true);
     assert.equal(game.finaleKit, false);
+    assert.equal(game.longStamina, false);
     startWhisString(game, seat);
     for (let frame = 0; frame < 90; ++frame) {
       game.tick([{ walk: true }, { walk: true }]);

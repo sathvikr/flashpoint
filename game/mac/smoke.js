@@ -699,6 +699,11 @@
           for (const f of battle.p) {
             if (i === 44 || (i === 6 && f === rival)) continue;
             const r = rigs[f.id];
+            if (f.id === 1) {
+              const robe = r.root.getObjectByName('Angel robe');
+              if (!robe?.visible || !robe.geometry.attributes.position.array.every(Number.isFinite))
+                throw Error('Missing robe at finisher frame ' + i);
+            }
             const bone = i === 6 ? r.bones.head : r.bones.chest;
             const screen = bone.getWorldPosition(new THREE.Vector3()).project(camera);
             if (!r.root.visible || Math.max(Math.abs(screen.x), Math.abs(screen.y), Math.abs(screen.z)) > 1)
@@ -708,8 +713,13 @@
         battle.tick([{}, {}]);
       }
       if (battle.finale || battle.time === start) throw Error('Finisher did not exit ' + id);
+      for (let i = 0; i < 48; i++) {
+        battle.tick([{ dir: 1, depth: 0 }, {}]);
+        if (hero.mode === 'tired') throw Error('Single finisher triggered fatigue ' + id);
+      }
+      if (hero.mode !== 'run') throw Error('Could not move after finisher ' + id);
     }
-    report('Verified six close-ups, approaches, contacts, recoils and returns to play.');
+    report('Verified six finishers, Whis’s robe and movement after each finisher.');
   }
   function checkSixPaths() {
     kind = 3;

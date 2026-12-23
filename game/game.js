@@ -657,7 +657,7 @@ const guides = [
         `Seal with no blades on the ground. W+I costs ${SPECIAL_COST.barrage} Chakra.`,
       ],
     ],
-    tip: `Long combos leave attackers tired for ${TIRED_TICKS / 60}s. Block the combo, then grab with E+J or 0+1 before they recover.`,
+    tip: `After 14 hits or blocks in a row, attackers rest for ${TIRED_TICKS / 60}s. Grab with E+J or 0+1 when TIRED appears.`,
   },
   {
     heading: 'Combo escapes',
