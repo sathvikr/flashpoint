@@ -157,6 +157,7 @@ for (const id of [0, 1]) {
     test(name + ' uses a travelling projectile and a ranged spread', () => {
       for (const move of ['shot', 'fan']) {
         const { game, tick, hits, until, gap } = setup(530);
+        if (id === 1 && move === 'fan') game.chronos = false; // 3.36 orb spread.
         tick(move);
         assert.equal(hits.length, 0, move + ' dealt instant damage');
         until(() => game.shots.length > 0, move + ' never left the hand');
@@ -204,9 +205,10 @@ for (const id of [0, 1]) {
       });
     }
 
-    test(name + ' uses a marked Rasengan or barrier at a wall', () => {
-      const { a, b, hits, tick, until } = setup(680, 1140);
+    test(name + ' uses a marked Rasengan or 3.36 barrier at a wall', () => {
+      const { game, a, b, hits, tick, until } = setup(680, 1140);
       if (id) {
+        game.chronos = false;
         const x = a.x;
         tick('step');
         assert.equal(a.barrier, 120);
@@ -223,7 +225,8 @@ for (const id of [0, 1]) {
 
     test(name + ' can hit across the whole stage', () => {
       for (const move of ['shot', 'fan', 'assist', 'super', 'barrage', ...(!id ? ['nova'] : [])]) {
-        const { b, hits, tick, until, wait } = setup(2960);
+        const { game, b, hits, tick, until, wait } = setup(2960);
+        if (id === 1 && move === 'fan') game.chronos = false;
         if (!id && ['super', 'barrage', 'nova'].includes(move)) b.mark = true;
         wait(1);
         tick(move);
@@ -263,8 +266,9 @@ for (const id of [0, 1]) {
     });
 
     test(name + ' launches, jumps after the target and connects in midair', () => {
-      const { hits, tick, until, a, b } = setup();
-      // Use the five-button route from the in-game combo guide.
+      const { game, hits, tick, until, a, b } = setup();
+      // Whis's five-button launcher belongs to 3.36 and earlier rooms.
+      if (id === 1) game.chronos = false;
       for (const i of [1, 2]) {
         tick('jab');
         until(() => hits.length === i, 'air juggle dropped at hit ' + i);
@@ -394,7 +398,8 @@ for (const id of [0, 1]) {
       ['jab', 'jab', 'jab', 'jab'],
       ['jab', 'jab', 'rise', 'jump', 'jab'],
     ]) {
-      const { tick, wait, hits } = duel(id, 0, 130);
+      const { game, tick, wait, hits } = duel(id, 0, 130);
+      if (id === 1 && route.includes('rise')) game.chronos = false;
       for (const button of route) {
         tick(button);
         wait(7);

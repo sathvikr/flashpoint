@@ -1582,15 +1582,24 @@ window.makeEffects3D = function (scene, camera, rigs) {
 
   // The minute hand winds back several revolutions behind Whis.
   const rewindPhase = (u) => 1 - (1 - u) ** 3;
-  function timeReturn(p, u, time) {
+  function timeReturn(p, u, time, mini) {
     const fade = ease(0, 0.11, u) * (1 - ease(0.66, 1, u));
     const pull = rewindPhase(u);
-    const r = 0.54 + 0.79 * pull;
+    const r = mini ? 1.13 - 0.65 * pull : 0.54 + 0.79 * pull;
     if (fade < 0.001) return;
     centre.copy(p).addScaledVector(camera.getWorldDirection(axial), 0.42);
     centre.y += 0.19;
     const dial = sigil(centre, r, 2, 1.55 * pull, 0.95 * fade, 1, true);
     if (dial) dial.rotateY(0.25);
+    if (mini) {
+      // Leave gold hour marks as the dial contracts.
+      for (let j = 0; j < 12; j++) {
+        const a = (j * pi) / 6 - 1.55 * pull;
+        tangent.set(cos(a), sin(a), 0).applyQuaternion(camera.quaternion);
+        offset.copy(centre).addScaledVector(tangent, r + 0.16 + 0.24 * (1 - pull));
+        glint(offset, 0.016, j % 3 ? 0.072 : 0.18, goldEdge, fade);
+      }
+    }
     centre.copy(p);
     centre.y = max(0.037, p.y - 125 / meter + 0.037);
     sigil(centre, 1.13, 2, pull * 1.9, 0.89 * fade);
@@ -3783,8 +3792,18 @@ window.makeEffects3D = function (scene, camera, rigs) {
     centre.set(x / meter, 0.025, z / meter);
     forward.set(line.x, 0, line.z);
     lateral.crossVectors(forward, up);
-    const lo = -forestEdge(x, z, -line.x, -line.z);
-    const hi = forestEdge(x, z, line.x, line.z);
+    let lo = -forestEdge(x, z, -line.x, -line.z);
+    let hi = forestEdge(x, z, line.x, line.z);
+    if (b.prism && b.prismKit) {
+      // Clip both arms of the eruption from the caster's end of the line.
+      const origin = ((f.x - x) * line.x + (f.z - z) * line.z) / meter;
+      const edge = (d) => {
+        const wall = b.prismWall(f, { x: x + d * meter * line.x, z: z + d * meter * line.z });
+        return wall ? lerp(origin, d, wall.t) : d;
+      };
+      lo = edge(lo);
+      hi = edge(hi);
+    }
     const [hit, end, recovery, width] = f.move;
     const fade = 1 - ease(end + 1, recovery - 3, t);
     // A split in the floor shows the aim before the palm lands.
@@ -3815,6 +3834,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
         meter;
       const pose = stakePose;
       pose.position.copy(centre).addScaledVector(forward, along).addScaledVector(lateral, cross);
+      if (b.prism && b.prismWall(f, { x: pose.position.x * meter, z: pose.position.z * meter })) continue;
       pose.position.x = clamp(pose.position.x, -STAGE_HALF / meter, STAGE_HALF / meter);
       pose.position.z = clamp(pose.position.z, -STAGE_DEPTH / meter, STAGE_DEPTH / meter);
       const peak = hit + (main ? 0 : 1.2) + 1.1 * noise(j + 21);
@@ -4623,6 +4643,14 @@ window.makeEffects3D = function (scene, camera, rigs) {
     if (grabbing && f.id === 1 && b.spatialKit) staffGate(f, rig, b, t);
     if (grabbing && f.id === 4) chainGrab(f, rig, b, t);
     if (grabbing && f.id === 5) universalPull(f, rig, b, t);
+    // Keep target indicators and debris on the impact face. Leave the
+    // simulation's locked aim untouched if Whis moves before contact.
+    if (b.prism && b.prismKit && f.id !== 1 && f.focusPoint && f.move) {
+      const cast = Object.create(f);
+      cast.focusPoint = b.prismTarget(f, f.focusPoint);
+      if (f.meteors) cast.meteors = f.meteors.map((p) => b.prismTarget(f, p));
+      f = cast;
+    }
     if (f.id === 2) sasuke(f, rig, b, t, time);
     if (f.id === 4) phaseArts(f, rig, b, t, time);
     if (f.id === 5) limboCast(f, rig, b, t, time);
@@ -4663,7 +4691,19 @@ window.makeEffects3D = function (scene, camera, rigs) {
     }
     if (!f.id && (f.mode === 'grab' || f.mode === 'throw')) grabBlade(f, rig, b, t);
     if (f.id === 1) {
-      if (f.barrier > 0 && !b.cut) divineShell(root.position, f.barrier, time);
+      if (b.timeKit && f.mode === 'fan' && !b.cut && !b.rewind)
+        whisFocus(rig, ease(0, 7, t) * (1 - ease(10, 21, t)), false, t * 0.11);
+      if (b.timeKit && b.rewind?.mini) {
+        const u = (b.rewind.t + time - b.time) / b.rewind.duration;
+        whisFocus(rig, 1 - ease(0.72, 1, u), true, rewindPhase(u));
+      }
+      if (!b.timeKit && f.barrier > 0 && !b.cut) {
+        // Pulse the shell on Whis, even when several projectiles connect
+        // together. The individual sparks stay at their impact points.
+        const impact = b.fx.findLast((e) => e.barrierHit);
+        const pulse = impact ? 1 - ease(0, 7, time - impact.born) : 0;
+        divineShell(root.position, f.barrier, time, pulse);
+      }
       if (!f.suppressed && (f.dodge > 0 || f.mode === 'guard')) instinct(root, f, time);
       if (f.mode === 'riposte' && !b.cut && !b.rewind) instinctPalm(f, rig, b, t);
       if (cast) staffCast(f, rig, b, t, time);
@@ -4802,6 +4842,16 @@ window.makeEffects3D = function (scene, camera, rigs) {
             alpha: 0.78 * heat,
           });
         }
+      } else if (b.staffBranch?.(f)) {
+        if (!b.rewind && !b.staffRecall) staffArc(f, rig, t);
+      } else if (
+        b.spatialRecall &&
+        f.id === 1 &&
+        f.mode === 'chain' &&
+        f.route !== 'air' &&
+        (f.stage === 0 || f.stage === 2)
+      ) {
+        if (!b.rewind) echoChops(f, rig, t);
       } else if (!(flashCombo && f.slice === 3)) weaponSweep(f, rig, t - t0, time);
     }
   }
@@ -5088,6 +5138,512 @@ window.makeEffects3D = function (scene, camera, rigs) {
     gate.renderOrder = 4;
     return gate;
   }
+  // Three.js starts its cylinder at +Z. With six sides the panel normals
+  // land on k * pi/3, exactly matching the apothem used by collision.
+  function makePrism() {
+    const material = new T.ShaderMaterial({
+      side: T.DoubleSide,
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        phase: { value: 0 },
+        strength: { value: 1 },
+        surge: { value: 0 },
+        contact: { value: new T.Vector3() },
+        pulse: { value: 1 },
+        iris: { value: new T.Vector4() },
+        irisAxis: { value: new T.Vector2() },
+      },
+      vertexShader: `
+        varying vec2 panel;
+        varying vec3 world;
+        void main() {
+          panel = vec2(uv.x * 6., uv.y);
+          world = (modelMatrix * vec4(position, 1.)).xyz;
+          gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
+        }`,
+      fragmentShader: `
+        varying vec2 panel;
+        varying vec3 world;
+        uniform float phase, strength, surge, pulse;
+        uniform vec3 contact;
+        uniform vec4 iris;
+        uniform vec2 irisAxis;
+        float stroke(float dist, float width) {
+          float px = clamp(fwidth(dist)*.65,.0007,.03);
+          return 1.-smoothstep(width-px,width+px,abs(dist));
+        }
+        void main() {
+          float x = abs(fract(panel.x)-.5);
+          float y = abs(panel.y-.5);
+          float post = .5-x, rim = .5-y;
+          float wave = .5+.5*cos(6.2831853*panel.x-phase*3.);
+          float tide = panel.y+.05*wave;
+          // Narrow cut-glass bevels flank each joint. The pair of gold
+          // diamonds echoes the floating jewels on the staff gate.
+          float jewel = x*1.38+abs(rim-.069);
+          float crest = stroke(jewel-.059,.004)+1.-smoothstep(.022,.029,jewel);
+          float gilt = max(crest, stroke(rim-.069,.003)*smoothstep(.05,.08,x));
+          gilt += stroke(post-.033,.003)*smoothstep(.32,.49,y);
+          float lattice = stroke(post,.007)+stroke(rim-.01,.006)+
+            stroke(rim-.032,.002)*smoothstep(.03,.13,x);
+          float flank = post-.022-.28*rim;
+          float facet = 1.-smoothstep(-.016,.071,flank);
+          float fold = stroke(flank,.0018)*(1.-smoothstep(.23,.48,rim));
+          float edgelight = exp(-rim*16.)+exp(-post*27.);
+          float sheen = pow(.5+.5*cos(tide*6.2831853-phase*2.2),13.);
+          float sweep = smoothstep(.955,.998,cos(panel.x*2.0944-phase*4.+panel.y*.7));
+          float d = distance(world, contact);
+          float wavefront = d-pulse*2.3;
+          float impact = (stroke(wavefront,.019)+.56*stroke(wavefront+.19,.007)
+            +exp(-abs(wavefront)*5.)+.76*exp(-d*1.9))*(1.-pulse);
+          vec3 glass = mix(vec3(.24,.1,.89), vec3(.038,.84,1.16),
+            clamp(.67*panel.y+.24*wave+.34*sheen,0.,1.));
+          glass += vec3(.2,.38,.45)*(edgelight+.23*facet+.5*sweep);
+          glass = mix(glass,vec3(1.2,1.93,2.5),clamp(lattice+fold+impact,0.,1.));
+          glass = mix(glass,vec3(1.67,.88,.19),min(1.,gilt));
+          // Near panels are a veil. Keep both silhouettes and hit sparks
+          // legible even when the eye is just outside the enclosure.
+          float veil = gl_FrontFacing ? .27 : 1.;
+          float alpha = (.105+.1*sheen+.075*sweep+.11*facet+.24*edgelight+.21*surge)*veil;
+          alpha += (lattice+gilt+.45*fold)*(.23+.68*veil)+impact*.87;
+          // Cut a small aperture in the actual glass, including its lattice.
+          // An offset on the adjoining face lets a shot enter at a corner.
+          if (iris.w > .001) {
+            vec3 p = world - iris.xyz;
+            float edge = length(p) - iris.w;
+            float turn = atan(p.y, dot(p.xz, vec2(-irisAxis.y,irisAxis.x))+.00001);
+            float blades = cos(6.*(turn - phase*1.92) + 5.*edge);
+            float giltArc = stroke(edge-.095,.013) * smoothstep(-.4,.1,blades);
+            float jewel = stroke(edge-.132,.024) * smoothstep(.88,.997,blades);
+            float lip = stroke(edge,.026) + .38*exp(-abs(edge)*13.);
+            float gleam = smoothstep(.0,.12,iris.w);
+            float opening = smoothstep(-.035,.002,edge);
+            glass = mix(glass,vec3(.46,1.57,2.1),min(lip,1.)*gleam);
+            glass = mix(glass,vec3(2.9,1.45,.34),min(1.,giltArc+jewel)*gleam);
+            alpha = alpha*opening + (lip+giltArc+jewel)*gleam;
+          }
+          gl_FragColor = vec4(glass,strength*min(1.,alpha));
+          #include <colorspace_fragment>
+        }`,
+    });
+    material.forceSinglePass = true;
+    const r = 2 / sqrt(3);
+    const mesh = new T.Mesh(new T.CylinderGeometry(r, r, 1, 6, 1, true), material);
+    mesh.name = 'Divine Prism';
+    mesh.renderOrder = 3;
+    return mesh;
+  }
+
+  function divinePrism(b, time) {
+    const cage = b.prism;
+    const sub = b.stop || b.rewind ? 0 : time - b.time;
+    const t = cage.age + sub;
+    const left = cage.life - sub;
+    const r = cage.radius / meter;
+    const fade = ease(0, 10, left);
+    const rise = ease(-2, 10, t);
+    const h = 2.63 * (1 - (1 - rise) ** 2) + 0.32 * sin(rise * pi) + 0.41 * (1 - fade);
+    const wall = take('prism', makePrism);
+    wall.scale.set(r, h, r);
+    wall.position.set(cage.x / meter, h / 2, cage.z / meter);
+    const uniforms = wall.material.uniforms;
+    uniforms.phase.value = t * 0.04;
+    uniforms.strength.value = fade;
+    uniforms.surge.value = 1 - ease(5, 18, t) + 1 - fade;
+    const hit = b.fx.findLast((e) => e.type === 'prismHit' && e.t <= t);
+    uniforms.pulse.value = hit ? clamp((hit.t + sub) / hit.life, 0, 1) : 1;
+    if (hit) uniforms.contact.value.set(hit.x, hit.y, hit.z).divideScalar(meter);
+    const port = b.fx.findLast((e) => e.type === 'prismPort' && e.t >= e.lead && e.t <= t);
+    if (port) {
+      const age = port.t + sub;
+      const size = port.size * ease(port.lead, port.lead + 4, age) *
+        (1 - ease(port.life - 9, port.life, age));
+      uniforms.iris.value.set(port.x / meter, port.y / meter, port.z / meter, size);
+      uniforms.irisAxis.value.set(port.wallX, port.wallZ);
+    } else uniforms.iris.value.w = 0;
+    // Paint the footprint in the same ribbon batch as the other glints.
+    for (let i = 0; i <= 6; i++) {
+      const a = ((i + 0.5) * pi) / 3;
+      tangent.set(cos(a), 0, sin(a));
+      offset.copy(wall.position).addScaledVector(tangent, (r * 2) / sqrt(3));
+      offset.y = 0.034;
+      pair(!i, offset, tangent, -0.42, 0, lilac, 0, aqua, fade * 0.52);
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = ((i + 0.5) * pi) / 3;
+      tangent.set(cos(a), 0, sin(a));
+      offset.copy(wall.position).addScaledVector(tangent, (r * 2) / sqrt(3));
+      offset.y = h;
+      const light = 0.55 + 0.33 * sin(i + t * 0.09) + uniforms.surge.value;
+      glint(offset, 0.035, 0.19 + 0.19 * light, goldEdge, fade * min(1, light));
+      for (let j = 0; j < 5; j++) {
+        const u = (t * 0.022 + i * 0.31 + j * 0.62) % 1;
+        const spread = 0.08 + 0.75 * (1 - fade);
+        tip.copy(offset).addScaledVector(tangent, spread * cos(13 * j + 3 * u));
+        tip.y = u * h;
+        glint(tip, 0.011, 0.046 + 0.105 * (1 - fade), aqua, sin(pi * u) * fade);
+      }
+    }
+  }
+
+  function prismDeflect(e, p, u) {
+    // The hex seal is flush with the struck panel. Return six splinters
+    // toward the attacker so even an edge-on block has a clear cue.
+    normal.set(e.wallX, 0, e.wallZ);
+    if (e.outside) normal.negate();
+    lateral.crossVectors(up, normal);
+    const fade = 1 - ease(0.15, 1, u);
+    const reach = 1 - (1 - u) ** 3;
+    for (let j = 0; j < 2; j++) {
+      for (let i = 0; i <= 6; i++) {
+        const a = i * pi / 3;
+        tangent.copy(lateral).multiplyScalar(cos(a)).addScaledVector(up, sin(a));
+        offset.copy(p).addScaledVector(tangent, 0.09 + 0.79 * reach + j * 0.094);
+        pair(!i, offset, tangent, j ? -0.02 : -0.12, 0.01, aqua, 0, j ? goldEdge : hot, fade);
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = i * pi / 6;
+      const r = (0.48 + 0.51 * noise(i + 17)) * reach;
+      offset.copy(p).addScaledVector(lateral, cos(a) * r)
+        .addScaledVector(normal, -reach * (i % 2 ? 0.7 : 1.24));
+      offset.y += sin(a) * r - 0.48 * u * u;
+      glint(offset, 0.032 * fade, 0.18 * fade, i % 2 ? aqua : goldEdge, fade);
+    }
+    glint(p, 0.11, 0.85, hot, fade);
+    sprites.push({ kind: 'light', p, color: '#70ecff', alpha: fade, size: 1.38 });
+  }
+
+  function whisFocus(rig, fade, clock, phase) {
+    if (fade < 0.01) return;
+    const orb = new V(0, 0.98, 0).applyMatrix4(rig.staff.matrixWorld);
+    glint(orb, 0.035, 0.49, clock ? jade : aqua, fade);
+    sprites.push({
+      kind: 'light',
+      p: orb,
+      color: clock ? '#31ffcf' : '#48ddff',
+      size: 1.12,
+      alpha: fade * 0.79,
+    });
+    sigil(orb, 0.21 + 0.17 * fade, clock ? 2 : 1, phase, fade, 0.82, true);
+  }
+
+  // The two directional strings strike with different limbs. Select the
+  // same point for the trail and the impact, even during a two-hit link.
+  function staffEdge(mode, route, stage, slice) {
+    if (mode !== 'chain') {
+      if (mode === 'cross' && route === 'down') return 'kick';
+      if (mode === 'finish' && route === 'up') return 'jab';
+      return mode;
+    }
+    if (stage === 3) return 'finish';
+    if (route === 'up') {
+      if (stage === 1) return slice ? 'jab' : 'cross';
+      return slice ? 'kick' : 'jab';
+    }
+    return (stage === 1) !== !!slice ? 'kick' : 'cross';
+  }
+
+  function staffArc(f, rig, t) {
+    const chain = f.mode === 'chain';
+    const high = f.route === 'up';
+    const slice = chain && !f.finisher && t >= 8;
+    const dt = t - (slice ? 9 : f.contactTick);
+    const fade = ease(-3.5, -0.6, dt) * (1 - ease(0.1, 4, dt));
+    if (!fade) return;
+    const move = staffEdge(f.mode, f.route, f.stage, slice);
+    const sweep = !high && !(chain && (f.finisher || (f.stage !== 1 && !slice)));
+    const radius = f.finisher ? 1.46 : move === 'jab' ? 0.79 : 1.08;
+    contactPoint(rig, move, hand);
+    forward.set(0, 0, 1).applyQuaternion(rig.root.quaternion);
+    lateral.set(1, 0, 0).applyQuaternion(rig.root.quaternion);
+    if (sweep) tangent.copy(lateral).multiplyScalar(move === 'kick' ? 1 : -1);
+    else tangent.copy(up).multiplyScalar(high ? 1 : -1);
+    // A tapering crescent with parallel wisps, almost horizontal on a
+    // trip and crossing the full height of the body on the uppercut.
+    const tint = high ? aqua : lilac;
+    for (let j = 0; j < 3; j++) {
+      const r = radius * (1 - j * 0.1);
+      for (let i = 0; i <= 26; i++) {
+        const v = i / 26;
+        const a = (sweep ? 2.45 : 1.83) * v + j * 0.08;
+        const edge = sin(v * pi);
+        normal.copy(forward).multiplyScalar(cos(a)).addScaledVector(tangent, -sin(a));
+        offset.copy(hand).addScaledVector(forward, 0.12 - radius).addScaledVector(normal, r);
+        if (sweep) offset.y += (0.13 + 0.07 * j) * edge;
+        else offset.addScaledVector(lateral, (slice ? -1 : 1) * edge * (0.16 + 0.08 * j));
+        offset.y = max(0.035, offset.y);
+        const w = (j ? 0.036 : 0.18) * r * edge * (1 - 0.6 * v);
+        pair(!i, offset, normal, -w, 0, tint, 0, j === 1 ? goldEdge : hot, fade * edge);
+        if (i === 6 + 4 * j) glint(offset, 0.015, 0.102, tint, fade);
+      }
+    }
+    glint(hand, 0.029, 0.27, tint, fade);
+  }
+
+  // A corkscrew rises with the launch, while a low sweep skates
+  // outward over the tiles. Keep both anchored to the hit in world space.
+  function staffWake(p, high, finish, age) {
+    const u = age / (finish ? 15 : 9);
+    if (u < 0 || u >= 1) return;
+    const fade = 1 - ease(0.24, 1, u);
+    const travel = 1 - (1 - u) ** 2;
+    const reach = finish ? 1.64 : 1;
+    for (let j = 0; j < 3; j++) {
+      for (let i = 0; i <= 32; i++) {
+        const v = i / 32;
+        const q = (0.33 + 0.67 * travel) * v;
+        const a = j * tau / 3 + (high ? 4.65 * q : 1.86 * v) + travel;
+        const dy = high ? reach * (q * 1.72 + u * 0.65) - 0.55 : 0;
+        const radius = high ? 0.35 + 0.24 * reach * sin(q * pi) : reach * (0.38 + 1.15 * travel);
+        tangent.set(cos(a), 0, sin(a));
+        offset.copy(p).addScaledVector(tangent, radius);
+        offset.y = high ? max(0.04, p.y + dy) : 0.049 + 0.07 * sin(v * pi);
+        const width = sin(v * pi) * reach;
+        pair(!i, offset, tangent, -0.137 * width, 0, high ? aqua : lilac, 0, hot, fade * min(1, width));
+        if (i % 8 === 6) glint(offset, 0.023, 0.18 * reach, j ? goldEdge : hot, fade);
+      }
+    }
+    if (!finish || high) return;
+    // Fractured points kick up only at the actual landing, not the
+    // descending staff hit. They retract as the ring clears the victim.
+    for (let i = 0; i < 16; i++) {
+      const a = i * tau / 16;
+      tangent.set(cos(a), 0, sin(a));
+      lateral.crossVectors(up, tangent);
+      offset.copy(p).addScaledVector(tangent, 0.22 + travel * 0.68);
+      offset.y = 0.035;
+      const h = (0.33 + 0.75 * noise(i + 73)) * fade;
+      pair(true, offset, lateral, -0.11, 0.11, lilac, 0.22, aqua, 0.22);
+      offset.addScaledVector(tangent, 0.34).y += h * 0.42;
+      pair(false, offset, lateral, -0.055, 0.055, lilac, fade, hot, fade);
+      offset.addScaledVector(tangent, 0.56 * h).y += h * 0.58;
+      pair(false, offset, lateral, 0, 0, hot, fade);
+    }
+  }
+
+  // The cut lives in the plane of Whis's knife hand. Lead with the
+  // actual edge of the palm, then peel two progressively finer echoes
+  // away from its arc. Derive all three from pose time so hit-stop and
+  // rollback can resample the same frame without retaining a stale path.
+  function echoChops(f, rig, t) {
+    if (t < 3 || t > 14) return;
+    hand.set(0, -0.1, -0.045).applyMatrix4(rig.bones.handR.matrixWorld);
+    forward.set(0, 0, 1).applyQuaternion(rig.root.quaternion);
+    for (const reverse of [false, true]) {
+      const dt = t - (reverse ? 9 : 6);
+      const strength = ease(-3, -0.4, dt) * (1 - ease(0.1, 3.6, dt));
+      if (!strength) continue;
+      tangent.set(0.71, f.stage === 0 ? -0.71 : 0.71, 0).applyQuaternion(rig.root.quaternion);
+      if (reverse) tangent.negate();
+      lateral.crossVectors(forward, tangent).normalize();
+      for (let j = 0; j < 3; j++) {
+        const fade = strength * (j ? 0.54 - j * 0.11 : 1);
+        const tint = j === 2 ? lilac : j ? jade : aqua;
+        for (let i = 0; i <= 24; i++) {
+          const q = i / 24;
+          const a = 1.44 * q + 0.1 * j;
+          const arc = sin(pi * q);
+          offset
+            .copy(hand)
+            .addScaledVector(tangent, -sin(a) * (0.82 - 0.09 * j))
+            .addScaledVector(forward, (cos(a) - 1) * 0.78 + 0.12 - j * 0.05)
+            .addScaledVector(lateral, (reverse ? -1 : 1) * (0.038 + 0.097 * j) * arc);
+          normal.copy(forward).multiplyScalar(cos(a)).addScaledVector(tangent, -sin(a));
+          const w = (j ? 0.045 : 0.115) * arc * (1 - q * 0.65);
+          pair(!i, offset, normal, -w, w * 0.23, tint, 0, j ? tint : hot, arc * fade);
+        }
+      }
+      glint(hand, 0.021, 0.19, reverse ? jade : aqua, strength);
+    }
+  }
+
+  // An entrance that folds inward and a taller exit that opens on the
+  // far side. Keep the centres just behind the victim in camera space.
+  function rivalGates(e, from, to, age, directed) {
+    camera.getWorldDirection(forward);
+    for (const exit of [false, true]) {
+      const pole = exit ? -1 : 1;
+      const open = exit
+        ? ease(0.6, 3, age) * (1 - ease(6, e.life, age))
+        : (0.78 + 0.22 * ease(0, 1, age)) * (1 - ease(2, 9, age));
+      if (open < 0.01) continue;
+      const gate = take('staffGate', makeStaffGate);
+      const launch = directed && exit && (e.route === 'up' || e.route === 'down');
+      if (launch) {
+        // Mouth in the floor under a launcher, overhead on a drop.
+        const high = e.route === 'up';
+        gate.position.copy(to);
+        gate.position.y = high ? 0.045 : to.y + 0.72;
+        gate.rotation.x = high ? -pi / 2 : pi / 2;
+        gate.scale.setScalar(1.41 * sqrt(open));
+      } else {
+        gate.position.copy(exit ? to : from).addScaledVector(forward, 0.42);
+        gate.quaternion.copy(camera.quaternion);
+        gate.rotateY(pole * 0.43);
+        gate.rotateX(e.route === 'up' ? 0.24 : e.route === 'down' ? -0.24 : 0);
+        gate.scale.set(1.18 * open, 1.55 * sqrt(open), 1);
+      }
+      const uniforms = gate.material.uniforms;
+      uniforms.phase.value = 1.8 * age;
+      uniforms.polarity.value = pole;
+      uniforms.strength.value = (exit ? 0.69 : 0.88) * min(1, open * 2);
+      // Motes fall into the first mouth and stream out of the second.
+      for (let i = 0; i < 18; i++) {
+        const v = (i * 0.618 + age * 0.084) % 1;
+        const a = i * 2.4 + pole * 0.73 * v;
+        const d = exit ? v : 1 - v;
+        const radius = (0.49 + 0.42 * d) * open;
+        if (launch) offset.set(radius * cos(a), radius * sin(a), 1.77 * d);
+        else offset.set(radius * cos(a), 1.3 * radius * sin(a), 0.21 + 0.26 * d);
+        offset.applyQuaternion(gate.quaternion).add(gate.position);
+        const edge = launch && e.route === 'down' ? lilac : aqua;
+        glint(offset, 0.014, launch ? 0.22 : i % 4 ? 0.06 : 0.15, i % 4 ? edge : goldEdge, open * sin(v * pi));
+      }
+    }
+    // Three ticks of travel. A pair of thin light trails join the
+    // mouths above and below Whis without masking his hand.
+    const fade = 1 - ease(3, 7, age);
+    if (!fade) return;
+    span.subVectors(to, from).normalize();
+    normal.crossVectors(span, forward);
+    if (normal.lengthSq() < 0.01) normal.copy(up);
+    normal.normalize();
+    for (const sign of [-1, 1]) {
+      for (let i = 0; i <= 24; i++) {
+        const v = i / 24;
+        const q = v * ease(-1, 3, age);
+        const bow = sin(q * pi);
+        const w = 0.044 * sin(v * pi);
+        offset
+          .copy(from)
+          .lerp(to, q)
+          .addScaledVector(normal, sign * (0.23 + 0.53 * bow));
+        pair(!i, offset, normal, -w, w, aqua, 0, hot, fade * sin(v * pi));
+      }
+    }
+  }
+
+  // A single counterclockwise dial travels with the recorded hit pose.
+  // Clock ticks disappear into the fighter in the order the hits unwind.
+  function rivalRecall(e, from, to, age) {
+    const phase = ease(0, e.duration, age);
+    const fade = ease(-1, 2, age) * (1 - ease(e.duration, e.life, age));
+    const body = rigs[e.targetId].root;
+    if (!body.visible || fade < 0.01) return;
+    camera.getWorldDirection(forward);
+    if (age <= e.duration) centre.copy(body.position).addScaledVector(up, 99 / meter);
+    else centre.copy(to);
+    centre.addScaledVector(forward, 0.48);
+    const radius = (e.stage === 3 ? 1.12 : 0.97) * (0.77 + 0.23 * fade);
+    const dial = sigil(centre, radius, 2, 1.29 * phase, 0.96 * fade, 1, true);
+    if (dial) dial.rotateY(0.16 * e.dir);
+    for (let i = 0; i < 12; i++) {
+      const a = (i * pi) / 6 + phase * pi * 0.84;
+      const v = (i * 0.618 + phase * 1.8) % 1;
+      tangent.set(cos(a), sin(a), 0).applyQuaternion(camera.quaternion);
+      offset.copy(centre).addScaledVector(tangent, radius + 0.3 * (1 - v));
+      glint(offset, 0.016, i % 3 ? 0.084 : 0.17, i % 3 ? jade : goldEdge, sin(pi * v) * fade);
+    }
+
+    const path = e.path;
+    if (!path || path.length < 2) return;
+    // Sample in the simulation's own reverse order. Keep the trail
+    // along the lower edge of the pose, clear of the echoed bodies.
+    span.subVectors(to, from).normalize();
+    normal.crossVectors(span, forward);
+    if (normal.lengthSq() < 0.01) normal.copy(up);
+    normal.normalize();
+    if (normal.y > 0) normal.negate();
+    const head = phase * (path.length - 1);
+    function trace(q) {
+      const k = min(path.length - 2, Math.floor(q));
+      const a = path[k],
+        b = path[k + 1];
+      offset.set(lerp(a.x, b.x, q - k), lerp(a.y, b.y, q - k) + 99, lerp(a.z, b.z, q - k));
+      offset.divideScalar(meter).addScaledVector(normal, 0.44);
+    }
+    for (let i = 0; i <= 32; i++) {
+      const v = i / 32;
+      const arch = sin(v * pi);
+      trace(v * head);
+      pair(!i, offset, normal, -0.058 * arch, 0.012 * arch, jade, 0, hot, arch * fade);
+    }
+    for (let i = 1; i < 16; i++) {
+      const at = (i / 16) * (path.length - 1);
+      if (at >= head) break;
+      trace(at);
+      const alpha = fade * ease(at, at + 1, head);
+      const major = i % 4 === 0;
+      pair(true, offset, span, -0.008, 0.008, jade, alpha);
+      offset.addScaledVector(normal, major ? 0.14 : 0.067);
+      pair(false, offset, span, -0.004, 0.004, major ? goldEdge : hot, alpha);
+      if (major) glint(offset, 0.012, 0.06, goldEdge, alpha);
+    }
+  }
+
+  // Both gate mouths stay at the recorded positions, independent of the
+  // next attack or a camera turn. A rewind draws the same path as clock ticks.
+  function staffTransit(e, from, u, age) {
+    const to = new V(e.toX, e.toY, e.toZ).divideScalar(meter);
+    const recall = e.type === 'whisRecall';
+    const tint = recall ? jade : aqua;
+    const advance = rewindPhase(u);
+    const slope = e.route === 'up' ? 1 : e.route === 'down' ? -1 : 0;
+    camera.getWorldDirection(forward);
+    for (const exit of [false, true]) {
+      const open = exit ? ease(0, 0.18, u) * (1 - ease(0.51, 1, u)) : 1 - ease(0.13, 0.72, u);
+      if (open < 0.01) continue;
+      const pole = exit ? -1 : 1;
+      centre.copy(exit ? to : from).addScaledVector(forward, exit ? 0.49 : 0.04);
+      if (recall) {
+        const radius = (e.stage === 3 ? 1.04 : 0.75) * (exit ? 0.82 + 0.18 * advance : open);
+        const clock = sigil(centre, radius, 2, advance * 1.12, open * 0.89, 1, true);
+        if (clock) clock.rotateY(pole * 0.24);
+      } else {
+        const gate = take('staffGate', makeStaffGate);
+        gate.position.copy(centre);
+        gate.quaternion.copy(camera.quaternion);
+        gate.rotateY(pole * 0.69);
+        gate.rotateX(slope * 0.44);
+        gate.scale.set(1.12 * open, 1.32 * sqrt(open), 1);
+        const uniforms = gate.material.uniforms;
+        uniforms.phase.value = age;
+        uniforms.polarity.value = pole;
+        uniforms.strength.value = (exit ? 0.63 : 0.85) * min(1, open * 1.9);
+      }
+      glint(centre, 0.031, 0.48, tint, open);
+      orbitMotes(centre, 0.73, age * 2, 14, open, tint, recall);
+    }
+    span.subVectors(to, from);
+    const d = span.length();
+    if (d < 0.05) return;
+    span.normalize();
+    normal.crossVectors(span, forward);
+    if (normal.lengthSq() < 0.001) normal.copy(up);
+    normal.normalize();
+    lateral.crossVectors(span, normal).normalize();
+    const glow = 1 - ease(0.15, 0.76, u);
+    for (let j = 0; j < 3; j++) {
+      for (let i = 0; i <= 26; i++) {
+        const q = i / 26;
+        const a = j * 2.094 + q * 4.1 + age * 0.25;
+        const arch = sin(pi * q);
+        const w = (j ? 0.02 : 0.051) * arch;
+        offset.copy(from).lerp(to, q);
+        offset.y += arch * 0.23 * slope;
+        offset.addScaledVector(normal, (0.42 - 0.31 * q) * sin(a));
+        offset.addScaledVector(lateral, (0.42 - 0.31 * q) * cos(a));
+        pair(!i, offset, normal, -w, w, tint, 0, hot, arch * glow);
+        if (recall && !j && i % 2 === 0) {
+          tip.copy(from).lerp(to, q).addScaledVector(normal, 0.32);
+          glint(tip, 0.012, 0.095, goldEdge, arch * glow);
+        }
+      }
+    }
+  }
+
   function staffGate(f, rig, b, t) {
     const caught = f.mode === 'throw';
     const charge = caught
@@ -5557,11 +6113,13 @@ window.makeEffects3D = function (scene, camera, rigs) {
                 : launch
                   ? -0.17
                   : 0.013);
+    const drop = e.staffRoute === 'down';
+    const spike = e.attack === 'chain' && e.staffStage !== 1 && !e.slice;
     const palette =
-      guard || id === 1 ? 1 : id === 2 || id === 5 ? 2 : id === 3 || id === 4 ? 3 : cool ? 1 : 0;
+      guard || (id === 1 && !drop) ? 1 : drop || id === 2 || id === 5 ? 2 : id === 3 || id === 4 ? 3 : cool ? 1 : 0;
     const art = {
       style,
-      angle,
+      angle: e.staffRoute === 'up' ? spin - 1.23 : drop ? spin + (spike ? 1.18 : 0.04) : angle,
       launch,
       tint: ['#ffad15', '#52eaff', '#b28aff', '#ff5622'][palette],
       edge: ['#fff28b', '#d5ffff', '#f7e1ff', '#ffd45b'][palette],
@@ -5617,6 +6175,20 @@ window.makeEffects3D = function (scene, camera, rigs) {
       else dashWake(e, p, b, age);
       return;
     }
+    if (
+      b.spatialRecall &&
+      e.targetId != null &&
+      (e.type === 'whisPortal' || e.type === 'whisRecall')
+    ) {
+      // Sample active frames only. Generic hit-stop sparks deliberately
+      // continue animating, but a gate must not precede its passenger.
+      const age = e.t + (b.stop || b.rewind ? 0 : time - b.time);
+      if (age >= e.life) return;
+      const from = new V(e.x, e.y, e.z).divideScalar(meter);
+      const to = new V(e.toX, e.toY, e.toZ).divideScalar(meter);
+      if (e.type === 'whisPortal') return rivalGates(e, from, to, age, b.prismKit);
+      return rivalRecall(e, from, to, age);
+    }
     const elapsed = time - e.born;
     const rest = max(0, b.time - e.born - e.t);
     const total =
@@ -5630,6 +6202,18 @@ window.makeEffects3D = function (scene, camera, rigs) {
     if (e.type === 'majesticWake') return majestic(e, time, 9 * (1 - (1 - u) ** 3), u);
     const p = new V(e.fromX ?? e.x, e.fromY ?? e.y, e.fromZ ?? e.z).divideScalar(meter);
 
+    if (b.timeKit) {
+      if (e.type === 'prismPort') return; // Drawn by the prism material.
+      if (e.type === 'whisPortal' || e.type === 'whisRecall') return staffTransit(e, p, u, age);
+      if (e.type === 'prismHit') {
+        if (b.prismKit && e.blocked) return prismDeflect(e, p, u);
+        glint(p, 0.055, 0.74, hot, 1 - u);
+        orbitMotes(p, 0.17 + 0.61 * rewindPhase(u), age, 13, 1 - u, aqua, false);
+        return;
+      }
+    }
+    if (e.type === 'whisSlam' && b.prismKit && b.spatialRecall)
+      return staffWake(p, false, true, age);
     const cross = e.type === 'absorb' || e.type === 'unfold';
     if (cross || e.type === 'phase' || e.type === 'rift') {
       const pass = e.type === 'phase';
@@ -5720,13 +6304,13 @@ window.makeEffects3D = function (scene, camera, rigs) {
       }
       sprites.push({ kind: 'seal', p, u, seed: e.seed });
     } else if (e.type === 'shield' || e.type === 'dodge') {
-      if (e.type === 'shield' && elapsed < 6) {
+      if (e.type === 'shield' && !e.barrierHit && elapsed < 6) {
         centre.copy(p).y -= 125 / meter;
         divineShell(centre, 11 * (1 - elapsed / 6), time, 1);
       }
       deflect(e, p, u);
     } else if (e.type === 'rewind') {
-      timeReturn(p, u, time);
+      timeReturn(p, u, time, b.timeKit && e.mini);
     } else if (e.type === 'unseal') {
       unseal(p, u, age, e.size);
     } else if (e.type === 'beam') {
@@ -5773,7 +6357,16 @@ window.makeEffects3D = function (scene, camera, rigs) {
       }
       const attacker = b.p.find((f) => f.id === e.attackerId);
       // A ground burst has no attached attacker or move.
-      const move = attacker && attacker.mode === e.attack ? bladeMode(attacker) : e.attack;
+      const branch = b.prismKit && b.spatialRecall && e.staffRoute;
+      const move = branch
+        ? staffEdge(e.attack, branch, e.staffStage, e.slice)
+        : attacker && attacker.mode === e.attack ? bladeMode(attacker) : e.attack;
+      if (branch && e.size >= 1 && !b.staffRecall && !b.rewind) {
+        const high = branch === 'up';
+        const finish = e.staffStage === 3;
+        if (high ? finish || move === 'kick' : !finish && move === 'kick')
+          staffWake(p, high, finish, e.t + (b.stop ? 0 : time - b.time));
+      }
       const close =
         move &&
         !(e.attackerId === 2 && !['jab', 'kick', 'arc', 'wheel', 'air', 'brand'].includes(move)) &&
@@ -5790,7 +6383,9 @@ window.makeEffects3D = function (scene, camera, rigs) {
         attacker !== hiddenCaster &&
         elapsed < 6 &&
         attacker.mode === e.attack &&
-        (!['barrage', 'dance'].includes(e.attack) || e.slice === attacker.slice)
+        (!['barrage', 'dance'].includes(e.attack) || e.slice === attacker.slice) &&
+        (!branch || e.attack !== 'chain' ||
+          (e.slice === attacker.slice && e.staffStage === attacker.stage))
       ) {
         contactPoint(rigs[attacker.id], move, tip);
         if (!attacker.id && (move === 'super' || (move === 'finish' && e.attack === 'barrage')))
@@ -5859,15 +6454,169 @@ window.makeEffects3D = function (scene, camera, rigs) {
       }
     } else if (e.type === 'break') sprites.push({ kind: 'break', p, u });
   }
+  // Sample the staged rigs, never the live hitbox or a previous render.
+  // This lets the camera slow or skip frames without breaking weapon trails.
+  const finishColors = [goldEdge, jade, lilac, garnet, brass, lilac];
+  function finisherArt(shot) {
+    const { attacker: id, target, age: t, x, z } = shot;
+    const rig = rigs[id], victim = rigs[target];
+    const axis = new V(x, 0, z), across = new V(z, 0, -x);
+    const contact = new V(0, 0.12, 0).applyMatrix4(victim.bones.chest.matrixWorld)
+      .addScaledVector(axis, -0.18);
+    const tool = id === 1 || id === 5 ? rig.staff : id === 2 ? rig.sword : null;
+    const origin = tool
+      ? new V(0, id === 2 ? 0.7 : 0.98, 0).applyMatrix4(tool.matrixWorld)
+      : new V(0, -0.074, 0.03).applyMatrix4(rig.bones.handR.matrixWorld);
+    const blow = t - 22;
+    const draw = ease(0, 10, t);
+    const burst = ease(18, 22, t) * (1 - ease(22, 29, t));
+    const release = ease(21, 36, t);
+    const fade = draw * (1 - ease(30, shot.duration, t));
+    const tint = finishColors[id];
+    const p = new V(), v = new V();
+    if (!id) origin.addScaledVector(axis, 0.09);
+    origin.lerp(contact, ease(19, 22, t));
+    if (id === 0) {
+      // A tight blue core pulls gold ribbons in its wake. At impact the
+      // spiral opens into an outward pressure wave through the opponent.
+      const size = (0.056 + 0.095 * draw + 0.06 * burst) * (1 - ease(23, 32, t));
+      launchOrb(origin, size, t * 1.6, false, fade, true, false, 0.65 * burst);
+      const power = ease(8, 17, t) * (1 - ease(24, 34, t));
+      for (let j = 0; j < 3; j++) {
+        for (let i = 0; i <= 40; i++) {
+          const u = i / 40, a = j * tau / 3 + 0.23 * t - u * 4.9;
+          v.copy(across).multiplyScalar(cos(a)).addScaledVector(up, sin(a));
+          p.copy(origin).addScaledVector(v, 0.13 + 0.41 * u + release)
+            .addScaledVector(axis, u * (-1.72 + 2.86 * release));
+          const w = sin(pi * u) * power;
+          pair(!i, p, v, -0.053 * w, 0.009 * w, goldEdge, 0.28 * w, hot, w);
+        }
+      }
+      pulseRing(contact, axis, blow * 0.72, 1.4, 0.86);
+      pulseRing(contact, axis, (blow - 3) * 0.65, 3.1, 0.61, brushBlue, aqua);
+    } else if (id === 1) {
+      // At the strike the second hand reverses. Twelve hour marks peel
+      // off the clock in sequence and drift up through the recoil.
+      const phase = 0.021 * t - 0.061 * max(0, blow);
+      sigil(origin, 0.24 + 0.65 * ease(14, 23, t) + 0.28 * release, 2, phase, fade, burst, true);
+      orbitMotes(origin, 0.29 + release, t, 12, fade, aqua, false);
+      for (let j = 0; j < 12; j++) {
+        const drift = ease(21 + j * 0.39, 41, t), a = j * tau / 12 - phase + drift;
+        v.set(cos(a), sin(a), 0).applyQuaternion(camera.quaternion);
+        p.copy(origin).addScaledVector(v, 0.8 + drift * 0.54).addScaledVector(up, drift * drift);
+        glint(p, 0.018, j % 3 ? 0.082 : 0.15, j % 3 ? jade : lemon, fade * ease(17, 23, t));
+      }
+    } else if (id === 2) {
+      // The black flame follows the curve of the lightning cut, then
+      // breaks into individual tongues instead of tracking the sword back.
+      lightning(origin, 0.28 + 1.05 * burst, t, fade, 7);
+      const cut = ease(16, 24, t);
+      if (cut > 0) {
+        for (let i = 0; i <= 44; i++) {
+          const u = i / 44, a = (u * cut - 0.5) * 2.7;
+          v.copy(axis).multiplyScalar(cos(a)).addScaledVector(up, -sin(a));
+          p.copy(contact).addScaledVector(axis, -1.18).addScaledVector(v, 1.18 + release * 0.42)
+            .addScaledVector(across, a * 0.47);
+          const w = sin(pi * u) * fade * cut;
+          pair(!i, p, v, -0.13 * w, 0.024 * w, iris, 0.35 * w, hot, w);
+          ink.edge(p, v, 0.052 * w, u, 0.46, fade);
+        }
+      }
+      if (blow >= 0) blackFlameBurst(contact, 0.48, blow / 21, t);
+    } else if (id === 3) {
+      // Falling quills gather into a fist, then a flock tears free.
+      for (let j = 0; j < 15; j++) {
+        const a = j * 2.4 + t * 0.086, r = 0.11 + 0.46 * (1 - ease(7, 21, t)) + 1.3 * release;
+        p.copy(origin).addScaledVector(axis, cos(a) * r).addScaledVector(across, sin(a) * r)
+          .addScaledVector(up, r * (1 - j / 7) + release * 0.45);
+        feather(p, a + t * 0.093, 0.08 + noise(j) * 0.09, fade);
+      }
+      for (let j = 0; j < 10; j++) {
+        const flight = max(0, blow + 1 - j * 0.39);
+        if (!flight) continue;
+        const a = j * 2.4 + flight * 0.042;
+        v.copy(axis).multiplyScalar(cos(a)).addScaledVector(across, sin(a))
+          .addScaledVector(up, 0.7 - 0.13 * j).normalize();
+        p.copy(contact).addScaledVector(axis, -release * 0.95)
+          .addScaledVector(v, flight * (0.107 + 0.063 * noise(j + 36)))
+          .addScaledVector(up, 0.002 * flight * flight);
+        crow(p, v, 0.48 * ease(0, 4, flight), 0.43 * flight + j, fade);
+      }
+    } else if (id === 4) {
+      // A helix of alternating metal links unspools from Kamui and is
+      // drawn back through the shrinking aperture.
+      aperture(origin, 0.24 + 0.71 * ease(12, 22, t) - 0.66 * release, t * 0.26, fade);
+      const span = ease(9, 20, t) * (1 - ease(24, 38, t));
+      if (span > 0) {
+        const links = bindingLinks();
+        links.count = Math.ceil(64 * span);
+        for (let j = 0; j <= links.count; j++) {
+          const u = j / 64, a = u * tau * 1.41 - t * 0.24;
+          const r = 0.06 + 0.72 * u;
+          tip.copy(origin).addScaledVector(across, r * cos(a)).addScaledVector(up, r * sin(a))
+            .addScaledVector(axis, -u * 0.83);
+          if (!j) point.copy(tip);
+          else placeLink(links, j - 1);
+          if (j % 9 === 5) glint(tip, 0.009, 0.078, silver, fade);
+        }
+        links.instanceMatrix.needsUpdate = true;
+      }
+    } else {
+      // Truth-seeking orbs collapse along six curved paths just before
+      // the staff lands. Dust and shards lift in the gravitational wake.
+      const gather = ease(4, 22, t);
+      const restore = ease(32, 43, t);
+      for (const [j, source] of (rig.orbs?.children ?? []).entries()) {
+        if (gather === 1 && !restore) break;
+        const orb = take('staff orb', () => new T.Mesh(source.geometry, source.material));
+        orb.position.setFromMatrixPosition(source.matrixWorld);
+        orb.scale.setScalar(sqrt(1 - gather + restore));
+        if (!restore) {
+          const a = j * tau / 6 + 2.3 * gather;
+          const r = 0.69 * sin(pi * gather);
+          orb.position.lerp(origin, gather).addScaledVector(across, r * cos(a))
+            .addScaledVector(up, r * sin(a));
+          glint(orb.position, 0.013, 0.115, lilac, r);
+        }
+      }
+      if (blow >= 0) {
+        pulseRing(contact, axis, blow * 0.54, 3.2, 1.27, iris, lilac);
+        pulseRing(contact, up, blow * 0.7, 1.6, 1.73, iris, lilac);
+        for (let j = 0; j < 12; j++) {
+          const a = j * 2.4, r = 0.38 + release * (0.53 + noise(j + 12));
+          p.copy(contact).addScaledVector(axis, r * cos(a)).addScaledVector(across, r * sin(a));
+          p.y = 0.025 + release * (0.22 + noise(j + 8));
+          satellite(j, p, 0.083 * (0.3 + noise(j)) * release, t, fade);
+        }
+      }
+    }
+    glint(origin, 0.015 + burst * 0.051, 0.19 + burst * 0.77, tint, fade);
+    spark.position.copy(origin);
+    spark.color.copy(tint);
+    spark.intensity = 0.47 * fade + 1.92 * burst;
+    sprites.push({ kind: 'light', p: origin, color: '#' + tint.getHexString(),
+      size: 0.42 + 0.66 * burst, alpha: 0.37 * fade + 0.47 * burst });
+  }
   const showDragon = window.makeKirin?.(scene, rigs, camera);
   const showGuardian = window.makeSusanoo?.(scene, rigs, camera);
   function update(b, time, action = b) {
-    showGuardian?.(b, time);
-    showDragon?.(b, time);
+    const sceneView = b.finale ? { p: b.p, portrait: true } : b;
+    showGuardian?.(sceneView, time);
+    showDragon?.(sceneView, time);
     spark.intensity = light.intensity = 0;
     vertices = indices = 0;
     sprites.length = 0;
     for (const pool of pools.values()) pool.index = 0;
+    if (b.finale) {
+      for (const f of b.p) sweeps.delete(f);
+      finisherArt(b.finale);
+    } else combatArt(b, time, action);
+    ink.finish(b.finale?.age ?? time);
+    commitStrips();
+    for (const { items, index } of pools.values())
+      for (let i = index; i < items.length; i++) items[i].visible = false;
+  }
+  function combatArt(b, time, action) {
     // Darken the far scenery only. This plane always stays behind the
     // characters, even on a reverse angle, so no mask or cutout is needed.
     if (b.cut || b.impactSide) {
@@ -5923,6 +6672,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
     if (!b.cut && !privateScene) {
       if (b.mirror && rigs.mirror?.root.visible) mirrorFeathers(b.mirror, time);
       if (b.rewind) rewindTrail(b.rewind, b.stop ? 0 : time - b.time);
+      if (b.timeKit && b.prism && b.phantomAge == null && !(b.solo && b.realm))
+        divinePrism(b, time);
       for (const zone of b.zones) flameField(zone, time);
       const fooled = b.p.find((f) => f.id === 0 && f.falseSecurity > 0 && b.seesDeception(f));
       let blades = b.anchors;
@@ -5950,10 +6701,6 @@ window.makeEffects3D = function (scene, camera, rigs) {
         impact(e, time, b, hiddenCaster);
       }
     }
-    ink.finish(time);
-    commitStrips();
-    for (const { items, index } of pools.values())
-      for (let i = index; i < items.length; i++) items[i].visible = false;
   }
   function project(p) {
     point.copy(p).applyMatrix4(camera.matrixWorldInverse);
@@ -6822,13 +7569,13 @@ window.makeEffects3D = function (scene, camera, rigs) {
 
   function overlay(b, time) {
     const target = b.p[b.localSeat ?? 0];
-    if (target.illusion && !b.cut && !b.ending && b.kind !== 1) {
+    if (!b.finale && target.illusion && !b.cut && !b.ending && b.kind !== 1) {
       const age = ILLUSION_TICKS - target.illusion;
       const fade = ease(0, 11, age) * ease(0, 24, target.illusion);
       paintEye(640, 164 + 6 * sin(age * 0.06), 62 + 67 * (1 - ease(0, 27, age)), age, fade * 0.4);
       txt('Genjutsu', 640, 631, 32, '#ffcdee', 'center', brushTitle, 6, 0.03);
     }
-    if (b.phantomAge != null) {
+    if (!b.finale && b.phantomAge != null) {
       const t = b.phantomAge;
       rays(0.68 * ease(1, 13, t) * (1 - ease(17, 25, t)), time);
       // A brief cool wash covers the cut back to the real fighter positions.
@@ -6840,7 +7587,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
         c.restore();
       }
     }
-    if (!captiveView(b) && (b.cut || b.stop || b.p.some((f) => f.hidden))) {
+    if (!b.finale && !captiveView(b) && (b.cut || b.stop || b.p.some((f) => f.hidden))) {
       const force = b.cut ? 0.51 * sin((pi * b.cut) / 38) : b.stop ? min(1, b.stop * 0.16) : 0.67;
       rays(b.p.some((f) => f.mode === 'dance' && f.hidden) ? force * 0.54 : force, time);
     }
@@ -6866,7 +7613,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
       else if (kind === 'light') {
         glow(x, y, size * k, color, piece.alpha);
       } else if (kind === 'vortex') {
-        orbLight(piece, pos, time, b);
+        orbLight(piece, pos, b.finale?.age ?? time, b);
       } else if (kind === 'detonate') {
         detonate(piece, pos);
       } else if (kind === 'charge') {
@@ -6920,6 +7667,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
         txt('Guard Break!', x, y - 44 * u, 29, gold, 'center', display, 5, 0.13);
       }
     }
+    if (b.finale) return;
     const blade = typeof kunaiPreview === 'function' && kunaiPreview(b);
     if (blade) warpMarker(blade, b, time);
     if (b.flash > 0.004 && !captiveView(b))

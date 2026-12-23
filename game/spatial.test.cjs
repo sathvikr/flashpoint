@@ -79,7 +79,8 @@ for (const seat of [0, 1]) {
     const { game, actor, target, tick } = duel(seat, 2, 710, 1);
     target.barrier = 60;
     tick([8]);
-    for (let i = 0; i < 60 && target.barrier; i++) tick();
+    for (let i = 0; i < 60 && game.shots[0]?.owner !== target; i++) tick();
+    assert.ok(target.barrier > 0 && target.barrier < 60);
     assert.equal(game.shots.length, 1);
     const [orb] = game.shots;
     assert.equal(orb.owner, target);

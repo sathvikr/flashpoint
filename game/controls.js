@@ -82,6 +82,7 @@ class FightControls {
     mirrorUpdate = true,
     guardKit = true,
     comboDash = true,
+    chronos = true,
   ) {
     const index = this.bindings.indexOf(code);
     if (index < 0) return;
@@ -130,7 +131,7 @@ class FightControls {
     // A new direction while blocking is distinct from blocking mid-walk.
     // The direction can still be the modifier for a same-frame swap or grab.
     if (guardKit && edge && this.held & 1024) {
-      if (index < 4 && (fighter === 0 || fighter === 2 || fighter === 5) && actor.mode !== 'hit')
+      if (index < 4 && guardDashFighter(fighter, chronos) && actor.mode !== 'hit')
         this.guardStep = true;
       // Obito can start with J, then hold E to phase the ongoing string.
       if (index === 4 && !(fighter === 4 && actor.move)) {
@@ -167,7 +168,7 @@ class FightControls {
     }
     if (
       typeof actor === 'object' &&
-      (((!fighter || fighter === 4 || fighter === 5) &&
+      (((!fighter || (chronos && fighter === 1) || fighter === 4 || fighter === 5) &&
         actor.mode === 'hit' &&
         actor.hp > 0 &&
         !actor.tsuku) ||

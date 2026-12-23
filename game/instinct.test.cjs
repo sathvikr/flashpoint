@@ -262,6 +262,7 @@ for (const legacy of [false, true]) {
 
 test('Absorbing, missing at a distance and marking cannot fill or spend the counter', () => {
   const { game, w, attacker, tick, wait } = duel();
+  game.chronos = false; // Legacy shield interactions.
   w.instinctHits = 6;
   tick('shot');
   wait(() => w.mark);

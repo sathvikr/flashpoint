@@ -97,10 +97,13 @@ const practice = {
   timeline() {
     const actor = battle.p[0];
     const mode = actor.mode;
-    const move = mode === 'grab' ? [GRAB_CONTACT, GRAB_CONTACT, GRAB_END] : actor.move;
+    const timeMove = actor.id === 1 && battle.timeKit;
+    const playback = timeMove && battle.rewind;
+    const move = mode === 'grab' ? [GRAB_CONTACT, GRAB_CONTACT, GRAB_END] :
+      timeMove && mode === 'fan' ? [PRISM_SPAWN, PRISM_SPAWN, actor.move[2]] : actor.move;
     const caught = mode === 'caught' || mode === 'throw';
     const frames =
-      move?.[2] ??
+      playback?.duration ?? move?.[2] ??
       (caught
         ? THROW_TICKS
         : mode === 'tired'
@@ -110,8 +113,9 @@ const practice = {
               ? ARC_TICKS
               : GUARD_DASH_TICKS
             : 0);
-    const action =
-      actor.id === 5 &&
+    const action = timeMove
+      ? { fan: 'Prism Cage', step: 'Reprise', nova: 'Do-Over' }[mode]
+      : actor.id === 5 &&
       {
         fan: 'Limbo',
         step: 'Shift',
@@ -134,6 +138,8 @@ const practice = {
     if (actor.phaseTicks) phase = 'Kamui  /  no contact';
     else if (battle.cut) phase = 'Windup';
     else if (battle.stop) phase = 'Hit stop';
+    else if (playback) phase = 'Rewinding';
+    else if (timeMove && mode === 'fan' && battle.prism) phase = 'Cage active';
     else if (mode === 'tired') phase = 'Recovery';
     else if (mode === 'guardDash') phase = 'Guarded';
     else if (actor.chakraRush) phase = '10 ' + meterName(actor.id);
@@ -157,7 +163,7 @@ const practice = {
     if (frames) {
       rect(-13, 14, 147, 6, '#4e587a');
       const w = 147 / frames;
-      if (move) {
+      if (move && !playback) {
         for (const strike of actor.meteors ? meteorMoves : [move])
           rect(-13 + strike[0] * w, 14, (strike[1] - strike[0] + 1) * w, 6, '#ffad35');
       }

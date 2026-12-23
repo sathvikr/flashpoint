@@ -644,9 +644,11 @@ function duelMeters(b, f, pulse, veil, privateView) {
         : eyeMeter
           ? 1 - f.eyeCD / 360
           : shield
-            ? f.barrier > 0
-              ? f.barrier / 120
-              : 1 - (f.barrierCD || 0) / 360
+            ? b.timeKit
+              ? b.prism ? b.prism.life / PRISM_DURATION : f.energy / REPRISE_COST
+              : f.barrier > 0
+                ? f.barrier / 120
+                : 1 - (f.barrierCD || 0) / 360
             : 1 - f.guard / 60,
       0,
       1,
@@ -655,7 +657,7 @@ function duelMeters(b, f, pulse, veil, privateView) {
       ? ['#ffd1a8', '#ff6b4c', '#bd002d']
       : !shield
         ? ['#ffea83', '#ff9d27', '#ec5614']
-        : f.barrier > 0
+        : f.barrier > 0 || b.prism
           ? ['#fffefb', '#89fbff', '#17cfeb']
           : ['#e5dcff', '#bb8bff', '#7c4ff2'];
     duelRibbon(86, 71, 134, 10, 8, black);
@@ -1212,7 +1214,7 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
         ? `REWIND  ${rewindCost} KI`
         : `REWIND  ${Math.floor(f.energy)}/${rewindCost}`;
     icon = rewind ? '#f6dcff' : '#c2b5dd';
-    const dodging = !f.suppressed && (f.mode === 'guard' || f.dodge > 0);
+    const dodging = !f.suppressed && (guarding(f) || f.dodge > 0);
     const live = f.barrier > 0;
     const waiting = !live && f.barrierCD > 0;
     label =
@@ -1227,6 +1229,14 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
               : 'BARRIER';
     accent = dodging || live ? '#e3ffff' : waiting ? mutedInk : colors[1];
     amount = live ? f.barrier / 120 : waiting ? 1 - f.barrierCD / 360 : 1;
+    if (b.timeKit) {
+      const healing = b.recoverable(b.p[index], true);
+      const available = healing > 0 && f.energy >= REPRISE_COST;
+      if (!dodging && !(f.suppressed && guarding(f)))
+        label = !available && b.prism ? 'CAGE ' + Math.ceil(b.prism.life / 60) + 's' : 'REPRISE';
+      amount = b.prism ? b.prism.life / PRISM_DURATION : Math.min(1, f.energy / REPRISE_COST);
+      accent = dodging || available ? '#e3ffff' : b.prism ? colors[1] : mutedInk;
+    }
     c.translate(-75, -1);
     c.rotate(0.19);
     // A double diamond hourglass echoes the markings on Whis's robe.
@@ -1247,7 +1257,7 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
     }
     duelRibbon(371, 30, 81, 3, 3, '#393643');
     duelRibbon(371, 30, 81 * amount, 3, 3, '#82eeff');
-    if (f.barrier || f.dodge) glow(410, 22, 52, colors[f.id], 0.21 + 0.18 * pulse, 12);
+    if (b.prism || f.barrier || f.dodge) glow(410, 22, 52, colors[f.id], 0.21 + 0.18 * pulse, 12);
   } else if (stamp) {
     // Keep the seal visible until Temporal Do-Over clears it or the round ends.
     if (markedAction) duelInk(407, 12, 100, 23, '#0a0b13ee', 51);
@@ -1464,7 +1474,10 @@ function duelSide(b, f, index, pulse) {
     duelTechnique(b, perceived, index, side, pulse, combo, controls);
     escape =
       f.id === 1
-        ? !f.barrier && !f.barrierCD
+        ? b.timeKit
+          ? !b.rewind && !b.ending && f.hp && f.energy >= REPRISE_COST &&
+            !f.tsuku && !f.mindPause && !vanished(rival) && !rival.veil && b.recoverable(f, true) > 0
+          : !f.barrier && !f.barrierCD
         : !f.suppressed && (perceived.extraBlades || b.anchors.some((blade) => blade.owner === f));
   }
   const groundSeal =
@@ -1589,6 +1602,8 @@ function duelSide(b, f, index, pulse) {
     shown.energy >= PUSH_COST
   )
     duelCommand(f, side, ['S+U', '↓+4', '↓+X'][controls], 'PUSH');
+  else if (b.timeKit && f.id === 1 && controls !== null && escape)
+    duelCommand(f, side, ['S+U', '↓+4', '↓+X'][controls], 'REPRISE');
   else if (combo && controls !== null && escape)
     duelEscapePrompt(f, controls, side, !b.raijinRoutes || (rival.mark && !f.dance));
   else if (!b.ending && (rival.id === 3 || rival.id === 5) && b.piercesGenjutsu(f)) {

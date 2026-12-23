@@ -333,6 +333,9 @@ test('Whis shows both players the next automatic counter without hiding his othe
     assert.match(labels(), /COUNTER +2\/7/);
     rival.instinctDown = true;
     for (const viewer of [seat, owner]) assert.match(labels(viewer), /COUNTER +2\/7/);
+    assert.match(labels(), /REPRISE/);
+    assert.doesNotMatch(labels(), /BARRIER/);
+    b.chronos = false;
     b.balance318 = false;
     assert.match(labels(), /COUNTER +2\/5/);
     b.duelUpdate = false;

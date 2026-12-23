@@ -190,6 +190,7 @@ test('legacy rooms: Sasuke swaps and genjutsu replay against Whis in either seat
     const result = play(
       sasuke ? 1 : 2,
       (b) => {
+        b.chronos = false;
         b.stormKit = false; // Replay the original Sasuke controls.
         b.genjutsuKit = false;
         b.intro = 0;
@@ -1849,4 +1850,65 @@ for (const seat of [0, 1]) {
       assert.equal(battle.planetAge, null);
     });
   }
+}
+
+for (const whis of [0, 1]) {
+  test('P' + (whis + 1) + ' Whis reverses hit-stop, cages and folds space under packet delays', () => {
+    const seen = new Set();
+    const { rewinds } = play(
+      whis ? 0 : 1,
+      (b) => {
+        b.intro = 0;
+        b.clock = 290;
+        b.score = [1, 1];
+        b.p[0].x = -65;
+        b.p[1].x = 65;
+        b.p[whis].energy = 100;
+      },
+      (seat, t) => {
+        if (seat !== whis) return { press: [4, 17, 30].includes(t) ? 'jab' : '' };
+        if (t === 35) return { press: 'step' };
+        if (t === 55) return { press: 'fan' };
+        if (t === 100) return { press: 'guardDash', guard: true, dir: 1, walk: true };
+        if (t >= 126 && t <= 217 && (t - 126) % 13 === 0) return { press: 'heavy' };
+        return {};
+      },
+      whis ? 1 : 0,
+      (b) => {
+        if (b.rewind?.mini) seen.add('reprise');
+        if (b.prism) seen.add('cage');
+        if (b.p[whis].mode === 'guardDash') seen.add('dash');
+        if (b.fx.some((e) => e.type === 'whisRecall')) seen.add('recall');
+        if (b.staffRecall?.t === 8) seen.add('playback');
+        if (b.p[whis].combo === 11) seen.add('slam');
+      },
+    );
+    assert.equal(rewinds, 1);
+    assert.deepEqual([...seen], ['reprise', 'cage', 'dash', 'recall', 'playback', 'slam']);
+  });
+}
+
+for (const whis of [0, 1]) {
+  test('P' + (whis + 1) + ' one-way cage, return fire and teleport out survive delayed inputs', () => {
+    const seen = new Set();
+    play(whis ? 0 : 1, (b) => {
+      b.intro = 0;
+      b.clock = 236;
+      b.score = [1, 1];
+      b.p[whis].x = 800;
+      b.p[1 - whis].x = 0;
+      b.anchors.push({ x: -940, z: 260, owner: b.p[1 - whis], life: 900 });
+      b.orient();
+    }, (seat, n) => {
+      if (seat === whis) return { press: n === 2 ? 'fan' : n === 44 ? 'shot' : '' };
+      return { press: n === 20 ? 'shot' : n === 114 ? 'step' : '' };
+    }, whis ? 1 : 0, (b) => {
+      if (b.fx.some((fx) => fx.blocked)) seen.add('blocked');
+      if (b.fx.some((fx) => fx.type === 'prismPort')) seen.add('port');
+      if (b.p[1 - whis].hp < 100) seen.add('hit');
+      if (b.prism?.outside) seen.add('warped');
+      assert.equal(b.p[whis].hp, 100);
+    });
+    assert.deepEqual([...seen], ['blocked', 'port', 'hit', 'warped']);
+  });
 }

@@ -5,8 +5,11 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const vm = require('node:vm');
-const source = readFileSync(join(__dirname, 'battle.js'), 'utf8');
-const Battle = vm.runInNewContext(source + '\nBattle', { Sound: { play() {} } });
+const { Battle, FightControls, keys } = vm.runInNewContext(
+  ['battle.js', 'controls.js'].map((file) => readFileSync(join(__dirname, file), 'utf8')).join('\n') +
+    '\n;({ Battle, FightControls, keys })',
+  { Sound: { play() {} } },
+);
 
 function duel(seat, gap = 120) {
   const game = new Battle(1, seat, 1, true);
@@ -162,13 +165,50 @@ for (const seat of [0, 1]) {
     }
   });
 
+  test(player + '3.36 S+U in hit-stop covers the next two strikes and lets Whis counter', () => {
+    const { game, m, w, tick, until } = duel(seat);
+    game.chronos = false;
+    const pad = new FightControls(keys[1 - seat]);
+    tick('jab');
+    until(() => game.stop > 0);
+    assert.ok(w.stun > 0);
+    const hp = w.hp;
+    // Tap and release Down + Shot during hit-stop, once, on the actual keyboard map.
+    for (const index of [3, 7]) pad.down(keys[1 - seat][index], w);
+    for (const index of [7, 3]) pad.up(keys[1 - seat][index]);
+    const cast = pad.read();
+    assert.equal(cast.press, 'step');
+    game.tick(seat ? [cast, {}] : [{}, cast]);
+    until(() => !game.stop);
+    tick();
+    assert.equal(w.barrier, 120);
+    assert.equal(w.stun, 0);
+    assert.equal(m.combo, 0);
+    // Minato keeps tapping J. Whis takes his turn after the kick and cross.
+    const blocked = new Set();
+    for (let frame = 1; frame <= 27; frame++) {
+      tick(frame % 12 === 3 ? 'jab' : '', frame === 25 ? 'jab' : '');
+      for (const fx of game.fx) if (fx.type === 'shield') blocked.add(fx);
+      assert.equal(w.hp, hp);
+      assert.equal(w.stun, 0);
+      assert.equal(w.barrier, 120 - frame);
+    }
+    assert.ok(blocked.size >= 2);
+    assert.equal(w.mode, 'jab');
+    until(() => m.stun > 0);
+    assert.equal(w.hp, hp);
+    assert.ok(w.barrier > 0);
+  });
+
   for (const legacy of [false, true]) {
     const behavior = legacy
       ? '3.34 rooms still require Whis to wait six seconds between barriers'
-      : 'Whis can break hitstun again as soon as another hit gets through';
+      : '3.35 rooms let Whis break hitstun again after a one-hit shield';
     test(player + behavior, () => {
       const { tick, until, cancel, game, m, w } = duel(seat);
-      if (legacy) game.instantBarrier = false;
+      game.chronos = false;
+      game.fullBarrier = false;
+      game.instantBarrier = !legacy;
       tick('jab');
       until(() => game.stop > 0);
       assert.ok(w.stun > 0);
@@ -200,8 +240,9 @@ for (const seat of [0, 1]) {
     });
   }
 
-  test(player + 'Whis can shield during his opening hit without losing the buffered kick', () => {
+  test(player + '3.36 Whis can shield on the opening hit without losing the buffered kick', () => {
     const { game, tick, w, until, cancel } = duel(seat);
+    game.chronos = false;
     tick('', 'jab');
     tick('', 'jab');
     until(() => w.combo === 1);
@@ -216,9 +257,10 @@ for (const seat of [0, 1]) {
     assert.ok(w.barrier > 0);
   });
 
-  test(player + 'heavy knockdowns forbid both escapes', () => {
+  test(player + '3.36 heavy knockdowns forbid both escapes', () => {
     for (const downed of ['minato', 'whis']) {
       const { game, m, w, tick, until, cancel } = planted(seat);
+      game.chronos = false;
       const minatoDown = downed === 'minato';
       const victim = minatoDown ? m : w;
       tick(minatoDown ? '' : 'heavy', minatoDown ? 'heavy' : '');

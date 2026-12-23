@@ -19,6 +19,9 @@ const GUARD_DASH_TICKS = 14,
 const grabReach = (id, sixPaths = false) =>
   sixPaths && id === 5 ? 630 : sixPaths && id === 4 ? 370 : id === 0 ? 295 : 204;
 const guarding = (f) => f.mode === 'guard' || f.mode === 'guardDash';
+// Input, simulation and the online packet validator must agree on every seat.
+const guardDashFighter = (id, chronos) =>
+  id === 0 || (id === 1 && chronos) || id === 2 || id === 5;
 // Camera cuts, poses and the name brush share the same simulation clock.
 const ENTRANCE_TICKS = 29;
 function openingSeat(b) {
@@ -83,6 +86,15 @@ const SPECIAL_STARTUP_INV = 14;
 const danceTiming = [9, 10, 19, 217, 2, 0];
 const REWIND_TICKS = 3 * 60,
   REWIND_DURATION = 24;
+const REPRISE_TICKS = 48,
+  REPRISE_COST = 15,
+  PRISM_COST = 15,
+  PRISM_SPAWN = 9,
+  PRISM_DURATION = 180;
+const prismNormals = [
+  [1, 0], [0.5, Math.sqrt(3) / 2], [-0.5, Math.sqrt(3) / 2],
+  [-1, 0], [-0.5, -Math.sqrt(3) / 2], [0.5, -Math.sqrt(3) / 2],
+];
 const SWAP_COST = 5,
   SWAP_COOLDOWN = 90,
   ILLUSION_TICKS = 180;
@@ -279,6 +291,7 @@ const outOfReach = (f) => !!(f.phaseTicks || f.riftEscape);
 // on W+O, so map only his three actual I moves back to their slots.
 const sasukeSlots = { inferno: 'super', susanoo: 'barrage', prison: 'nova' };
 function costOf(id, key, battle) {
+  if (id === 1 && battle?.timeKit && key === 'fan') return PRISM_COST;
   const slot = id === 2 ? sasukeSlots[key] : key === 'absorb' ? 'barrage' : key;
   const price = battle?.specialTiers && battle.stormKit ? SPECIAL_COST[slot] : undefined;
   if (id === 4) {
@@ -310,7 +323,7 @@ const kits = [
   },
   {
     ...extensions,
-    // Whis advances with his staff. His barrier and rewind have no hitbox.
+    // Whis advances with his staff. The two rewinds have no hitbox.
     cross: [7, 10, 24, 236, 6, 6],
     finish: [9, 12, 32, 251, 10, 6],
     step: [1, 1, 19, 0, 0, 0],
@@ -520,6 +533,8 @@ class Actor {
     }
     if (this.mode === 'guardDash') delete this.stepLane;
     this.mode = m;
+    if (this.rewound) delete this.rewound;
+    if (this.staffGate) delete this.staffGate;
     if (this.id === 4) this.feint = false;
     if (this.nearUntil) delete this.nearUntil;
     if (!keepTravel && !['run', 'guard', 'idle', 'jump'].includes(m)) {
@@ -530,6 +545,7 @@ class Actor {
       this.stage = 0;
       this.route = '';
       this.finisher = false;
+      if (this.recallPoint) delete this.recallPoint;
     }
     this.t = 0;
     this.used = false;
@@ -706,6 +722,11 @@ class Battle {
     this.specialTiers = true;
     this.spatialKit = true;
     this.instantBarrier = true;
+    this.fullBarrier = true;
+    this.chronos = true;
+    this.foldKit = true;
+    this.prismKit = true;
+    this.finaleKit = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -747,6 +768,9 @@ class Battle {
     this.shots = [];
     this.dummyShot = false;
     this.history = [];
+    this.sinceRewind = 0;
+    this.staffRecall = null;
+    this.prism = null;
     this.rewind = null;
     this.anchors = [];
     this.nextRaijinId = 0;
@@ -759,6 +783,7 @@ class Battle {
     this.shake = 0;
     this.stop = 0;
     this.cut = 0;
+    this.finale = null;
     this.planetAge = null;
     this.time = 0;
     this.ending = 0;
@@ -1190,7 +1215,13 @@ class Battle {
         r < 0.31 + 0.21 * lv
       )
         press = 'nova';
-      else if (pressure && a.id === 1 && !a.barrier && !a.barrierCD && r < 0.18 + 0.09 * lv)
+      else if (
+        a.id === 1 &&
+        (this.timeKit
+          ? a.mode === 'hit' && a.energy >= REPRISE_COST && this.recoverable(a, true) > 0
+          : pressure && !a.barrier && !a.barrierCD) &&
+        r < 0.18 + 0.09 * lv
+      )
         press = 'step';
       else if (
         pressure &&
@@ -1435,6 +1466,10 @@ class Battle {
       }
       return;
     }
+    if (a.id === 1 && this.timeKit && input.press === 'step') {
+      if (!this.intro && !this.ending && a.hp > 0) a.repriseRequest = true;
+      return;
+    }
     if (a.id === 1 && input.press === 'nova') {
       // A nonlethal launch freezes the impact with Whis already down.
       // Preserve a single tap through that pause, even before he lands.
@@ -1457,8 +1492,8 @@ class Battle {
     }
     if (input.press === 'step' || (!a.id && input.press === 'chase')) {
       if (a.mode === 'down') return;
-      // A second tap cannot stack a live shield. Once it breaks, a new
-      // tap can protect Whis even during the original casting animation.
+      // Active shields cannot stack. In 3.35, a hit can consume the
+      // shield early enough to recast during the original animation.
       const barrier = this.instantBarrier && a.id === 1;
       if (barrier && a.barrier) return;
       if (combo || a.id >= 2 || (barrier && a.mode === 'step')) {
@@ -1537,6 +1572,7 @@ class Battle {
     a.x = dest;
     a.y = height;
     a.vx = a.vy = 0;
+    this.prismWarp(a);
     a.hidden = BLINK_TICKS;
     a.inv = Math.max(a.inv, BLINK_TICKS + 2);
     Sound.play('warp', this.pan(a.x));
@@ -1629,11 +1665,16 @@ class Battle {
           : clamp(range * 1.13, 530, 1190)
         : range + 315;
       const flight = Math.max(1, Math.ceil((reach - 70) / speed));
+      const spawn = { x: x + ux * 70, z: z + uz * 70, y };
+      if (this.prism && this.prismKit) {
+        // The launch offset itself can clear a wall at point-blank range.
+        if (a.id !== 1 && this.blockAtPrism(a, spawn, y)) continue;
+        if (a.id === 1)
+          this.openPrism({ x, z, y }, { x: b.x, z: b.z, y: y + pitch * range }, speed);
+      }
       this.shots.push({
         id: a.id,
-        x: x + ux * 70,
-        z: z + uz * 70,
-        y,
+        ...spawn,
         vx: ux * speed,
         vz: uz * speed,
         vy: wave ? 0 : scatter ? -y / flight : speed * pitch,
@@ -1700,11 +1741,17 @@ class Battle {
           s.bounced = true;
         }
       }
+      if (a.id !== 1 && this.prism &&
+          this.blockAtPrism(s, { x: s.x + s.vx, z: s.z + s.vz }, s.y)) return false;
       s.x += s.vx;
       s.z += s.vz;
       s.y += s.vy;
       s.age++;
+      // Don't let a wide flame or a blade's contact radius reach through
+      // a panel before the center of the projectile gets there.
+      const screened = b.id === 1 && this.prismWall(s, b);
       if (
+        !screened &&
         !s.evaded &&
         !b.flight &&
         !b.riftAxis &&
@@ -1735,6 +1782,7 @@ class Battle {
         }
         s.evaded = true;
       } else if (
+        !screened &&
         this.countEvades &&
         b.id === 1 &&
         !s.evaded &&
@@ -1861,6 +1909,7 @@ class Battle {
       !a.id &&
       !b.mark &&
       b.hp > 0 &&
+      !this.prismWall(a, b) &&
       !vanished(b) &&
       !b.phaseTicks &&
       !b.inv &&
@@ -2249,6 +2298,7 @@ class Battle {
     f.x = f.lastX = landing.x;
     f.y = f.lastY = landing.y;
     f.z = f.lastZ = landing.z;
+    this.prismWarp(f);
     f.drift = f.steering = f.pass = f.travelYaw = null;
     f.trail.length = 0;
     f.vx = f.vy = f.vz = a.vx = a.vy = a.vz = 0;
@@ -2265,6 +2315,7 @@ class Battle {
       this.swapEffect(a, from, to);
     }
     for (const axis of ['x', 'y', 'z']) [a[axis], b[axis]] = [b[axis], a[axis]];
+    this.prismWarp(a);
     for (const f of [a, b]) {
       f.lastX = f.x;
       f.lastY = f.y;
@@ -2378,6 +2429,7 @@ class Battle {
     return true;
   }
   resolveDanceDefense(a, b, outcome) {
+    if (outcome === 'blocked' && this.prismWall(a, b)) return;
     const double = b.veil;
     const anchor = a.dance?.anchor;
     if (anchor && (outcome === 'dodge' || double)) {
@@ -2386,7 +2438,7 @@ class Battle {
     }
     // Charge the real Itachi, never the projected HP/Chakra on his double.
     // A normal block, Angel Barrier, Mirror and passive riposte are separate.
-    if (double || b.phaseTicks || (b.id === 1 && b.mode === 'guard' && !b.suppressed)) {
+    if (double || b.phaseTicks || (b.id === 1 && guarding(b) && !b.suppressed)) {
       const defender = double || b;
       defender.energy = Math.max(0, defender.energy - DANCE_DEFENSE_COST);
     }
@@ -2576,6 +2628,7 @@ class Battle {
     // making a projectile that triggers hit rewards or counterattacks.
     const close =
       this.distance(a, b) <= PUSH_RADIUS &&
+      !this.blockAtPrism(a, b) &&
       b.hp > 0 &&
       b.mode !== 'down' &&
       !vanished(b) &&
@@ -2642,6 +2695,7 @@ class Battle {
     a.x = a.lastX = s.x;
     a.z = a.lastZ = s.z;
     a.y = a.lastY = s.y;
+    this.prismWarp(a);
     a.travelYaw = a.reaction = null;
     a[footwork] = null;
     a.vx = a.vy = a.vz = a.stun = a.flash = a.ttl = a.link = a.combo = a.noticeTime = 0;
@@ -2922,6 +2976,19 @@ class Battle {
         s.face = this.direction(s, target);
       }
     }
+    if (this.prism && this.prismKit) {
+      // CPU dashes use a separate movement path from the main fighters.
+      // Keep each shadow on its original side until Madara trades places.
+      for (const s of a.limbo) {
+        const old = { x: s.lastX, z: s.lastZ };
+        const wall = this.prismWall(old, s);
+        if (wall) {
+          const back = Math.max(0, wall.t - 0.001);
+          s.x = lerp(old.x, s.x, back);
+          s.z = lerp(old.z, s.z, back);
+        }
+      }
+    }
     if (!a.limbo[0].life) {
       a.limbo = [];
       a.limboCD = LIMBO_RECHARGE;
@@ -2995,6 +3062,16 @@ class Battle {
       a.vz = t <= 5 ? a.dodgeSide * [0, 12, 11, 9, 6, 2][t] : 0;
       a.vx = t <= 5 && gap < 270 ? a.face * clamp((gap - 110) / (6 - t), 0, 13) : 0;
     } else if (m !== 'chain' && t < move[0]) a.vx = a.face * move[5];
+    if ((m === 'cross' || m === 'finish') && this.staffBranch(a) && b.mode === 'hit' &&
+        a.link && t <= move[0]) {
+      // Follow a confirmed rising kick into the air, or close the distance
+      // of the sweep's grounded slide. Never chase a whiff or an escape.
+      const remaining = move[0] - t + 1;
+      a.vx = a.face * clamp((this.distance(a, b) - 110) / remaining, -4, 18);
+      // A late switch to S still needs to reach the juggle started on W.
+      const lift = Math.max(0, b.y - 41);
+      a.vy = clamp((lift - a.y) / remaining, -18, 17);
+    }
     if (t === move[0] - 2)
       Sound.play(
         specials.includes(m) ? 'blast' : m === 'heavy' && !a.id ? 'kunai' : 'swing',
@@ -3033,7 +3110,7 @@ class Battle {
           for (let d = 170; d <= move[3]; d += 200) {
             const x = a.x + a.aim.x * a.face * d,
               z = a.z + a.aim.z * a.face * d;
-            if (x !== onStage(x) || z !== depthLimit(z)) break;
+            if (x !== onStage(x) || z !== depthLimit(z) || this.prismWall(a, { x, z })) break;
             this.markFloor({ x, z }, 1.15);
             this.effect('dust', x, 6, a.face, '#b9c8eb', 1.35, 24, z);
           }
@@ -3044,7 +3121,7 @@ class Battle {
         if (index >= 0) {
           a.slice = index;
           a.used = false;
-          const p = a.meteors[index];
+          const p = this.prismTarget(a, a.meteors[index]);
           this.shake = 8 + 2 * index;
           this.markFloor(p, meteorMoves[index][3] / 143, true);
           Sound.play('meteor', this.pan(p.x));
@@ -3054,7 +3131,12 @@ class Battle {
         Sound.play('meteor', this.pan(a.focusPoint.x));
       }
     }
-    if (ranged.includes(m) && t === move[0] && !((a.id === 4 || a.id === 5) && m === 'fan'))
+    if (this.timeKit && a.id === 1 && m === 'fan') {
+      if (t === PRISM_SPAWN && !this.realm && !vanished(b)) {
+        this.prism = { x: b.x, z: b.z, radius: 370, life: PRISM_DURATION, age: 0 };
+        Sound.play('warp', this.pan(b.x));
+      }
+    } else if (ranged.includes(m) && t === move[0] && !((a.id === 4 || a.id === 5) && m === 'fan'))
       this.shoot(a, b, m);
     if (a.id === 2) {
       if (a.pursuit && t <= move[0]) {
@@ -3064,8 +3146,10 @@ class Battle {
         a.vx = a.vy = 0;
       }
       if (m === 'amaterasu' && t === move[0]) {
-        this.blackFire(a.focusPoint);
-        Sound.play('blackfire', this.pan(a.focusPoint.x));
+        if (!this.blockAtPrism(a, a.focusPoint)) {
+          this.blackFire(a.focusPoint);
+          Sound.play('blackfire', this.pan(a.focusPoint.x));
+        }
       }
       if (m === 'inferno' && t === move[0]) {
         this.shoot(a, b, m);
@@ -3088,6 +3172,12 @@ class Battle {
     if (a.raijinRoute) this.advanceRaijin(a, b);
     else if (m === 'super' && !a.id && t === 8 && a.tagged && !vanished(b))
       this.beside(a, b, false, 161);
+    if (this.prism && m === 'super' && a.id === 1 && t === move[0] - 4) {
+      const aim = a.aim || this.axis;
+      const ray = 3700 * a.face;
+      this.openPrism({ x: a.x, y: a.y + 212, z: a.z },
+        { x: a.x + aim.x * ray, y: a.y + 212, z: a.z + aim.z * ray });
+    }
     if (m === 'super' && a.id === 1 && t === move[0]) {
       const aim = a.aim || this.axis;
       this.effect(
@@ -3164,21 +3254,134 @@ class Battle {
       }
     }
   }
-  temporalDoOver(a, opponent) {
+  // Clip the whole segment against the six faces. A projectile can spawn
+  // past a wall, or pass through a corner with both ends outside.
+  prismWall(from, to) {
+    const c = this.prism;
+    if (!c || !this.prismKit) return null;
+    let enter = 0, leave = 1, near, far;
+    for (const normal of prismNormals) {
+      const [nx, nz] = normal;
+      const start = (from.x - c.x) * nx + (from.z - c.z) * nz - c.radius;
+      const end = (to.x - c.x) * nx + (to.z - c.z) * nz - c.radius;
+      if (start > 1e-6 && end > 1e-6) return null;
+      if (start > 1e-6) {
+        const t = start / (start - end);
+        if (t > enter) { enter = t; near = normal; }
+      } else if (end > 1e-6) {
+        const t = Math.max(0, -start / (end - start));
+        if (t < leave) { leave = t; far = normal; }
+      }
+      if (enter > leave) return null;
+    }
+    if (!near && !far) return null;
+    const t = near ? enter : leave;
+    const [wallX, wallZ] = near || far;
+    return { x: lerp(from.x, to.x, t), z: lerp(from.z, to.z, t), wallX, wallZ, t };
+  }
+  prismTarget(from, to) {
+    const wall = this.prismWall(from, to);
+    return wall ? { ...to, x: wall.x, z: wall.z } : to;
+  }
+  blockAtPrism(from, to, height) {
+    const wall = this.prismWall(from, to);
+    if (!wall) return false;
+    const { x, z, wallX, wallZ } = wall;
+    const y = clamp(height ?? (to.y ?? 0) + 125, 24, 356);
+    const hit = this.effect('prismHit', x, y, sign(wallX), colors[1], 1, 18, z);
+    const outside = (from.x - x) * wallX + (from.z - z) * wallZ > 0;
+    Object.assign(hit, { blocked: true, wallX, wallZ, outside });
+    Sound.play('block', this.pan(x));
+    return true;
+  }
+  // Whis alone can send Ki through. The aperture is visual and never
+  // removes a collision plane, even for a shot meeting his in mid-flight.
+  openPrism(from, to, speed = 0) {
+    const wall = this.prismWall(from, to);
+    if (!wall) return;
+    const y = lerp(from.y, to.y, wall.t);
+    if (y > 385) return;
+    const lead = speed ? Math.max(0, Math.floor((this.distance(from, wall) - 70) / speed) - 4) : 0;
+    const port = this.effect('prismPort', wall.x, y, 1, colors[1], speed ? 0.49 : 0.64,
+      lead + (speed ? 17 : 25), wall.z);
+    Object.assign(port, { lead, wallX: wall.wallX, wallZ: wall.wallZ });
+  }
+  // Register actual discontinuities only. Flash-styled dashes, movement
+  // under guard and knockback still meet the solid wall.
+  prismWarp(f) {
+    const c = this.prism;
+    if (!c || !this.prismKit || f.id === 1) return;
+    const outside = prismNormals.some(([nx, nz]) =>
+      (f.x - c.x) * nx + (f.z - c.z) * nz > c.radius + 1e-6);
+    this.prism = { ...c, outside: outside ? { x: f.x, z: f.z } : null };
+  }
+  // Project back inside the same six planes drawn by the prism shader.
+  // Even an instant cross-up can cross several walls in a single tick.
+  projectToPrism(f) {
+    const c = this.prism;
+    const x = f.x - c.x, z = f.z - c.z;
+    let extent = 0;
+    for (const [nx, nz] of prismNormals) extent = Math.max(extent, nx * x + nz * z);
+    if (extent <= c.radius) return 0;
+    f.x = c.x + x * (c.radius / extent);
+    f.z = c.z + z * (c.radius / extent);
+    return extent - c.radius;
+  }
+  confine(f) {
+    const c = this.prism;
+    if (!c || vanished(f)) return;
+    let blocked;
+    if (c.outside) {
+      // An escape leaves the cage standing. Stop re-entry at the first
+      // panel, preserving the component of motion along its surface.
+      const wall = this.prismWall(c.outside, f);
+      if (wall) {
+        const depth = (wall.x - f.x) * wall.wallX + (wall.z - f.z) * wall.wallZ;
+        f.x = onStage(f.x + (depth + 0.01) * wall.wallX);
+        f.z = depthLimit(f.z + (depth + 0.01) * wall.wallZ);
+        blocked = depth > 0.1;
+      }
+      if (c.outside.x !== f.x || c.outside.z !== f.z)
+        this.prism = { ...c, outside: { x: f.x, z: f.z } };
+    } else blocked = this.projectToPrism(f) > 0.1;
+    if (blocked && c.age >= (c.pulse ?? 0)) {
+      this.effect('prismHit', f.x, f.y + 115, f.face, colors[1], 1, 15, f.z);
+      this.prism = { ...this.prism, pulse: c.age + 10 };
+    }
+  }
+  get spatialRecall() {
+    return this.foldKit && this.timeKit;
+  }
+  get timeKit() {
+    return this.chronos && !this.film;
+  }
+  // Use the same active-tick history for movement and real HP. The short
+  // window starts over on each cast, so one injury can't fuel repeated escapes.
+  recoverable(a, mini) {
+    const ticks = mini ? Math.min(this.sinceRewind, REPRISE_TICKS) : REWIND_TICKS;
+    let previous = a.hp;
+    for (let i = Math.max(0, this.history.length - ticks); i < this.history.length; i++)
+      previous = Math.max(previous, this.history[i].whisHP ?? a.hp);
+    return Math.min(mini ? 6 : 22, +((previous - a.hp) * (mini ? 0.5 : 1)).toFixed(2));
+  }
+  temporalDoOver(a, opponent, mini = false) {
     this.mirror = null;
-    if (opponent.limbo?.length) {
+    if (!mini && opponent.limbo?.length) {
       opponent.limbo = [];
       opponent.limboCD = LIMBO_RECHARGE;
     }
     if (opponent.id === 4) {
-      if (this.realm) this.shiftRealm(opponent, a, false);
+      if (!mini && this.realm) this.shiftRealm(opponent, a, false);
       if (opponent.riftAxis) this.endSolo(opponent);
       opponent.phaseTicks = opponent.riftEscape = 0;
       delete opponent.phaseTap;
     }
     if (opponent.veil) this.reveal(opponent, a);
     opponent.flight = 0;
-    const path = [rewindSample(opponent, this.axis), ...this.history.slice().reverse()];
+    const path = [
+      rewindSample(opponent, this.axis),
+      ...this.history.slice(mini ? -REPRISE_TICKS : 0).reverse(),
+    ];
     // Allocate screen time to distance as well as time. Instant kunai
     // transfers then travel visibly, while a stationary pose still reads.
     const timing = [0];
@@ -3193,16 +3396,25 @@ class Battle {
       path,
       timing,
       t: 0,
-      duration: REWIND_DURATION,
+      ...(mini && { mini: true }),
+      duration: mini ? 16 : REWIND_DURATION,
       cursor: 0,
       lastCursor: 0,
       pose: Object.assign(new Actor(opponent.id, opponent.x, opponent.side), path[0]),
     };
-    a.energy -= costOf(1, 'nova', this);
+    a.energy -= mini ? REPRISE_COST : costOf(1, 'nova', this);
+    const restored = this.timeKit ? this.recoverable(a, mini) : 0;
+    if (this.timeKit) {
+      this.sinceRewind = 0;
+      a.hp = Math.min(100, +(a.hp + restored).toFixed(2));
+      a.red = Math.max(a.red, a.hp);
+      a.lastHit = 0;
+      delete a.repriseRequest;
+    }
     // Cancel both sides of the exchange, including follow-ups queued in
     // hit-stop. Replayed poses are visual only and cannot strike again.
     for (const f of this.p) {
-      f.set(f === a ? 'nova' : f.airborne ? 'jump' : 'idle');
+      f.set(f === a ? (mini ? 'step' : 'nova') : f.airborne ? 'jump' : 'idle');
       f.illusion = f.mindPause = 0;
       if (this.genjutsuKit) this.clearGenjutsu(f);
       f.eyeRequest = false;
@@ -3219,6 +3431,14 @@ class Battle {
     this.beat = null;
     this.impact = this.impactSide = this.shake = 0;
     this.action = a;
+    if (mini) {
+      this.cut = 0;
+      a.notice = 'REPRISE  +' + restored + ' HP';
+      a.noticeTime = 64;
+      this.effect('rewind', a.x, a.y + 125, a.face, colors[1], 1, 28, a.z).mini = true;
+      Sound.play('warp', this.pan(a.x));
+      return;
+    }
     this.cut = 38;
     Sound.play('charge');
     const sealed = a.mark || !!opponent.groundSeal;
@@ -3268,7 +3488,7 @@ class Battle {
           : erased.length
             ? 'KUNAI CLEARED'
             : '';
-    a.notice = cleared || 'TIME REWOUND';
+    a.notice = restored ? 'REWOUND  +' + restored + ' HP' : cleared || 'TIME REWOUND';
     a.noticeTime = 72;
     this.effect('rewind', a.x, a.y + 125, a.face, colors[1], 1, 46, a.z);
   }
@@ -3301,6 +3521,15 @@ class Battle {
     this.rewind = null;
     opponent.jumps = opponent.airborne ? 1 : 0;
     for (const f of this.p) f.set(f.airborne ? 'jump' : 'idle');
+    if (r.mini) {
+      // Whis gets the first turn, including against active shots and Limbo.
+      whis.inv = 14;
+      opponent.set('hit');
+      opponent.reaction = null;
+      opponent.stun = 22;
+      opponent.rewound = true;
+    }
+    if (this.prism) this.confine(opponent);
   }
   raiseBarrier(a) {
     a.barrier = 120;
@@ -3360,6 +3589,7 @@ class Battle {
         if (
           this.countEvades &&
           !a.tsuku &&
+          !this.prismWall(zone, b) &&
           zone.age === (rift ? zone.life : 1) &&
           gap <= INSTINCT_MARGIN &&
           height <= INSTINCT_MARGIN
@@ -3462,6 +3692,7 @@ class Battle {
   castMirror(caster, target) {
     if (!target.hp || caster.suppressed) return;
     if (target.riftAxis) return this.refuse(caster, 'NO TARGET');
+    if (target.id === 1 && this.blockAtPrism(caster, target)) return this.refuse(caster, 'PRISM WALL');
     if (caster.energy < COUNTER_COST) return this.refuse(caster, 'NEED 15 CHAKRA');
     const point = this.mirrorPoint(caster, target);
     const copy = new Actor(target.id, point.x, caster.side);
@@ -4038,12 +4269,13 @@ class Battle {
     }
     a.vx = a.face * clamp(this.distance(a, b) - 124, 0, 14);
     if (!a.id && !a.suppressed) a.tagged = true;
-    if ((route === 'up' && stage === 1) || route === 'air') a.vy = clamp((b.y - a.y) * 0.22, 4, 14);
+    if (this.spatialRecall && a.id === 1 && a.recallPoint && stage % 2) a.vx = a.vy = 0;
+    else if ((route === 'up' && stage === 1) || route === 'air') a.vy = clamp((b.y - a.y) * 0.22, 4, 14);
     if (a.finisher) {
       if (
         (!a.id && route === 'neutral') ||
         (a.id === 3 && ['neutral', 'flame'].includes(route)) ||
-        a.id === 1
+        (a.id === 1 && (!this.timeKit || route === 'air'))
       ) {
         const fx = this.effect('firecast', a.x, a.y + 159, a.face, colors[a.id], 1, 11, a.z);
         Object.assign(fx, { attackerId: a.id, toX: b.x, toY: b.y + 92, toZ: b.z });
@@ -4051,15 +4283,168 @@ class Battle {
       }
     }
   }
+  staffBranch(a) {
+    if (a.id === 1 && this.prismKit && this.spatialRecall && !a.suppressed &&
+        (a.route === 'up' || a.route === 'down')) return a.route;
+  }
+  // The target enters, then exits on Whis's other side. Give the caster
+  // three frames to turn. Only a live, confirmed hit can move a rival.
+  staffGate(a, b) {
+    if (a.stage !== 0 && a.stage !== 2) return;
+    const branch = this.staffBranch(a);
+    if (!b.stun || b.inv || outOfReach(b) || vanished(b) || this.mirror) return;
+    if (a.t === 1) {
+      const axis = this.axis;
+      const side = this.direction(a, b);
+      let exit;
+      for (const sign of [-side, side]) {
+        const point = {
+          x: onStage(a.x + axis.x * sign * 140),
+          z: depthLimit(a.z + axis.z * sign * 140),
+          y: branch === 'up' ? 22 : branch === 'down' ? 180 :
+            clamp(a.y + (a.route === 'up' ? 43 : a.route === 'down' ? 69 : 10), 0, 195),
+        };
+        if (this.prism && !this.prism.outside) this.projectToPrism(point);
+        if (!exit || this.distance(a, point) > this.distance(a, exit)) exit = point;
+        if (this.distance(a, point) >= 112) break;
+      }
+      if (this.distance(a, exit) < 84) return;
+      a.staffGate = exit;
+      a.face = this.direction(a, exit);
+      const fx = this.effect('whisPortal', b.x, b.y + 99, a.face, colors[1], 1, 17, b.z);
+      Object.assign(fx, {
+        toX: exit.x, toY: exit.y + 99, toZ: exit.z, targetId: b.id, stage: a.stage, route: a.route,
+      });
+      Sound.play('warp', this.pan(b.x));
+    }
+    if (a.staffGate && a.t <= 4) {
+      a.vx = a.vy = a.vz = b.vx = b.vy = b.vz = 0;
+      if (branch) a.vy = -Math.min(a.y / (5 - a.t), 24);
+      if (a.t === 4) {
+        Object.assign(b, a.staffGate);
+        this.prismWarp(b);
+        if (branch === 'down') b.vy = -23;
+        delete a.staffGate;
+        this.orient();
+        b.face = this.direction(b, a);
+        a.face = -b.face;
+        // The old reaction faced the entrance. Turn back toward the chop.
+        if (b.reaction)
+          b.reaction = { ...b.reaction, x: this.axis.x * a.face, z: this.axis.z * a.face };
+      }
+    }
+  }
+  // Each recorded pose precedes physics. Once the next tap has committed,
+  // play only the flight since the second chop, without replaying the hit.
+  beginStaffRecall(a, b) {
+    const spot = a.recallPoint;
+    delete a.recallPoint;
+    if (
+      !spot || a.broken || a.suppressed || b.mode !== 'hit' || !b.stun ||
+      b.inv || outOfReach(b) || vanished(b) || this.mirror || !b.t ||
+      b.reaction?.attacker !== 1 || b.reaction.attack !== 'chain'
+    ) return;
+    const flight = this.history.slice(-b.t).reverse();
+    const path = [rewindSample(b, this.axis), ...flight.map((s) => s.doublePose || s)];
+    const dest = path[path.length - 1];
+    if (this.distance(dest, spot) > 1 || Math.abs(dest.y - spot.y) > 1) return;
+    const duration = 15;
+    this.staffRecall = { path, targetId: b.id, t: 0, duration };
+    a.vx = a.vy = a.vz = b.vx = b.vy = b.vz = 0;
+    const fx = this.effect('whisRecall', b.x, b.y + 99, a.face, colors[1], 1, 20, b.z);
+    Object.assign(fx, {
+      toX: dest.x, toY: dest.y + 99, toZ: dest.z, targetId: b.id,
+      stage: a.stage, route: a.route, path, duration,
+    });
+    Sound.play('warp', this.pan(b.x));
+  }
+  advanceStaffRecall(inputs) {
+    const r = this.staffRecall;
+    const victim = this.p[0].id === 1 ? this.p[1] : this.p[0];
+    // A short hit pause accepts defensive cancels and the next attack,
+    // but cannot advance any world timers, apply damage or consume a seal.
+    for (let i = 0; i < 2; i++) {
+      const f = this.p[i];
+      if ((this.kind === 0 || this.kind === 2) && i === 1) continue;
+      if (f.id === 4 && inputs[i].guard && this.canPhaseHit(f)) f.phaseTap = true;
+      if (inputs[i].press) this.buffer(f, inputs[i], true);
+    }
+    const t = r.t + 1;
+    const cursor = easeUnit(t / r.duration) * (r.path.length - 1);
+    const index = Math.floor(cursor);
+    const from = r.path[index], to = r.path[index + 1] || from;
+    for (const key of ['x', 'y', 'z', 't', 'vy'])
+      victim[key] = lerp(from[key], to[key], cursor - index);
+    this.fx = this.fx.filter((e) => ++e.t < e.life);
+    if (t === r.duration) {
+      const whis = this.p[0].id === 1 ? this.p[0] : this.p[1];
+      // The last low recall lifts the victim into the overhead staff.
+      victim.vy = whis.finisher && this.staffBranch(whis) === 'down' ? 16.5 : 0;
+      victim.stun = Math.max(16, victim.stun);
+      this.staffRecall = null;
+      this.orient();
+    } else this.staffRecall = { ...r, t };
+    this.frameFighters();
+  }
+  // 3.37 mixed rooms keep the original caster crossing and instant return.
+  foldStaff(a, b) {
+    const { stage, route, t } = a;
+    const recall = stage === 1 || stage === 3;
+    if (t !== (recall ? 3 : 1) || b.inv || !b.stun || outOfReach(b) || vanished(b)) return;
+    const body = recall ? b : a;
+    let dest;
+    if (recall) {
+      dest = a.recallPoint;
+      if (!dest) return;
+      delete a.recallPoint;
+    } else {
+      const axis = this.attackAxis(a);
+      const side = this.direction(a, b);
+      const gap = stage === 0 ? 158 : 181;
+      const height = route === 'down' ? 92 : route === 'up' ? -24 : 0;
+      // At a wall, exit on the open side instead of stacking both bodies.
+      for (const sign of [side, -side]) {
+        const candidate = {
+          x: onStage(b.x + axis.x * sign * gap),
+          z: depthLimit(b.z + axis.z * sign * gap),
+          y: clamp(b.y + height, 0, 201),
+        };
+        if (!dest || this.distance(candidate, b) > this.distance(dest, b)) dest = candidate;
+        if (this.distance(dest, b) >= gap - 1) break;
+      }
+    }
+    const fx = this.effect(
+      recall ? 'whisRecall' : 'whisPortal',
+      body.x,
+      body.y + 99,
+      a.face,
+      colors[1],
+      1,
+      recall ? 18 : 16,
+      body.z,
+    );
+    Object.assign(fx, { toX: dest.x, toY: dest.y + 99, toZ: dest.z, route, stage });
+    Object.assign(body, dest, { vx: 0, vy: 0, vz: 0 });
+    this.orient();
+    a.face = this.direction(a, b);
+    Sound.play(recall ? 'dash' : 'warp', this.pan(body.x));
+  }
   strikeLink(a, b) {
     const { t, stage, route } = a;
-    const range = this.distance(a, b);
     if (!a.finisher && t === 9 && (a.connected || a.feint || (this.stormKit && !this.film))) {
       a.slice = 1;
       a.used = false;
       Sound.play('swing', this.pan(a.x));
     }
     if (a.freeSwing || (b.mode !== 'hit' && !b.tsuku)) return;
+    const staff = this.timeKit && a.id === 1 && route !== 'air';
+    if (staff && !a.suppressed) {
+      if (this.spatialRecall) {
+        this.staffGate(a, b);
+        if (a.staffGate || a.t === 4 && (stage === 0 || stage === 2)) return;
+      } else this.foldStaff(a, b);
+    }
+    const range = this.distance(a, b);
     if (t === 1 && !a.id && (stage !== 1 || route === 'down')) {
       this.beside(a, b, true, 156, b.y + (route === 'down' && a.finisher ? 113 : 16));
     }
@@ -4081,13 +4466,22 @@ class Battle {
       const clone = this.effect('echo', a.x, a.y, a.face, colors[3], 1, 23, a.z + 58);
       clone.id = 3;
     }
-    if (a.id === 1 && route === 'down' && stage === 1 && t === 2)
+    if (!staff && a.id === 1 && route === 'down' && stage === 1 && t === 2)
       this.effect('shield', b.x, b.y + 12, a.face, colors[1], 0.8, 20, b.z);
     if (t <= a.move[0]) {
       const keep =
         route === 'flame' || (a.id === 3 && a.finisher && route === 'neutral') ? 240 : 114;
       a.vx = a.face * clamp((range - keep) / (a.move[0] - t + 1), -12, 26);
-      a.vy = clamp((b.y - a.y + (route === 'flame' ? 110 : 0)) / (a.move[0] - t + 1), -22, 19);
+      const branch = staff && this.staffBranch(a);
+      const height = route === 'flame' ? 110 : staff && route === 'down' ? 58 : 0;
+      if (branch === 'down') {
+        // Both of the low sweeps keep their feet planted. Only the final
+        // spike gets a short forward hop to meet the airborne opponent.
+        a.vy = a.finisher && t === 1 ? 14 : a.finisher ? a.vy : -Math.min(a.y, 20);
+      } else {
+        const aim = branch === 'up' ? Math.max(0, b.y - 50) : b.y + height;
+        a.vy = clamp((aim - a.y) / (a.move[0] - t + 1), -22, 19);
+      }
     }
   }
   canPhaseHit(f) {
@@ -4160,6 +4554,7 @@ class Battle {
     a.x = a.lastX = onStage(b.x + x * side * 119);
     a.z = a.lastZ = depthLimit(b.z + z * side * 119);
     a.y = a.lastY = b.y;
+    this.prismWarp(a);
     a.vx = a.vy = a.vz = 0;
     a.trail.length = 0;
     a.face = -side;
@@ -4175,6 +4570,7 @@ class Battle {
     f.riftEscape = 0;
     delete f.riftAxis;
     delete f.riftOrigin;
+    this.prismWarp(f);
     f.drift = f.steering = f.pass = f.travelYaw = null;
     f.vx = f.vz = f.ttl = f.followUps.length = 0;
     f.set(f.airborne ? 'jump' : 'idle');
@@ -4239,6 +4635,7 @@ class Battle {
     return true;
   }
   shiftRealm(a, b, enter) {
+    this.prism = null;
     // Freeze the field left behind. Restoring copies keeps snapshots from
     // older rollback frames immutable as weapons start moving again.
     if (enter) {
@@ -4345,6 +4742,7 @@ class Battle {
     this.glide(a, b);
   }
   glide(a, b) {
+    if (this.timeKit && a.id === 1) this.spend(a, 1.2);
     const lane = a.stepLane;
     if (lane.arc) return this.sweepGuard(a, b, lane);
     const speed = 5 + 34 * (1 - easeUnit(a.t / GUARD_DASH_TICKS));
@@ -4361,7 +4759,7 @@ class Battle {
     // Take a small first step, pick up speed during the flash, then
     // ease the last foot down. Never change the active collision body.
     const u = lerp(progress, easeUnit(progress), 0.82);
-    const range = a.id === 0 ? 744 : 686;
+    const range = a.id === 0 ? 744 : a.id === 1 ? 820 : 686;
     let radial,
       lateral = 0;
     if (retreat) {
@@ -4439,7 +4837,8 @@ class Battle {
       this.distance(a, b) > grabReach(a.id, this.sixPaths)
     )
       return;
-    if (b.mode === 'grab' && b.t === GRAB_CONTACT) {
+    if (b.id === 1 && this.blockAtPrism(a, b)) return;
+    if (b.mode === 'grab' && b.t === GRAB_CONTACT && !(a.id === 1 && this.prismWall(b, a))) {
       for (const f of [a, b]) {
         f.t = 15;
         f.vx = -f.face * 12;
@@ -4791,7 +5190,7 @@ class Battle {
       const cancel =
         a.ttl && (a.queue === 'grab' || (this.escapeKit && !a.id && a.queue === 'step'));
       const ticks = a.stepLane?.arc ? ARC_TICKS : GUARD_DASH_TICKS;
-      if (a.t < ticks && !cancel) {
+      if (a.t < ticks && !cancel && !(a.id === 1 && this.timeKit && a.energy < 0.02)) {
         this.glide(a, b);
         return;
       }
@@ -4817,6 +5216,10 @@ class Battle {
         (a.id === 2 && key === 'fan'))
     ) {
       this.refuse(a, 'NO TARGET');
+      key = '';
+    }
+    if (this.timeKit && a.id === 1 && key === 'fan' && (this.prism || this.realm || vanished(b))) {
+      this.refuse(a, this.prism ? 'PRISM ACTIVE' : 'NO TARGET');
       key = '';
     }
     if (a.id === 5 && key === 'fan' && (a.limbo.length || a.limboCD || this.realm)) {
@@ -4910,12 +5313,23 @@ class Battle {
         a.ttl = 0;
         if (
           !dashCooling &&
-          (a.id === 0 || a.id === 2 || a.id === 5) &&
+          guardDashFighter(a.id, this.timeKit) &&
+          (a.id !== 1 || (!a.guardLatch && !a.suppressed)) &&
           (a.queuedDir || a.queuedDepth)
         )
           return this.guardStep(a, b, { dir: a.queuedDir, depth: a.queuedDepth });
         key = '';
       }
+    }
+    // Whis uses the same tap cadence for all three routes. Keep a direction
+    // through the opener, allowing a later directional tap to change it
+    // until the first portal. Never rewrite the buffered/network command.
+    let staffRoute;
+    if (this.timeKit && a.id === 1 && ['jab', 'rise', 'heavy'].includes(key)) {
+      const continuing = move && a.t < move[2] && (lightFollow[m] || m === 'finish');
+      staffRoute =
+        key === 'rise' ? 'up' : key === 'heavy' ? 'down' : (continuing && a.route) || 'neutral';
+      key = 'jab';
     }
     let follow = key;
     let comboWarp = false;
@@ -4938,9 +5352,15 @@ class Battle {
         linked || (this.stormKit && !this.film && key === 'jab' && !a.broken && a.t > move[1]);
       const pick = { jab: 'neutral', rise: 'up', heavy: 'down' }[key];
       if (swing && pick && (m === 'finish' || (m === 'cross' && a.id === 3))) {
-        return this.beginLink(a, b, pick, 0, !linked);
+        return this.beginLink(a, b, staffRoute || pick, 0, !linked);
       }
       if (swing && m === 'chain' && !a.finisher) {
+        // Let the chop carry the target away even when the next tap was
+        // buffered early. Keep that tap alive until the end of the flight.
+        if (this.spatialRecall && a.id === 1 && a.recallPoint && pick && linked && a.t < 18) {
+          a.ttl = 16;
+          return;
+        }
         if (key === 'jump' && a.route === 'up' && a.stage === 0) {
           a.set('jump');
           a.vy = 15;
@@ -5148,6 +5568,7 @@ class Battle {
         follow = 'air';
       a.vz = 0;
       a.set(follow);
+      if (staffRoute && (lightFollow[follow] || follow === 'finish')) a.route = staffRoute;
       if (this.sixPaths && a.id === 5 && follow === 'barrage') a.cleave = true;
       a.pursuit = a.id === 2 && m === 'step' && key === 'jab';
       a.aim = this.attackAxis(a);
@@ -5186,6 +5607,10 @@ class Battle {
           a.energy -= KI_COST[follow];
           Sound.play('charge', this.pan(b.x));
         }
+      }
+      if (this.timeKit && a.id === 1 && follow === 'fan') {
+        a.energy -= PRISM_COST;
+        Sound.play('charge', this.pan(a.x));
       }
       if (a.id === 5 && follow === 'fan') {
         a.energy -= LIMBO_COST.fan;
@@ -5247,6 +5672,13 @@ class Battle {
         Sound.play('charge');
       }
       a.vx = a.move[5] * a.face;
+      // A short return step compensates for the knockback Whis kept
+      // while his opponent rewound. A distant retreat still needs a dash.
+      if (a.id === 1 && b.rewound && follow === 'jab' && this.distance(a, b) <= 300) {
+        const speed = clamp((this.distance(a, b) - 120) / (a.contactTick + 1), 4, 30);
+        a.approach = { speed, hit: a.contactTick };
+        a.vx = a.face * speed;
+      }
       return;
     }
     const moving = input.dir || input.depth;
@@ -5354,6 +5786,8 @@ class Battle {
       if (a.y <= 0) {
         const slam = a.mode === 'down' && a.vy < -7;
         if (slam) this.markFloor(a, clamp(-a.vy / 8, 1.19, 1.86));
+        if (slam && a.reaction?.staffRoute === 'down' && a.reaction.staffStage === 3)
+          this.effect('whisSlam', a.x, 7, a.face, colors[1], 1, 16, a.z);
         a.y = a.vy = a.jumps = 0;
         Sound.play('land', this.pan(a.x));
         const cloud = this.effect('dust', a.x, 0, a.face, '#c7d8fb', 1.3, 24, a.z);
@@ -5495,7 +5929,7 @@ class Battle {
       !whis.tsuku &&
       !whis.mindPause &&
       !whis.suppressed &&
-      (whis.mode === 'guard' ? this.countEvades : !whis.barrier) &&
+      (guarding(whis) ? this.countEvades : !whis.barrier) &&
       (!whis.inv || (this.countEvades && whis.mode === 'dash')) &&
       whis.mode !== 'down' &&
       whis.exposure < 22 &&
@@ -5527,7 +5961,7 @@ class Battle {
   instinctMiss(a, b) {
     const m = a.move;
     if (this.genjutsuKit && a.id === 2 && a.mode === 'nova') return;
-    if (outOfReach(a)) return;
+    if (outOfReach(a) || this.prismWall(a, b)) return;
     if (!m || a.used || a.broken || !m[4] || a.t < m[0] || a.t > m[1]) return;
     // Resolve on the last active frame of each swing, even if Whis has
     // already dashed away. A late hit always takes priority over a miss.
@@ -5564,7 +5998,7 @@ class Battle {
     this.instinctSlip(whis);
   }
   defendWhis(a, b, shot, dir) {
-    if (b.mode === 'guard' && !b.suppressed) {
+    if (guarding(b) && !b.suppressed) {
       if (b.dodge < 9) {
         this.instinctSlip(b);
         if (this.balance318) b.energy = Math.max(0, b.energy - 8);
@@ -5572,8 +6006,11 @@ class Battle {
       return 'dodge';
     }
     if (!b.barrier) return null;
-    b.barrier = 0;
-    this.effect('shield', b.x, b.y + 125, dir, colors[1], 1.2, 22, b.z);
+    // Only older rooms spend the entire shield on contact. The live
+    // countdown continues across melee strings, zones and reflected shots.
+    if (!this.fullBarrier) b.barrier = 0;
+    const impact = this.effect('shield', b.x, b.y + 125, dir, colors[1], 1.2, 22, b.z);
+    if (this.fullBarrier) impact.barrierHit = true;
     Sound.play('block', this.pan(b.x));
     if (!shot) {
       a.vx = -dir * 13;
@@ -5637,6 +6074,10 @@ class Battle {
     if (!shot && !zone) a.used = true;
     if (vanished(b) || a.tsuku || shot?.feint) return 'dodge';
     if (a.phaseTicks || a.riftEscape) return 'dodge';
+    // Reject a wall contact before guard, hit rewards, marks, counters,
+    // pulls or cinematic capture can have any effect on Whis.
+    if (b.id === 1 && (this.blockAtPrism(source || a, b) ||
+        (mode === 'limbo' && this.blockAtPrism(a, b)))) return 'blocked';
     // Genjutsu targets perception. Physical hits, marks and moving
     // projectiles pass through the body before any on-contact rewards.
     if (b.phaseTicks && !(a.id === 3 && mode === 'barrage') && !illusion) {
@@ -5919,6 +6360,7 @@ class Battle {
     b.vz = 0;
     b.vx = dir * (launch ? (superHit ? 26 : 17) : illusion ? 0 : guard ? 8 : 6);
     b.vy = launch ? 9 : 0;
+    const branch = !guard && !source && this.staffBranch(a);
     if (this.guardKit && guard) b.vx = dir * (superHit ? 9 : smash ? 4 : 2);
     if (!launch && !guard) {
       if (mode === 'riposte') {
@@ -5938,6 +6380,34 @@ class Battle {
           if (a.stage > 0) a.vy = 4;
           b.stun = 28;
         }
+        if (this.timeKit && a.id === 1 && a.route !== 'air' && !a.suppressed) {
+          if (a.slice && (a.stage === 0 || a.stage === 2)) {
+            a.recallPoint = { x: b.x, y: b.y, z: b.z };
+            if (this.spatialRecall) {
+              // Record distinct paths. W gains height while S skips
+              // off the floor across the arena.
+              const outward = branch === 'up' ? 17 : branch === 'down' ? 79 : a.stage ? 61 : 55;
+              b.vx = dir * outward;
+              b.vy = branch === 'up' ? 21 : branch === 'down' ? 8 :
+                a.route === 'up' ? 19 : a.route === 'down' ? 9 : 12;
+              a.vx = a.vy = 0;
+            } else {
+              b.vx = dir * 23;
+              b.vy = a.route === 'up' ? 14 : a.route === 'down' ? -16 : 0;
+            }
+          } else if (branch === 'down') {
+            // Spike the falling rival on beat one and catch them at floor
+            // level on beat two. The middle pair drive them along the ground.
+            b.vy = a.stage === 1 ? 0 : -40;
+            if (a.stage === 1) b.vx = dir * (a.slice ? 20 : 5);
+          } else if (branch === 'up') {
+            b.vy = a.stage === 1 && a.slice ? 15 : 11;
+            a.vy = 0;
+          } else if (a.route === 'down') {
+            // Pop the rival up to set up the descending portal strike.
+            b.vy = a.stage === 1 && a.slice ? 16 : 9;
+          }
+        }
       }
       if (mode === 'air' && a.id !== 2) {
         b.vy = 6;
@@ -5954,6 +6424,16 @@ class Battle {
         b.stun = mode === 'cross' ? 21 : 19;
         b.vx = flurry && a.id ? 0 : dir * 4;
         if (this.escapeKit && mode === 'dance') b.vx = dir * 2;
+      }
+      if (branch && (mode === 'kick' || mode === 'cross' || mode === 'finish')) {
+        if (branch === 'up') {
+          b.vy = mode === 'kick' ? 14 : 9;
+          a.vy = mode === 'finish' ? -10 : 0;
+        } else {
+          b.vx = dir * (mode === 'finish' ? 24 : 20);
+          b.vy = -Math.min(20, b.y);
+          a.vy = -Math.min(15, a.y);
+        }
       }
       if (a.id === 2) {
         if (mode === 'finish' || enders[mode]) {
@@ -6014,6 +6494,16 @@ class Battle {
     }
     if (mode === 'chain' && a.finisher && !guard) {
       if (a.route === 'up' || a.route === 'air' || a.route === 'down') b.vy = -19;
+      if (this.timeKit && a.id === 1) {
+        if (a.route === 'up') {
+          b.vy = branch ? 21 : 17;
+          b.vx = dir * (branch ? 3 : 9);
+        } else if (a.route === 'down') {
+          b.vy = branch ? -36 : -28;
+          b.vx = dir * (branch ? 1 : 4);
+          if (branch) a.vy = -12;
+        } else if (a.route === 'neutral') b.vx = dir * 25;
+      }
       if (a.id === 3 && ['flame', 'neutral'].includes(a.route)) {
         this.effect('fireballBurst', b.x, b.y + 90, dir, colors[3], 1, 27, b.z);
         Sound.play('fireball', this.pan(b.x));
@@ -6065,6 +6555,21 @@ class Battle {
       guard,
       launch,
     };
+    // Only the collision that actually closed the exchange can direct the
+    // camera. "finish" is the fourth tap of the opener, still cancellable.
+    // Throws and Planetary Devastation already have their own choreography.
+    const ender = smash && mode !== 'heavy' && (mode !== 'dance' || a.combo > 1);
+    const specialFinish = superHit && !illusion && a.combo > 1;
+    if (
+      this.finaleKit && !this.film && !guard && damage > 0 && !projected && !reflected &&
+      !this.mirror && !a.veil && !b.veil && !b.tsuku && !this.cut && !this.rewind &&
+      mode !== 'throw' && mode !== 'prison' && mode !== 'limbo' && !lingering &&
+      (!b.hp || ender || specialFinish)
+    ) {
+      const branch = mode === 'fireball' ? 'up' : mode === 'planet' ? 'down'
+        : mode === 'burial' ? 'neutral' : null;
+      this.beat.finale = branch || a.route || mode;
+    }
     b.reaction = this.beat;
     if (reflected && damage) {
       this.mirror.recoil = {
@@ -6097,6 +6602,14 @@ class Battle {
     impact.attackerId = a.id;
     impact.attack = mode;
     impact.slice = a.slice;
+    if (branch) {
+      this.beat.staffRoute = impact.staffRoute = branch;
+      if (mode === 'chain') this.beat.staffStage = impact.staffStage = a.stage;
+      if (branch === 'down' && !a.finisher) {
+        const spike = mode === 'chain' && a.stage !== 1 && !a.slice;
+        impact.y = b.y + (spike || mode === 'jab' ? 101 : 43);
+      }
+    }
     Sound.play(guard ? 'block' : launch ? 'heavy' : 'hit', this.pan(b.x));
     if (mode === 'limbo') return 'hit';
     if (mode === 'inferno' && guard) return 'blocked';
@@ -6111,6 +6624,29 @@ class Battle {
   }
   tick(inputs) {
     if (this.done) return;
+    if (this.finale) {
+      // Elapse presentation ticks only. Keep the collision, cooldowns, AI,
+      // history and both players' hit reactions frozen for rollback.
+      const shot = this.finale, age = shot.age + 1;
+      // Accept a last-moment cancel just as in normal hit-stop. Earlier
+      // mashing during the close-up must not spend meter on the way out.
+      if (!shot.ko && age > shot.duration - 6) {
+        const combo = inCombo(...this.p);
+        inputs.forEach((input, i) => {
+          if (input.press && !(i === 1 && (this.kind === 0 || this.kind === 2)))
+            this.buffer(this.p[i], input, combo);
+        });
+      }
+      if (age < shot.duration) {
+        this.finale = { ...shot, age };
+        if (age === 12) Sound.play(['warp', 'swing', 'swordrush', 'flock', 'warp', 'swing'][shot.attacker]);
+        if (age === 22) Sound.play(['blast', 'heavy', 'blackfire', 'reveal', 'heavy', 'meteor'][shot.attacker]);
+      } else {
+        this.finale = null;
+        this.stop = this.impactSide = 0;
+      }
+      return;
+    }
     // Hold the confirmed contact, including timeouts and lethal blows, on
     // both machines. No AI, queued attacks or live hazards advance in film.
     if (this.planetAge != null) {
@@ -6168,6 +6704,18 @@ class Battle {
     // of any independent strikes landed while the illusion was visible.
     if (paused?.mindPause) paused.mindPause--;
     if (captive && captive.tsuku && --captive.tsuku === 0) this.releaseTsuku(captive);
+    // Wait for both fighters and projectiles to resolve. A simultaneous
+    // trade can replace the hit or knock out the would-be finisher.
+    const beat = this.beat;
+    if (beat?.finale && beat.at === this.time && !this.cut && this.planetAge == null) {
+      const [a, b] = this.p[0].id === beat.attacker ? this.p : [this.p[1], this.p[0]];
+      if (a.hp && b.reaction === beat && !this.mirror && !this.staffRecall) {
+        this.finale = {
+          attacker: a.id, target: b.id, attack: beat.attack, route: beat.finale,
+          age: 0, duration: 44, ko: !b.hp, dir: beat.dir, x: beat.x, z: beat.z,
+        };
+      }
+    }
   }
   simulateFrame(inputs) {
     this.time++;
@@ -6178,7 +6726,12 @@ class Battle {
     }
     this.shake *= 0.84;
     this.flash *= 0.76;
+    if (this.staffRecall) return this.advanceStaffRecall(inputs);
     if (this.rewind) {
+      if (this.rewind.mini && this.rewind.t >= this.rewind.duration - 8) {
+        const counter = inputs[this.p.indexOf(this.action)];
+        if (['jab', 'rise', 'heavy'].includes(counter.press)) this.queueMove(this.action, counter);
+      }
       if (this.cut) this.cut--;
       else this.advanceRewind();
       this.frameFighters();
@@ -6304,6 +6857,21 @@ class Battle {
         if (whis.falseSecurity && whis.energy + 20 >= cost) this.releaseSecurity(whis);
       }
     }
+    if (this.timeKit && whis && (whis.repriseRequest || inputs[whisIndex].press === 'step')) {
+      delete whis.repriseRequest;
+      inputs[whisIndex] = { ...inputs[whisIndex], press: '' };
+      if (whis.hp && opponent.hp && !whis.tsuku && !whis.mindPause && whis.mode !== 'tired') {
+        if (!this.recoverable(whis, true)) whis.notice = 'NO RECENT DAMAGE';
+        else if (whis.energy < REPRISE_COST) whis.notice = 'NEED ' + REPRISE_COST + ' KI';
+        else if (vanished(opponent) || opponent.veil) whis.notice = 'NO TARGET';
+        else {
+          this.temporalDoOver(whis, opponent, true);
+          this.frameFighters();
+          return;
+        }
+        whis.noticeTime = 48;
+      }
+    }
     const caster = this.genjutsuKit ? this.p.findIndex((f) => f.id === 2) : -1;
     const rival = caster < 0 ? null : this.p[1 - caster];
     const state = rival && genjutsuStates.find((k) => rival[k]);
@@ -6330,6 +6898,9 @@ class Battle {
     const before = whis
       ? rewindSample(opponent.veil || opponent, opponent.veil?.axis || this.axis)
       : null;
+    // Staff hits move the illusion. Temporal Do-Over still needs the real body.
+    if (this.spatialRecall && whis?.recallPoint && opponent.veil)
+      before.doublePose = rewindSample(opponent, this.axis);
     for (const f of this.p) {
       if (!f.stun && !f.tsuku && !f.inv && f.mode !== 'hit' && f.mode !== 'down') {
         f.exposure = 0;
@@ -6363,6 +6934,7 @@ class Battle {
       b.id === 3 &&
       (b.veil || inputs[1].guard) &&
       (a.cancelDir !== null || ['step', 'rivalSwap'].includes(inputs[0].press));
+    const existingPrism = this.prism;
     const first = escapeFirst || maskFirst ? 1 : 0,
       second = 1 - first;
     this.control(
@@ -6385,9 +6957,19 @@ class Battle {
     }
     // Commit only ticks that advance combat. Capture before movement so
     // the first sample is exactly 180 ticks behind the next cast.
-    if (before) this.history.push(before);
+    if (before) {
+      if (this.timeKit) {
+        before.whisHP = whis.hp;
+        this.sinceRewind = Math.min(REPRISE_TICKS, this.sinceRewind + 1);
+      }
+      this.history.push(before);
+    }
     for (const f of this.p) if (f.illusion) f.illusion--;
     if (this.history.length > REWIND_TICKS) this.history.shift();
+    if (this.prism && existingPrism && (this.prismKit || this.prism === existingPrism)) {
+      const { life, age } = this.prism;
+      this.prism = life > 1 ? { ...this.prism, life: life - 1, age: age + 1 } : null;
+    }
     if (this.kind !== 2) this.clock--;
     // Compensate for the radial drift of discrete tangential steps.
     const radial = this.distance(a, b),
@@ -6420,6 +7002,7 @@ class Battle {
     if (this.mirror) this.advanceCopy();
     this.drawRival(a, this.targetFor(a, b));
     this.drawRival(b, this.targetFor(b, a));
+    if (this.prism) this.confine(opponent);
     this.orient();
     const d = this.distance(a, b);
     if (
@@ -6446,6 +7029,7 @@ class Battle {
       if (f.veil) this.faceHidden(f.veil, foe);
       if (!f.move && !f.stun && f.mode !== 'dash') f.face = this.direction(f, foe);
     }
+    if (this.prism) this.confine(opponent);
     const flashing = !a.id ? a : !b.id ? b : null;
     if (flashing?.stepLane?.arc && flashing.t < 16) {
       // Sample the resolved path even on skipped display frames. The
@@ -6519,6 +7103,10 @@ class Battle {
     this.projectiles();
     this.hazards();
     if (madara) this.advanceLimbo(madara, madara === a ? b : a);
+    if (this.prism) this.confine(opponent);
+    if (this.spatialRecall && whis?.recallPoint && !whis.t && whis.mode === 'chain' &&
+        (whis.stage === 1 || whis.stage === 3) && whis.hp && opponent.hp && this.clock)
+      this.beginStaffRecall(whis, opponent);
     if (state) this.advanceGenjutsu(rival, state);
     if (this.guardKit && !this.stop && this.clock && !this.ending) {
       this.tryThrow(a, b);
@@ -6543,6 +7131,7 @@ class Battle {
       this.win = a.hp === b.hp ? -1 : a.hp > b.hp ? 0 : 1;
       if (this.win !== -1) this.score[this.win]++;
       this.ending = 1;
+      this.prism = null;
       for (const f of this.p) if (f.limbo) f.limbo = [];
       this.shots = [];
       for (const f of this.p) delete f.groundSeal;

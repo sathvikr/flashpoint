@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.35
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.40
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -32,8 +32,8 @@ Controls         Use Left and Right to browse the guide. Esc goes back.
 Press P or Esc to pause offline. Choose Controls to check combos during a fight.
 Press F for fullscreen. N or Command-N toggles sound.
 
-In Training, press T for a dummy shot. Try a moving block, Angel
-Barrier or Itachi's double. Your HP resets after three seconds
+In Training, press T for a dummy shot. As Whis, take the hit and
+press S+U to try Temporal Reprise. Your HP resets after three seconds
 without damage. Energy is unlimited by default. Press R for a normal
 meter starting at 50, or press R again to refill and restore unlimited
 energy. The bottom row shows the current setting.
@@ -54,8 +54,20 @@ T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
 
-Use 3.35 or later on both Macs to recast Angel Barrier immediately.
-Earlier rooms keep the six-second cooldown.
+Use 3.40 or later on both Macs for the six finisher cutscenes.
+Earlier rooms skip these scenes on both screens.
+Use 3.39 or later on both Macs for Whis's air juggles, leg sweeps and
+one-way Prism Cage. Mixed rooms use the older build's rules.
+In 3.38 the cage stops even teleports but lets attacks through.
+Use 3.38 or later for opponent portals and visible rewinds.
+In 3.37 Whis goes through the gates and the recalls are instant.
+
+Both Macs need 3.37 or later for Whis's Prism Cage, Temporal Reprise,
+healing, guard dashes and eight-tap staff combos. Earlier versions
+keep his orb spread on W+U and Angel Barrier on S+U.
+In 3.36 the shield lasts two seconds.
+In 3.35 one hit consumes it and you can recast immediately. Earlier
+rooms also have a six-second cooldown.
 
 Use 3.34 or later on both Macs for Sasuke's narrow Inferno and
 Whis's Spatial Fold. A 3.33 room keeps the wide flame and staff toss.
@@ -210,8 +222,8 @@ Grab                     E+J               0+1
 Guard dash               E then W/A/S/D    0 then arrow
 Charge while moving      Hold M            Hold 7
 Attack                   J                 1
-Launcher                 W+J               Up+1
-Heavy strike             S+J               Down+1
+Launcher / high combo    W+J               Up+1
+Heavy strike / low combo S+J               Down+1
 Jump                     K                 2
 Dash                     L                 3
 Retreat                  S+L               Down+3
@@ -256,8 +268,8 @@ must recover before dashing.
 
 GUARD AND THROWS
 
-Minato, Sasuke and Madara can dash under guard. Hold E, then tap A or D
-to sweep around the rival's left or right shoulder. Keep E held
+Minato, Whis, Sasuke and Madara can dash under guard. Hold E, then
+tap A or D to sweep around your rival's shoulder. Keep E held
 to land in guard. Tap J for a grab or release E and attack. Press
 the direction again for another dash. Holding a direction after
 landing continues into a guarded walk.
@@ -268,9 +280,9 @@ away, the side dash closes toward a flank. At a wall, the fighter
 takes the open side if the requested path would cross the rival.
 
 Minato vanishes into a yellow flash along the path. He still blocks
-and can be grabbed. Sasuke and Madara stay visible. On a pad, hold RT, then
-move the stick or press the D-pad. Whis, Itachi and Obito keep their
-special movement under E.
+and can be grabbed. Whis, Sasuke and Madara stay visible. On a pad,
+hold RT, then move the stick or press the D-pad. Itachi and Obito
+keep their special movement under E.
 
 A fresh guard can withstand a standard full combo. Heavy blows and
 specials drain it faster. Release E between exchanges to recover.
@@ -371,8 +383,8 @@ If Whis dodges with Ultra Instinct, Obito phases through the slash
 or Itachi's E double takes it, your spent kunai returns once. It
 keeps the time it had left. Hold W+I to continue. Each retry still
 costs 3 Chakra. Each of those defenses drains an extra 12 Ki or
-Chakra per slash, even on a retry. A normal block, Angel Barrier
-or Mirror Genjutsu spends the blade without that drain.
+Chakra per slash, even on a retry. A normal block or Mirror Genjutsu
+spends the blade without that drain.
 
 Flash Dance and Yellow Flash win attack clashes from startup through
 the last active strike, including the chase between slashes. Guards,
@@ -411,7 +423,7 @@ rival, even during hit stun. Otherwise Minato sets one reusable
 ground seal at his feet. Set it before you close in, then tap S+U
 to return. A farther safe kunai can still win the escape.
 
-Your ground seal lasts until the round ends or Whis rewinds. Only
+Your ground seal lasts until round end or Temporal Do-Over. Only
 S+U and combo escapes can use it. Flash Dance and Rasengan leave
 it in place. Kamui has its own separate seal while you are inside.
 A palm mark is for attacking. Use W+L outside a combo to get behind
@@ -422,22 +434,21 @@ WHIS    /    ULTRA INSTINCT
                          Player 1          Player 2
 Ultra Instinct           Hold E            Hold 0
 Light orb                U                 4
-Three-orb spread         W+U               Up+4
-Angel Barrier            S+U               Down+4
+Prism Cage (15 Ki)       W+U               Up+4
+Temporal Reprise (15 Ki) S+U               Down+4
 Divine Light (30 Ki)     I                 5
 Pillar of Light (30 Ki)  W+I               Up+5
 Temporal Do-Over (50 Ki) S+I               Down+5
 
 Whis takes six clean hits, then dodges the seventh and strikes back
-for 1.54 HP at no Ki cost. Watch COUNTER below the barrier meter.
+for 1.54 HP at no Ki cost. Watch COUNTER under Whis's health bar.
 The silver star lights up when the next hit can trigger the counter.
 S still moves you backward. It has no effect on the count.
 
 A spread counts once even if several blades hit. The count carries
 over between combos and resets after a counter or a new round.
-Dodges, missed attacks, barrier absorbs, marks and lingering burns
-leave it unchanged. Tsukuyomi and Absolute Suppression
-temporarily prevent counters.
+Dodges, missed attacks, marks and lingering burns leave it unchanged.
+Tsukuyomi and Absolute Suppression temporarily prevent counters.
 
 Hold E to move and dodge without taking damage or risking a guard
 break. Release E to attack. The stance costs 1.2 Ki per second and
@@ -447,25 +458,41 @@ Finish an attack or wait for hit stun to end before you hold E.
 At zero Ki, charge up and press the defense key again.
 
 Whis runs and sidesteps 20% faster than Minato and Sasuke. His dash
-and retreat cover more ground in the same time. W+L or Up+3 also
-gives him a normal dash.
+and retreat cover more ground in the same time. Hold E, then tap
+W to rush in, S to retreat or A or D to circle. Press a direction
+before E to walk. W+L or Up+3 gives him a normal dash.
 
-Cast Angel Barrier before attacking or mid-combo. It can stop one
-melee hit or reflect one projectile within two seconds. Tap S+U
-again as soon as the shield breaks or expires. There is no cooldown
-or Ki cost. Pressing S+U while protected won't stack or extend it.
+W+U creates six walls for three seconds. Whis can move and attack
+through them. Step outside and fire U or I. A small opening appears
+for your shot. Enemy attacks cannot pass through, even then.
+
+Rivals can still hit Whis on the same side of a wall. Walking and
+dashing cannot cross it. A real teleport can. Minato can flash to
+a kunai he planted outside, Sasuke can swap and Obito can warp
+through Kamui. The walls stay up after an escape. Wait for them
+to expire before casting again. You cannot cast inside Kamui.
+
+Use S+U within 0.8 seconds of losing real HP. Even during the pause
+on impact or after a knockdown, it breaks the combo and sends your
+rival back to their position 0.8 seconds ago. You recover half the
+recent damage, up to 6 HP. Whis stays in place and is invulnerable
+for 14 frames. Your rival staggers for 22 frames. You can queue J
+in the last eight frames of the rewind. Whis steps into the counter
+at close range. Chase with M+K if they're farther away. There's no
+cooldown, but each Reprise needs fresh damage. Illusions don't count.
 
 Divine Light fires a long-range beam. Pillar of Light plants a stationary
 four-hit column at your rival's position. Aim for the end of a dash.
 
 Temporal Do-Over moves your rival back to where they stood three seconds
 of combat ago. During the first three seconds they return to their
-starting position. Whis stays in place. Both attacks stop and both
-HP bars stay the same. Rewind clears Genjutsu, Minato's palm and ground
-seals, planted weapons and all opposing shots, including Echo shots.
+starting position. Whis stays in place. Both attacks stop and Whis
+recovers up to 22 HP lost in the last three seconds. Your rival's HP
+stays the same. Temporal Do-Over clears Genjutsu, Minato's palm and
+ground seals, planted weapons and enemy shots, including Echo shots.
 It also clears Sasuke's delayed cut, black flames and Kirin charge.
-Rewind dispels Itachi's double or flock and uses his real path.
-It also removes Madara's active Limbo shadows.
+Temporal Do-Over dispels Itachi's double or flock, follows his real
+path and removes Madara's active Limbo shadows.
 If caught by Tsukuyomi, wait for the ring around your portrait to
 empty, then press S+I or Down+5.
 
@@ -838,7 +865,7 @@ COMBO ESCAPES
                          Player 1          Player 2
 Minato warp              S+U               Down+4
 Minato warp with mark    W+L               Up+3
-Whis barrier             S+U               Down+4
+Whis Reprise (15 Ki)     S+U               Down+4
 Whis rewind (50 Ki)      S+I               Down+5
 Sasuke swap (5 Chakra)       S+U               Down+4
 Sasuke move self (5 Chakra)  E+U               0+4
@@ -852,7 +879,7 @@ Madara Almighty Push (15) S+U              Down+4
 
 You can escape from the first hit of either fighter's combo. Use
 your escape before a full knockdown.
-After a knockdown, Whis can still use Temporal Do-Over until KO.
+Whis can use either rewind after knockdown while he still has HP.
 Only Sasuke can break free during Tsukuyomi. Tap Q, 8 or R3.
 
 Before closing in, plant a ground seal with S+U at a distance or
@@ -868,9 +895,9 @@ seal has a separate indicator. With no destination, S+U lets you
 mark the attacker or place a seal, but the current hit stun still
 applies. An airborne kunai or a palm mark alone cannot get you out.
 
-Whis can break hit stun with Angel Barrier or raise it during his
-own combo without interrupting his attack. Each new shield takes
-a fresh S+U press.
+Whis can press S+U within 0.8 seconds of taking real damage for
+a short rewind and a counterattack. Use S+I for the full three
+seconds of rewind and to clear enemy shots, weapons and seals.
 
 COMBOS    /    CHOOSE YOUR ENDING
 
@@ -881,6 +908,11 @@ rival steps into a later swing, follow up from that hit.
 
 Start with four taps as Minato, Whis, Sasuke, Obito or
 Madara. Start with three as Itachi. Then choose ONE ending for free.
+Land the final hit to see your fighter's cutscene. A direct knockout
+also triggers it. The round clock pauses for 44 frames, just under
+three quarters of a second. Damage counts once. Grabs and Chibaku
+Tensei keep their own sequences.
+
 Some taps produce multiple hits. Watch your fighter's motion for the
 next input. A continuous combo can take up to 22 HP.
 
@@ -897,20 +929,31 @@ Minato's straight route crosses behind the rival and ends with a
 compact Rasengan. Choose high for an aerial finish or low for a sweep
 and plunge. His scripted warps preserve existing seals and blades.
 
-Whis mixes palms and staff strikes. Finish with a fingertip burst,
-send your rival upward, or catch a low bounce with a barrier.
-This combo barrier leaves Angel Barrier available.
+WHIS    /    STAFF COMBOS
+
+Tap J eight times for up to eleven hits. Hold a direction from
+the start to change the opening strikes. You can switch routes
+through tap five. The last W or S you press with J sets the finish.
+
+J       Turn into afterimage chops and send your rival flying.
+W+J     Kick upward, juggle with the staff and launch your rival
+        out of floor portals. Finish with a rising strike.
+S+J     Sweep the legs, slide your rival across the ground and
+        drop them through overhead portals into a floor slam.
+
+On a clean chain, taps five and seven open the portals. Taps six
+and eight rewind the knockback into your next strike. Damage stays.
+A missed strike or a successful escape breaks the sequence.
 
 SHORTER ROUTES
 
                          Player 1          Player 2
 Early air juggle         J J W+J K J       1 1 Up+1 2 1
 Special finish           J J I             1 1 5
-Whis barrier follow-up   J J S+U           1 1 Down+4
 Minato five hits         U U J J J J       4 4 1 1 1 1
 Minato seven hits        U J J J W+I       4 1 1 1 Up+5
 
-For an early juggle, launch on hit three, jump and strike.
+For an early juggle as Minato, launch on hit three, jump and strike.
 For a special finish, spend energy as the second hit connects.
 
 MINATO    /    PALM SEAL COMBOS

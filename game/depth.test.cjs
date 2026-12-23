@@ -209,13 +209,26 @@ for (const id of [0, 1]) {
 
   test(name + ' ranged moves can reach a stationary opponent in the opposite corner', () => {
     for (const press of ['shot', 'fan', 'assist']) {
-      const { b, tick } = match(id, 0, 2960, 1920);
+      const { game, b, tick } = match(id, 0, 2960, 1920);
+      if (id === 1 && press === 'fan') game.chronos = false; // 3.36 orb spread.
       tick({ press });
       for (let i = 0; i < 165 && b.hp === 100; i++) tick();
       assert.ok(b.hp < 100, press + ' expired before traversing the diagonal');
     }
   });
 }
+
+test('Whis can place the prism at the opposite corner without landing a projectile', () => {
+  for (const seat of [0, 1]) {
+    const { game, b, tick, until } = match(1, seat, 2960, 1920);
+    tick({ press: 'fan' });
+    until(() => game.prism);
+    near(game.prism.x, b.x);
+    near(game.prism.z, b.z);
+    assert.equal(game.shots.length, 0);
+    assert.equal(b.hp, 100);
+  }
+});
 
 test('Minato retains the mark on a teleport after the target has moved in depth', () => {
   const { a, b, tick, until } = match(0, 0, 150);

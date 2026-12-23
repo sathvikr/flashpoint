@@ -182,6 +182,7 @@ for (const seat of [0, 1]) {
   }
   test(player + ' • Whis rewinds Sasuke, cancels his shot and clears Genjutsu', () => {
     const { game, s, target, tick, until } = duel(seat, 1, 440);
+    game.chronos = false;
     game.stormKit = false; // Original Sasuke inputs in older rooms.
     s.energy = target.energy = 100;
     const start = s.x;
@@ -305,7 +306,7 @@ for (const seat of [0, 1]) {
     d.until(() => d.game.rewind);
     assert.equal(d.game.zones.length, 0);
     d.until(() => !d.game.rewind);
-    assert.equal(d.target.hp, 96.7);
+    assert.equal(d.target.hp, 100, 'rewind restores the recent burn damage');
   });
   test(player + ' • fire expires after five live seconds and never hits its caster', () => {
     const d = duel(seat, 0, 660);

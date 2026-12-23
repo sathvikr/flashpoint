@@ -114,6 +114,7 @@ window.makeDirector = function (camera) {
   let yaw = 0,
     distance = 0,
     altitude = 0,
+    juggleLift = 0,
     impact = 0,
     beat = 0,
     stride = 0;
@@ -240,7 +241,7 @@ window.makeDirector = function (camera) {
         : 0;
     const pillar =
       whis.mode === 'barrage' && !b.cut && whis.focusPoint ? 1 - curve(39, 57, whis.t) : 0;
-    const rewind = b.rewind && !b.cut ? 1 - curve(18, b.rewind.duration, whis.t) : 0;
+    const rewind = b.rewind && !b.cut ? 1 - curve(b.rewind.duration - 6, b.rewind.duration, whis.t) : 0;
     const dodge = whis.dodge > 0 ? curve(0, 8, whis.dodge) * (1 - curve(8, 14, whis.dodge)) : 0;
     const slicing = (ninja.id === 0 || ninja.id === 2) && ninja.mode === 'barrage';
     const move =
@@ -906,6 +907,57 @@ window.makeDirector = function (camera) {
       camera.position.y += lerp(elevation, fold ? 1.49 - 2.87 * rise : lerp(low, high, arc), u);
       lens = lerp(lens, fold ? 44 : 41 - 1.7 * arc, u);
       roll = lerp(roll, startSide * tilt * (1 - 2 * arc), u);
+    }
+    // Give the rising kick and final launch room below the health bars.
+    // Apply this to the follow shot before locking off the recall camera.
+    const juggle = b.prismKit && b.spatialRecall && whis.id === 1 &&
+      !whis.broken && !whis.freeSwing && !whis.suppressed && !b.cut && !b.rewind &&
+      !portrait && !framingThree && !owner && (ninja.mode === 'hit' || ninja.mode === 'down');
+    let gain = 0;
+    if (juggle && whis.route === 'up') {
+      const rise = whis.finisher && whis.stage === 3 ? curve(7, 13, whis.t) : 0;
+      gain = min(0.87, max(track(ninja).y * 0.62, 0.55 * rise));
+    }
+    if (juggle && whis.route === 'down') {
+      // Reveal the overhead exit before a drop, including the second gate.
+      if (whis.mode === 'finish' || (whis.mode === 'chain' && whis.stage === 1))
+        gain = 0.56 * curve(4, 11, whis.t);
+      if (whis.mode === 'chain' && !(whis.stage % 2))
+        gain = 0.56 * (1 - curve(5, 11, whis.t));
+    }
+    juggleLift = lerp(juggleLift, gain, approach(gain > juggleLift ? 0.58 : 0.24));
+    if (!b.cut && !portrait && !b.rewind && !thrower && !orbit) {
+      camera.position.y += juggleLift;
+      look.y += juggleLift;
+    }
+    // Hold both ends of the knockback in one shot. Tracking the airborne
+    // rival through the return would cancel most of the visible rewind.
+    if (
+      b.spatialRecall && whis.id === 1 && whis.mode === 'chain' && !whis.freeSwing &&
+      !whis.broken && whis.route !== 'air' && !whis.suppressed &&
+      !b.mirror && !b.cut && !b.rewind && !portrait && !framingThree && !owner
+    ) {
+      const t = whis.t + (b.stop ? 0 : clock - b.time);
+      const u = b.staffRecall ? 1 : whis.stage % 2
+        ? 1 - curve(0, 9, t)
+        : curve(5, 14, t) * (1 - curve(19, 26, t));
+      if (u > 0) {
+        const lift = whis.route === 'up';
+        const turn = yaw + u * 0.5 * wrap(2 * (bearing - yaw));
+        hook.copy(track(whis));
+        const offset = b.prismKit && lift ? 0.64 : b.prismKit && whis.route === 'down' ? 1.45 : 1.1;
+        hook.x += b.axis.x * whis.face * offset;
+        hook.z += b.axis.z * whis.face * offset;
+        hook.y = lift ? 2.06 : whis.route === 'down' ? 1.58 : 1.32;
+        const elevation = camera.position.y - look.y;
+        const arm = Math.hypot(camera.position.x - look.x, camera.position.z - look.z);
+        look.lerp(hook, u);
+        front.set(sin(turn), 0, cos(turn));
+        camera.position.copy(look).addScaledVector(front, lerp(arm, lift ? 5.65 : 4.68, u));
+        camera.position.y += lerp(elevation, 0.9, u);
+        lens = lerp(lens, 43, u);
+        roll *= 1 - u;
+      }
     }
     if (portrait && b.entrance && !b.victory) {
       // A short tracking move when the selected fighter changes.

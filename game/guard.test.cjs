@@ -84,7 +84,7 @@ for (const seat of [0, 1])
     test(title + 'rests exactly 42 active ticks after landing a long string', () => {
       const { a, r, tick } = duel(id, seat);
       a.energy = 100;
-      for (let t = 0; t < 210 && a.mode !== 'tired'; t++)
+      for (let t = 0; t < 254 && a.mode !== 'tired'; t++)
         tick({ press: t < 88 && !(t % 11) ? 'jab' : '' });
       assert.equal(a.mode, 'tired');
       assert.ok(r.hp < 90);
@@ -103,9 +103,10 @@ for (const seat of [0, 1])
         tick();
         press(i);
         const command = pad.read();
-        assert.equal(command.press, id === 0 || id === 2 ? 'guardDash' : '');
+        const eligible = [0, 1, 2].includes(id);
+        assert.equal(command.press, eligible ? 'guardDash' : '');
         tick(command);
-        if (id !== 0 && id !== 2) continue;
+        if (!eligible) continue;
         assert.equal(a.mode, 'guardDash');
         assert.equal(a.inv, 0);
         assert.equal(pad.read().press, '');
@@ -119,6 +120,49 @@ for (const seat of [0, 1])
       }
     });
   }
+for (const seat of [0, 1]) {
+  test('Whis P' + (seat + 1) + ' slips a jab mid-dash without dropping Ultra Instinct', () => {
+    const { a, b, r, press, tick, wait } = duel(1, seat, 316);
+    press(10);
+    tick();
+    press(2);
+    tick(undefined, { press: 'jab' });
+    wait(7);
+    assert.equal(a.mode, 'guardDash');
+    assert.ok(a.dodge && b.fx.some((fx) => fx.type === 'dodge'));
+    assert.equal(a.guard, 0);
+    assert.equal(a.hp, 100);
+    assert.equal(r.combo, 0);
+    assert.ok(a.energy <= 42);
+    wait(15);
+    assert.equal(a.mode, 'guard');
+  });
+  test('Whis P' + (seat + 1) + ' retains guarded walking under older rules', () => {
+    const { a, b, pad, press, tick } = duel(1, seat);
+    b.chronos = false;
+    press(10);
+    tick();
+    const key = keys[seat][1];
+    pad.down(key, a, key, 1, 1, b.gravityKit, b.mirrorUpdate, b.guardKit, b.comboDash, b.chronos);
+    const input = pad.read();
+    assert.equal(input.press, '');
+    tick(input);
+    assert.equal(a.mode, 'guard');
+    assert.ok(a.z > 0);
+  });
+  test('Whis P' + (seat + 1) + ' loses the guard dash when his Ki runs out', () => {
+    const { a, press, tick, wait } = duel(1, seat, 560);
+    a.energy = 0.08;
+    press(10);
+    press(0);
+    tick();
+    assert.equal(a.mode, 'guardDash');
+    wait(6);
+    assert.equal(a.energy, 0);
+    assert.ok(a.guardLatch && !a.stepLane);
+    assert.notEqual(a.mode, 'guard');
+  });
+}
 test('a jab into the front of a guarded dash is blocked and the dash ends', () => {
   const { a, r, press, tick, wait } = duel(2, 0, 316);
   press(10);
@@ -217,7 +261,7 @@ test('three jabs never force a rest and late presses during a cinematic are disc
 });
 
 for (const seat of [0, 1])
-  for (const id of [0, 2]) {
+  for (const id of [0, 1, 2]) {
     const label = names[id] + ' P' + (seat + 1);
     test(label + ' crosses behind a moving target on either shoulder without losing guard', () => {
       for (const gap of [124, 320, 800])

@@ -34,16 +34,20 @@ for (let char = 0; char < 2; char++) {
       advance(g, 2);
       assert.ok(a.airborne);
     }
+    // Whis opens the descending route with a light staff strike.
+    const opening = char === 1 && move === 'heavy' ? 'jab' : move;
     advance(g, 1, input(move === 'air' ? 'jab' : move));
     for (let t = 0; t < 110 && !g.ending; t++) advance(g, 1);
     assert.ok(g.ending, move);
     assert.equal(g.win, 0);
-    assert.equal(a.mode, move);
+    assert.equal(a.mode, opening);
+    if (opening !== move) assert.equal(a.route, 'down');
     assert.equal(b.mode, 'down');
     assert.equal(b.hp, 0);
-    const stop = g.stop;
-    advance(g, stop);
-    assert.equal(a.mode, move);
+    assert.equal(g.finale?.ko, true);
+    advance(g, g.finale.duration);
+    assert.equal(g.finale, null);
+    assert.equal(a.mode, opening);
     advance(g, 62);
     assert.equal(a.mode, 'idle');
     assert.equal(b.pose, 15);
@@ -99,7 +103,7 @@ for (let char = 0; char < 2; char++) {
   assert.equal(a.combo, 2);
   advance(g, 1, input('heavy'));
   advance(g, 30);
-  assert.equal(b.hp, 93.62);
+  assert.equal(b.hp, char === 1 ? 95.6 : 93.62);
   assert.equal(a.combo, 3);
   g = test(1, char, 1, 95);
   [a, b] = g.p;

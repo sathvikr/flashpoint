@@ -263,11 +263,16 @@ test('Suppression identifies the sealed power for both seats and preserves norma
     }
     victim.set('hit');
     victim.stun = 10;
-    if (id === 1) assert.match(view(1).text, /S\+U ESCAPE/);
-    else assert.doesNotMatch(view(1).text, /ESCAPE/);
+    if (id === 1) {
+      assert.doesNotMatch(view(1).text, /BARRIER|S\+U REPRISE/);
+      b.history.push({ whisHP: 100 });
+      b.sinceRewind = 1;
+      victim.hp = 97;
+      assert.match(view(1).text, /S\+U REPRISE/);
+    } else assert.doesNotMatch(view(1).text, /ESCAPE/);
     b.clearGenjutsu(victim);
     assert.doesNotMatch(view(1).text, /SEALED/);
-    assert.match(view(1).text, /ESCAPE/);
+    assert.match(view(1).text, id === 1 ? /S\+U REPRISE/ : /ESCAPE/);
   }
 });
 

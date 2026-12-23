@@ -263,6 +263,7 @@ test('Whis bolts and Itachi shuriken work as targets, support calls and flames d
 
 test('Whis reflects a spinning shuriken into an orb, and rewind clears all planted stars', () => {
   const { game, s, target, tick, until } = duel(0, 1, 700);
+  game.chronos = false; // 3.36 orb reflection
   tick('shot', 'step');
   until(() => game.shots[0]?.owner === target);
   assert.ok(!game.shots[0].shuriken);
@@ -285,6 +286,7 @@ test('Pull respects reach, guard, dashes, sidesteps, Ultra Instinct and Barrier'
       ['instinct', 'barrier'].includes(type) ? 1 : 0,
       type === 'range' ? 1040 : 520,
     );
+    if (type === 'barrier') game.chronos = false;
     tick('fan', type === 'barrier' ? 'step' : '');
     for (let n = 1; n <= 12; n++) {
       game.tick([
@@ -299,7 +301,7 @@ test('Pull respects reach, guard, dashes, sidesteps, Ultra Instinct and Barrier'
     }
     assert.ok(!s.connected && !target.stun && target.hp === 100, type);
     if (type === 'instinct') assert.ok(target.dodge);
-    if (type === 'barrier') assert.equal(target.barrier, 0);
+    if (type === 'barrier') assert.equal(target.barrier, 108);
   }
 });
 

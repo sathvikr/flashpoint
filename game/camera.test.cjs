@@ -132,9 +132,10 @@ test('Yellow Flash follows the four strike directions and lands the defender on 
   const angles = [],
     heights = [],
     directions = [];
-  for (let i = 0; i < 175; i++) {
+  for (let i = 0; i < 175 + 44; i++) {
+    const held = !!b.finale;
     advance({ press: i === 0 ? 'barrage' : '' });
-    if (b.beat?.at === b.time) {
+    if (!held && b.beat?.at === b.time) {
       const v = camera.getWorldDirection(new THREE.Vector3());
       angles.push(Math.atan2(v.x, v.z));
       heights.push(b.p[0].y);

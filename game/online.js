@@ -359,7 +359,17 @@ const Online = (() => {
       } else if (!session.spatialKit && [id, theirId].some((f) => f === 1 || f === 2)) {
         rule = 'Earlier staff throw and wide Inferno Fireball.';
       } else if (!session.instantBarrier && (id === 1 || theirId === 1)) {
-        rule = 'Angel Barrier has a six-second cooldown.';
+        rule = 'Angel Barrier stops one hit and recharges in 6s.';
+      } else if (!session.fullBarrier && (id === 1 || theirId === 1)) {
+        rule = 'Angel Barrier stops one hit. Recast immediately.';
+      } else if (!session.chronos && (id === 1 || theirId === 1)) {
+        rule = 'Whis uses Angel Barrier and the earlier staff combos.';
+      } else if (!session.foldKit && (id === 1 || theirId === 1)) {
+        rule = 'Whis warps himself and recalls rivals instantly.';
+      } else if (!session.prismKit && (id === 1 || theirId === 1)) {
+        rule = 'Earlier staff routes. Prism Cage blocks movement only.';
+      } else if (!session.finaleKit) {
+        rule = 'Finisher cutscenes are off for this match.';
       }
       if (rule) {
         line('Older rules  /  ' + rule, 405, 18, gold);

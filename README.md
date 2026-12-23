@@ -1,12 +1,41 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.35 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.40 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi, orange-mask Obito and Six Paths Madara. Play against the CPU, practice in Training or challenge a friend locally or online.
 
-## Angel Barrier in 3.35
+## Cinematic finishers in 3.40
 
-Whis can press **S+U** again immediately after Angel Barrier absorbs a hit, reflects a projectile or expires. The shield protects against one attack for up to two seconds and costs no Ki. It cannot stack. Both players need **3.35 or later** online. Earlier rooms keep the six-second cooldown.
+Land the last hit of a straight, high or low combo to trigger a short cutscene. A direct knockout works too, even from a single jab. Try tapping **J** eight times at close range, or seven times with Itachi. Blocks, missed swings and attacks on Itachi’s double leave the camera in gameplay.
+
+| Fighter | Finisher |
+| --- | --- |
+| Minato | Drives a spinning Rasengan through a trail of gold light. |
+| Whis | Strikes with his staff as a clock runs backward. |
+| Sasuke | Cuts through a burst of lightning and black flames. |
+| Itachi | Forms a hand seal and releases a flock of crows on contact. |
+| Obito | Uncoils a chain through a Kamui vortex. |
+| Madara | Draws six Truth-Seeking Orbs into his staff and releases a shockwave. |
+
+The 44-frame cutscenes pause the round clock and apply no extra damage. Grabs and Chibaku Tensei keep their own sequences. Online, both players need **3.40** or later. Mixed rooms keep the older version’s timing.
+
+## Whis in 3.39
+
+| Move | Player 1 or online | Local Player 2 | Ki | What it does |
+| --- | --- | --- | --- | --- |
+| Temporal Reprise | S+U | Down+4 | 15 | Break a combo within 0.8 seconds of taking real damage. Rewind the attacker by 0.8 seconds and recover half the recent damage, up to 6 HP. |
+| Prism Cage | W+U | Up+4 | 15 | Six walls stop enemy attacks, walking and dashes for three seconds. Whis can pass through and fire through a small opening. Teleports can escape. Unavailable in Kamui. |
+| Temporal Do-Over | S+I | Down+5 | 50 | Rewind the rival by three seconds, clear enemy shots and seals, and recover up to 22 HP lost in that time. |
+
+**Reprise** works during the pause on impact and after knockdown while Whis still has HP. You get 14 frames of invulnerability and your rival staggers for 22 frames. Tap **J** if they land close or chase with **M+K**. No cooldown applies. Each Reprise needs fresh damage.
+
+**Guard dash** by holding **E** first, then tapping **W** to close in, **S** to retreat or **A/D** to circle. Press the direction first to walk with Ultra Instinct.
+
+**Prism Cage** lets Whis attack from safety. Enemy attacks still connect on the same side of a wall. A rival can teleport across with a planted kunai, a swap or Kamui. The cage stays in place after an escape, and enemies cannot fire back through the opening.
+
+**Staff combos** take eight taps for up to eleven hits. Tap **J** for afterimage chops, hold **W** and tap **J** for rising kicks and an air juggle, or hold **S** and tap **J** for low sweeps and a ground slam. Switch routes through tap five. Taps five and seven open portals, beneath the opponent on W and overhead on S. Taps six and eight rewind the knockback over a quarter second. Damage sticks, and a successful escape breaks the chain.
+
+**Online**, both players need **3.39** or later for the new routes and one-way cage. A 3.38 room keeps the earlier staff routes, opponent portals and visible rewinds. Those walls block teleports but let attacks pass. In a 3.37 room Whis passes through the portals and recalls happen instantly. Earlier rooms keep the previous staff combos, orb spread and Angel Barrier. In 3.36 the shield lasts two seconds. In 3.35 one hit consumes it and Whis can recast immediately. Earlier rooms also keep the six-second cooldown.
 
 ## Inferno Fireball and Spatial Fold in 3.34
 
@@ -133,7 +162,7 @@ Minato flashes along the curve and reappears with his kunai raised. Guard damage
 
 - **S+U** takes you to the safe landing farthest from your rival, even mid-combo. Hold **E** to preview it. Strafing leaves the selection alone. A deliberate **U** into **S+U** can still catch a single throw in flight when you’re safe.
 - With no landing available, **S+U** palm-marks a nearby unmarked rival, even during hit stun. Otherwise it places a reusable ground seal at your feet. Set it before you attack. Placing a seal by itself leaves the current stun intact.
-- A ground seal lasts for the round unless Whis rewinds. It competes with planted kunai for escapes and stays separate from your blade count. Use **W+L** for an offensive warp to a marked rival.
+- A ground seal lasts for the round unless Whis uses Temporal Do-Over. It competes with planted kunai for escapes and stays separate from your blade count. Use **W+L** for an offensive warp to a marked rival.
 - Throw **W+U**, wait for the blades to land, then hold **W+I**. Minato dashes from the closest blade to meet his rival. Each pass costs one blade and 3 Chakra. Every clean slash deals 3 HP, including the spin. Four hits deal 12 HP. If every blade is too distant to start, you keep your Chakra and kunai.
 
 Use **3.15 or later on both Macs** for these changes. Earlier rooms use the older targeting and slash damage.
@@ -143,7 +172,7 @@ Use **3.15 or later on both Macs** for these changes. Earlier rooms use the olde
 Hold **E** to defend. Minato and Sasuke can block a full standard combo on a fresh guard. Once the attacker lands seven or more strikes on you or your guard, finishing the string leaves them **tired for 0.7 seconds**. Watch for the **GRAB** prompt.
 
 - **E+J** throws through a normal guard for 7 HP. Minato flickers to his thrown kunai. Whis drops his rival through two portals. The four other throws are listed under 3.28. Only a successful catch starts the close-up.
-- **E then W, A, S or D** gives Minato and Sasuke a guarded dash. Press the direction first to walk under guard. Whis, Itachi and Obito keep their special stances.
+- **E then W, A, S or D** gives Minato and Sasuke a guarded dash. Press the direction first to walk under guard. In 3.37, Whis can also dash under guard. Itachi and Obito keep their special stances.
 - For Obito’s phased combo, start with **J** and then hold **E**. Press **J** during an existing combo to keep it going.
 - Hold **M** for an aura of blue Chakra or Whis’s violet Ki. You can keep moving while charging.
 
@@ -220,7 +249,7 @@ Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** fir
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.35
+## Cypress Falls playtest 3.40
 
 Select Cypress Falls or Fire Court after locking in both fighters. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -232,7 +261,7 @@ Against Itachi, **Sasuke’s Rinnegan** reveals both the real fighter and the do
 
 Sasuke’s **W+U** spends 15 Chakra on Universal Pull. Release **W** and tap **J** as the rival slides into reach. **U** leaves a shuriken on the ground for seven seconds. Hold **E** to preview targets, including enemy projectiles. **E+U** swaps you with an object and **E+I** swaps your rival with one. Try **E+I** to send an attacker away mid-combo or bring a distant rival closer. These moves and the direct **S+U** swap cost 5 Chakra each and share a 1.5-second recharge. Press **E+O** for Kirin after Great Fire Assault or Inferno Fireball. Online, both players need this update for these moves.
 
-Whis automatically dodges and counters the seventh clean hit. Misses, dodges and barrier absorbs leave the count unchanged. Hold **E** for Ultra Instinct or **S** to back away. In Training, press **C** to toggle the Whis dummy’s counter.
+Whis automatically dodges and counters the seventh clean hit. Misses and dodges leave the count unchanged. Hold **E** for Ultra Instinct or **S** to back away. In Training, press **C** to toggle the Whis dummy’s counter.
 
 Hold **E** as Itachi to move while your double fights at Normal CPU skill. Its combos, shuriken and Amaterasu cause hit reactions and apparent HP loss on both screens. Release **E** to reveal your position and both fighters’ real HP. The double cannot score a KO or change the result on time. Attacks the real Itachi launched before the split still count.
 
@@ -251,7 +280,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.35 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.40 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -271,7 +300,7 @@ Both online players use the same keys. The [play guide](Play-Guide.txt) covers l
 | Sidestep left or right | A / D |
 | Defend while moving | Hold E |
 | Grab | E+J |
-| Guard dash as Minato or Sasuke | Hold E, then press W, A, S or D |
+| Guard dash as Minato, Whis, Sasuke or Madara | Hold E, then press W, A, S or D |
 | Charge while moving or standing | Hold M |
 | Homing dash / Zigzag retreat | M+K / M+S+K |
 | Break Tsukuyomi as Sasuke | Tap Q while trapped |
@@ -294,7 +323,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.35 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root contains the Mac playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

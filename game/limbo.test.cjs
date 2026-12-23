@@ -626,7 +626,7 @@ for (const seat of [0, 1]) {
       if (defense === 'barrier') {
         r.barrier = 120;
         until(() => b.shots[0]?.owner === r);
-        assert.equal(r.barrier, 0);
+        assert.ok(r.barrier > 0 && r.barrier < 120);
         assert.equal(b.shots[0].mode, 'shot');
         assert.equal(b.shots[0].type, undefined);
         assert.deepEqual(point(b.shots[0]), point(r));

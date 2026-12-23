@@ -34,7 +34,7 @@ function duel(seat, distance = 834) {
   function cast(minatoInput = '') {
     const m = game.p[seat],
       w = game.p[1 - seat];
-    const hp = [m.hp, w.hp],
+    const hp = [m.hp, 100], // Every injury in these duels is within the three-second window.
       energy = w.energy,
       clock = game.clock;
     const origin = xyz(m),
@@ -148,7 +148,7 @@ for (const seat of [0, 1]) {
         else until(() => !game.stop);
         assert.equal(game.stop > 0, duringStop);
         assert.ok((attacking ? m : w).stun > 0);
-        const hp = [m.hp, w.hp];
+        const hp = [m.hp, 100];
         cast();
         for (let i = 0; i < 42; i++) {
           tick();

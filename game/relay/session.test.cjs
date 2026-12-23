@@ -162,6 +162,17 @@ async function start(peers, id) {
     assert.equal(games.at(-1).spatialKit, true);
     assert.equal(session.instantBarrier, true);
     assert.equal(games.at(-1).instantBarrier, true);
+    assert.equal(session.fullBarrier, true);
+    assert.equal(games.at(-1).fullBarrier, true);
+    assert.equal(session.chronos, true);
+    assert.equal(games.at(-1).chronos, true);
+    assert.equal(session.foldKit, true);
+    assert.equal(games.at(-1).foldKit, true);
+    assert.equal(session.prismKit, true);
+    assert.equal(games.at(-1).prismKit, true);
+    assert.equal(session.finaleKit, true);
+    assert.equal(games.at(-1).finaleKit, true);
+    assert.equal(games.at(-1).spatialRecall, true);
     assert.equal(games.at(-1).zigzagRetreat, true);
     assert.equal(session.fighterCount, 6);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
@@ -597,22 +608,27 @@ test('a peer from the Whis update keeps the original three-second Sasuke illusio
   host.session.close(false);
 });
 
-async function throughSecondCheckpoint(peers, controls) {
+async function throughCheckpoint(peers, checkpoint, controls) {
+  const end = checkpoint + 10;
   await until(
     peers,
-    'second combat checkpoint',
-    () => peers.every(({ session: s }) => s.match.frame === 130 && s.match.lastCheck >= 120),
+    'combat checkpoint ' + checkpoint,
+    () => peers.every(({ session: s }) => s.match.frame === end && s.match.lastCheck >= checkpoint),
     () => {
       for (const { session: s } of peers) {
         const frame = s.match.frame;
-        if (frame < 130) s.tick(() => controls(s.seat, frame));
+        if (frame < end) s.tick(() => controls(s.seat, frame));
       }
     },
   );
   sameGame(peers);
 }
 
-async function whisGuestReplay(t, controls) {
+function throughSecondCheckpoint(peers, controls) {
+  return throughCheckpoint(peers, 120, controls);
+}
+
+async function whisGuestReplay(t, controls, legacy = false) {
   const peers = await pair(t, 0);
   await start(peers, 1);
   for (const { games } of peers) {
@@ -620,19 +636,44 @@ async function whisGuestReplay(t, controls) {
     game.intro = 0;
     game.p[0].x = -65;
     game.p[1].x = 65;
+    if (legacy) game.chronos = false;
   }
   await throughSecondCheckpoint(peers, controls);
   return peers[0].games[0].p;
 }
 
-test('a Whis guest recasts Angel Barrier after a jab and both clients stay in sync', async (t) => {
+test('a guest reverses the opening hit, counters and cages the host across two checkpoints', async (t) => {
+  const peers = await pair(t, 0);
+  await start(peers, 1);
+  for (const { games: [game] } of peers) {
+    assert.equal(game.chronos, true);
+    game.intro = 0;
+    game.p[0].x = -65;
+    game.p[1].x = 65;
+  }
+  await throughSecondCheckpoint(peers, (seat, frame) => ({
+    walk: true,
+    depth: !seat && frame > 63 ? 1 : 0,
+    press: seat ? ({ 9: 'step', 30: 'jab', 57: 'fan' }[frame] || '') : frame === 0 ? 'jab' : '',
+  }));
+  for (const { games: [game] } of peers) {
+    const [host, guest] = game.p;
+    assert.equal(guest.hp, 99.34);
+    assert.ok(host.hp < 100);
+    assert.ok(game.prism && game.prism.age > 30);
+    assert.ok(Math.abs(game.prism.x - host.x) <= game.prism.radius + 0.001);
+  }
+});
+
+test('3.36 one Angel Barrier breaks a guest out of a combo and blocks the follow-ups', async (t) => {
   const [minato, whis] = await whisGuestReplay(t, (seat, frame) => ({
     walk: true,
-    press: seat ? ([0, 14].includes(frame) ? 'step' : '') : frame === 0 ? 'jab' : '',
-  }));
+    press: seat ? (frame === 10 ? 'step' : '') : [0, 12, 24, 36, 48, 60].includes(frame) ? 'jab' : '',
+  }), true);
   assert.equal(minato.hp, 100);
-  assert.equal(whis.hp, 100);
-  assert.ok(whis.barrier > 0, 'only the second shield can still be active at frame 130');
+  assert.equal(whis.hp, 98.68, 'only the opening jab lands');
+  assert.equal(whis.stun, 0);
+  assert.ok(whis.barrier > 0 && whis.barrier < 12, 'hits neither consume nor refresh the shield');
   assert.equal(whis.barrierCD, 0);
 });
 
@@ -833,24 +874,166 @@ for (const sasuke of [0, 1]) {
   });
 }
 
-test('3.34 peers keep the original Angel Barrier cooldown for either seat', (t) => {
+function startWhisString(game, seat) {
+  game.intro = 0;
+  game.p[0].x = -65;
+  game.p[1].x = 65;
+  for (let frame = 0; frame < 120; frame++) {
+    const jab = frame < 8 * 13 && frame % 13 === 0;
+    game.tick(game.p.map((f, i) => ({ walk: true, press: jab && i === seat ? 'jab' : '' })));
+  }
+}
+
+test('a guest’s connected finisher stays in sync through playback and recovery', async (t) => {
+  const peers = await pair(t, 0);
+  await start(peers, 1);
+  // Start both peers at the final staff strikes so the real room channel
+  // crosses one checkpoint during playback and another after recovery.
+  for (const { games: [game] } of peers) startWhisString(game, 1);
+  for (const checkpoint of [60, 120]) {
+    await throughCheckpoint(peers, checkpoint, () => ({ walk: true }));
+    for (const { games: [game] } of peers) {
+      assert.equal(game.p[0].hp, 86.66);
+      if (checkpoint === 60) assert.equal(game.finale?.attacker, 1);
+      else assert.equal(game.finale, null);
+    }
+  }
+});
+
+test('3.39 rooms keep Prism Cage but omit the finisher pause in either seat', (t) => {
   for (const seat of [0, 1]) {
     const { session, sent, games } = captureHello(t, seat, 1);
     session.receive(JSON.stringify({ ...sent[0], at: 1 }));
-    const { instantBarrier, ...previous } = sent.find((m) => m.t === 'hello');
-    assert.equal(instantBarrier, true);
+    const { finaleKit, ...previous } = sent.find((m) => m.t === 'hello');
+    assert.equal(finaleKit, true);
     session.receive(JSON.stringify({ ...previous, fighter: 0, seat: 1 - seat }));
     session.ready();
     session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
     const [game] = games;
-    assert.equal(game.spatialKit, true);
-    assert.equal(game.instantBarrier, false);
-    game.intro = 0;
-    game.tick(game.p.map((f) => ({ press: f.id === 1 ? 'step' : '' })));
-    assert.equal(game.p[seat].barrier, 120);
-    assert.equal(game.p[seat].barrierCD, 360);
+    assert.equal(game.prismKit, true);
+    assert.equal(game.finaleKit, false);
+    startWhisString(game, seat);
+    for (let frame = 0; frame < 90; ++frame) {
+      game.tick([{ walk: true }, { walk: true }]);
+      assert.ok(!game.finale);
+    }
+    assert.equal(game.p[1 - seat].hp, 86.66);
   }
 });
+
+test('3.38 rooms keep movement-only cages, including the old teleport constraint', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, sent, games } = captureHello(t, seat, 1);
+    session.receive(JSON.stringify({ ...sent[0], at: 1 }));
+    const { prismKit, ...previous } = sent.find((m) => m.t === 'hello');
+    assert.equal(prismKit, true);
+    session.receive(JSON.stringify({ ...previous, fighter: 0, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+    const [game] = games;
+    assert.ok(game.spatialRecall);
+    assert.equal(game.prismKit, false);
+    assert.equal(game.finaleKit, false);
+    game.intro = 0;
+    const foe = game.p[1 - seat], w = game.p[seat];
+    foe.x = 0;
+    w.x = 800;
+    game.prism = { x: 0, z: 0, radius: 370, age: 4, life: 176 };
+    game.shoot(foe, w, 'shot');
+    for (let i = 0; i < 22; i++) game.projectiles();
+    assert.ok(w.hp < 100);
+    foe.tagged = true;
+    game.blink(foe, -980);
+    game.confine(foe);
+    assert.equal(foe.x, -370);
+  }
+});
+
+test('3.37 peers keep Whis’s self-teleport and instant recall in either seat', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, sent, games } = captureHello(t, seat, 1);
+    session.receive(JSON.stringify({ ...sent[0], at: 1 }));
+    const { foldKit, ...previous } = sent.find((m) => m.t === 'hello');
+    assert.equal(foldKit, true);
+    session.receive(JSON.stringify({ ...previous, fighter: 0, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+    const [game] = games;
+    assert.equal(game.timeKit, true);
+    assert.equal(session.foldKit, false);
+    assert.equal(game.foldKit, false);
+    assert.equal(game.spatialRecall, false);
+    game.intro = 0;
+    game.p[0].x = -65;
+    game.p[1].x = 65;
+    const whis = game.p[seat], rival = game.p[1 - seat];
+    const stages = [];
+    for (let frame = 0; frame < 140; frame++) {
+      const from = whis.x;
+      const jab = frame < 8 * 13 && frame % 13 === 0;
+      game.tick(game.p.map((f) => ({ walk: true, press: jab && f === whis ? 'jab' : '' })));
+      for (const fx of game.fx) {
+        if (fx.t || !['whisPortal', 'whisRecall'].includes(fx.type)) continue;
+        stages.push(fx.stage);
+        if (fx.type === 'whisPortal') {
+          assert.equal(fx.x, from);
+          assert.ok((from - rival.x) * (whis.x - rival.x) < 0);
+        } else {
+          assert.equal(rival.x, fx.toX);
+          assert.ok(Math.abs(fx.x - fx.toX) > 36);
+        }
+      }
+    }
+    assert.deepEqual(stages, [0, 1, 2, 3]);
+  }
+});
+
+test('3.36 peers keep the full barrier without enabling time techniques', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, sent, games } = captureHello(t, seat, 1);
+    session.receive(JSON.stringify({ ...sent[0], at: 1 }));
+    const { chronos, ...previous } = sent.find((m) => m.t === 'hello');
+    assert.equal(chronos, true);
+    session.receive(JSON.stringify({ ...previous, fighter: 0, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+    assert.equal(games[0].fullBarrier, true);
+    assert.equal(games[0].chronos, false);
+    assert.equal(session.foldKit, false);
+    assert.equal(games[0].spatialRecall, false);
+  }
+});
+
+for (const version of ['3.34', '3.35']) {
+  test(version + ' peers keep single-hit Angel Barrier in either seat', (t) => {
+    for (const seat of [0, 1]) {
+      const { session, sent, games } = captureHello(t, seat, 1);
+      session.receive(JSON.stringify({ ...sent[0], at: 1 }));
+      const { fullBarrier, ...previous } = sent.find((m) => m.t === 'hello');
+      assert.equal(fullBarrier, true);
+      if (version === '3.34') delete previous.instantBarrier;
+      session.receive(JSON.stringify({ ...previous, fighter: 0, seat: 1 - seat }));
+      session.ready();
+      session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+      const [game] = games;
+      assert.equal(game.spatialKit, true);
+      assert.equal(game.instantBarrier, version === '3.35');
+      assert.equal(game.fullBarrier, false);
+      game.intro = 0;
+      game.p[0].x = -65;
+      game.p[1].x = 65;
+      const whis = game.p[seat];
+      game.tick(game.p.map((f) => ({ press: f.id === 1 ? 'step' : 'jab' })));
+      assert.equal(whis.barrier, 120);
+      assert.equal(whis.barrierCD, version === '3.35' ? 0 : 360);
+      for (let i = 0; i < 10 && whis.barrier; i++) game.tick([{}, {}]);
+      assert.equal(whis.hp, 100);
+      assert.equal(whis.barrier, 0);
+      game.tick(game.p.map((f) => ({ press: f.id === 1 ? 'step' : '' })));
+      assert.equal(whis.barrier, version === '3.35' ? 120 : 0);
+    }
+  });
+}
 
 test('3.33 rooms keep the wide Inferno and current costs in either seat', (t) => {
   for (const seat of [0, 1]) {
@@ -865,6 +1048,7 @@ test('3.33 rooms keep the wide Inferno and current costs in either seat', (t) =>
     assert.equal(game.specialTiers, true);
     assert.equal(session.spatialKit, false);
     assert.equal(session.instantBarrier, false);
+    assert.equal(session.fullBarrier, false);
     assert.equal(game.spatialKit, false);
     game.intro = 0;
     game.tick(game.p.map((f) => ({ press: f.id === 2 ? 'super' : '' })));

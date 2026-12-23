@@ -147,7 +147,8 @@ class NetMatch {
       return (
         this.battle.guardKit === true &&
         v < NetMatch.guardStart + 144 &&
-        ((v - NetMatch.guardStart) % 2 === 0 || [0, 2, 5].includes(this.battle.p[seat].id))
+        ((v - NetMatch.guardStart) % 2 === 0 ||
+          guardDashFighter(this.battle.p[seat].id, this.battle.timeKit))
       );
     if (v >= NetMatch.danceStart)
       return (
@@ -184,8 +185,8 @@ class NetMatch {
     }
   }
 
-  // Copy the mutable parts of Battle. Historical poses, aim axes and rewind
-  // paths are immutable records, so snapshots share them even during playback.
+  // Copy the mutable parts of Battle. Snapshots can share immutable history,
+  // aim axes, rewind paths and the current frame of a finisher.
   snapshot() {
     const b = this.battle;
     const copy = (item) => ({ ...item });
@@ -274,6 +275,9 @@ class NetMatch {
     // field is immutable during the visit and shared by rollback states.
     if (b.p.some((f) => f.id === 4)) state.push(b.realm, b.outside);
     if (b.planetAge != null) state.push(b.planetAge);
+    if (b.finale) state.push(b.finale);
+    if (b.staffRecall) state.push(b.staffRecall);
+    if (b.timeKit && b.p.some((f) => f.id === 1)) state.push(b.sinceRewind, b.prism);
     if (b.mirror) {
       const { caster, target, ...mirror } = b.mirror;
       state.push(caster.id, target.id, mirror);

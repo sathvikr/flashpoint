@@ -624,6 +624,559 @@
     q.setFromEuler(euler.set(-0.37, 1.73, -3.245, 'YXZ')).premultiply(twistQ);
     r.bones.handL.quaternion.slerp(parentQ.multiply(q), weight);
   }
+  // The orb leads the cast. Close the free hand just after the six walls
+  // rise to give the cage a distinct second beat before lowering the staff.
+  const wallCast = [
+    [0, -0.14, -1.22, 0.26, 0.05, 0.025, -0.05, 0],
+    [4, -0.72, -1.54, 0.68, 0.21, 0.37, -0.65, 0.12],
+    [9, -1.24, -0.34, 0.24, 0.24, 1.25, 0.15, -0.06],
+    [12, -1.14, -0.26, 0.26, 0.28, 1.39, 0.2, -0.08],
+    [17, -0.54, -1.05, 0.47, 0.26, 0.63, 0.04, 0.15],
+    [23, -0.39, -1.37, 0.41, 0.05, -0.15, -0.18, 0],
+  ];
+  function wallPose(p, f, t) {
+    const wind = sin(PI * ease(0, 8, t));
+    const point = ease(3, 9, t) - ease(12, 20, t);
+    const close = ease(8, 15, t);
+    sweepStaff(p, wallCast, t);
+    p.waist += 0.17 * wind - 0.36 * point;
+    p.turn += 0.32 * wind - 0.74 * point + 0.24 * close;
+    p.height += 0.025 * wind - 0.069 * point;
+    p.drive = -0.043 * wind + 0.082 * point;
+    p.pitch += 0.18 * point - 0.11 * wind;
+    p.roll = -0.09 * point + 0.075 * close;
+    p.headRoll = -0.14 * close;
+    p.stepL = [0.085 + 0.17 * point, 0.073 * wind, 0.05];
+    p.stepR = [-0.115 - 0.072 * point, 0, -0.06];
+    p.right = [0.38 - 1.24 * close, -0.91 - 0.99 * close, -0.22 - 0.38 * point, -0.62];
+    p.wrist = [-0.08, 0.97 * close, -0.86 * close];
+    p.recover = ease(18, f.move[2] - 1, t);
+  }
+
+  // Reverse the direction of the opponent's blow. Sweep outside, pull
+  // the orb over the shoulder, then bring the other hand back to the heart.
+  const reverseSweep = [
+    [0, -0.47, -0.89, 0.37, 0.14, 1.52, 0.11, 0],
+    [3, -0.94, -0.62, 0.6, 0.31, 1.08, -0.68, 0.18],
+    [6, -1.62, -0.81, 0.61, 0.33, 0.26, -0.41, 0.13],
+    [9, -1.07, -0.75, 0.38, 0.21, 0.69, 0.46, -0.09],
+    [12, -0.54, -0.46, 0.3, 0.3, 1.43, 0.19, -0.22],
+    [16, -0.22, -1.28, 0.36, 0.16, 0.01, -0.06, 0],
+  ];
+  function reversePose(p, t) {
+    const lift = ease(0, 6, t) - ease(7, 13, t);
+    const recall = ease(3, 11, t) - ease(12, 16, t);
+    sweepStaff(p, reverseSweep, t);
+    p.height += 0.085 * lift - 0.065 * recall;
+    p.drive = -0.095 * lift + 0.055 * recall;
+    p.turn += 0.47 * lift - 0.61 * recall;
+    p.waist += 0.28 * lift - 0.33 * recall;
+    p.pitch += 0.14 * recall - 0.17 * lift;
+    p.roll = -0.12 * lift + 0.09 * recall;
+    p.headRoll = -0.08 * recall;
+    p.right = [-1.21 + 0.87 * recall, -0.42 - 1.94 * recall, -0.38 - 0.49 * lift, 0.75 * recall];
+    p.wrist = [-0.1, 1.37 - 0.56 * recall, -1.2];
+    p.stepL = [0.12 + 0.12 * recall, 0.14 * lift, 0.04];
+    p.stepR = [-0.11 - 0.12 * lift, 0.05 * lift, -0.085];
+    p.recover = ease(12, 16, t);
+  }
+
+  // Glide on the actual dash tangent, even while the lock-on axis turns.
+  // Keep the guard hand free and let the staff lag the shoulder on braking.
+  function instinctGlide(p, f, b, clock, t) {
+    angelPose(p, { mode: 'guard' }, b, clock, t);
+    const [lift, push, lean, brake] = sample(guardSpring, t);
+    const axis = f.axis ?? b.axis;
+    const dx = f.drift?.x ?? f.x - f.lastX;
+    const dz = f.drift?.z ?? f.z - f.lastZ;
+    const k = f.face / Math.max(10, Math.hypot(dx, dz));
+    const across = (dx * axis.z - dz * axis.x) * k;
+    const along = (dx * axis.x + dz * axis.z) * k;
+    const bank = push - 0.71 * brake;
+    p.height += 0.62 * lift + 0.06 * push;
+    p.turn += (0.27 * across - 0.16 * along) * push;
+    p.pitch += (0.08 + 0.39 * along) * bank;
+    p.roll = -0.38 * across * bank;
+    p.sway = 0.079 * across * bank;
+    p.drive = 0.074 * along * bank;
+    p.headRoll = -0.14 * p.roll;
+    p.left[0] += 0.51 * along * push;
+    p.left[2] += 0.38 * lean;
+    p.staff -= 0.91 * along * push - 0.28 * brake;
+    p.bank += 0.54 * across * push - 0.22 * lean;
+    p.right = [0.43 - 1.14 * push, -1.1 - 0.68 * push, -0.14 - 0.42 * lean, 1.42 - 1.22 * push];
+    p.wrist = [-0.07, 1.25 * push, -0.83 * push];
+    for (const sign of [1, -1]) {
+      const lead = sign === (f.stepLane?.turn || (f.backpedal ? -1 : 1));
+      const step = lead ? 0.13 * push + 0.12 * brake : -0.22 * push;
+      const air = lead ? ease(0, 6, t) - ease(11, 16, t) : ease(2, 8, t) - ease(13, 20, t);
+      const foot = sign > 0 ? p.stepL : p.stepR;
+      foot[0] += along * step;
+      foot[1] = (lead ? 0.15 : 0.23) * air;
+      foot[2] += across * step;
+      p[sign > 0 ? 'toeL' : 'toeR'] = (lead ? 0.22 : 0.54) * air;
+    }
+  }
+
+  // The same four opening beats can change direction until the first
+  // portal. Tilt the sweep and shift weight before changing the strike line.
+  function spatialOpener(p, f, t) {
+    const at = t - f.contactTick;
+    const high = f.route === 'up', low = f.route === 'down';
+    const line = high ? 1 : low ? -1 : 0;
+    const load = sin(PI * ease(-7, 0, at));
+    const hit = ease(-4, 0, at);
+    const finish = f.mode === 'finish';
+    const sweep = finish || f.mode === 'cross';
+    p.height += line * (0.086 * hit - 0.061 * load);
+    p.head -= line * 0.13 * hit;
+    p.pitch -= line * (0.15 * hit - 0.1 * load);
+    p.roll += line * (sweep ? 0.14 : -0.12) * hit;
+    if (f.mode === 'jab') {
+      p.heightTarget = 1.3 + line * 0.25 * hit;
+      p.staff -= 0.28 * load;
+      p.bank -= 0.48 * load;
+    } else if (f.mode === 'kick') {
+      p.legR[0] -= 0.19 * line * hit;
+      p.legR[2] -= (low ? 0.68 : 0.27) * load;
+      p.legR[1] += 0.37 * load;
+      p.bank -= 0.66 * hit;
+    } else {
+      const cleave = ease(-5, 2, at);
+      // The last blow scoops the target up, cleaves down, or sweeps
+      // horizontally. All three carry the orb on into the first portal.
+      if (finish && high) p.staff = 2.49 - 1.43 * cleave;
+      if (finish && low) p.staff += 0.46 * cleave;
+      if (finish && !line) {
+        p.staff = 1.14 + 0.59 * cleave;
+        p.staffYaw = -1.33 + 1.95 * cleave;
+      }
+      if (finish) {
+        // Start from the trailing shoulder of the cross. Let the elbow
+        // lead the change of plane before the long shaft catches up.
+        const join = ease(-1, 4, t);
+        p.staff = lerp(1.63 - 0.31 * line, p.staff, join);
+        p.staffYaw = lerp(-1.02, p.staffYaw, join);
+        p.left[0] = lerp(-1.37, p.left[0], join);
+        p.turn = lerp(-0.72, p.turn, join);
+      } else p.staff -= line * (0.62 * cleave - 0.31);
+      p.left[0] += 0.61 * line * load - 0.11 * line * hit;
+      p.bank -= 0.29 * load;
+    }
+  }
+
+  // Aim the little-finger edge along the cut. Separate the roll about the
+  // forearm from the wrist bend so the elbow can lead the return slice.
+  function knifeHand(r, edge, weight) {
+    const { foreArmR: fore, handR: hand } = r.bones;
+    fore.getWorldQuaternion(parentQ).invert();
+    q.setFromEuler(euler.set(-PI / 2, 0, edge, 'ZXY')).premultiply(r.root.quaternion);
+    hand.quaternion.slerp(parentQ.multiply(q), weight);
+    const rotation = hand.quaternion;
+    twistQ.set(0, rotation.y, 0, rotation.w).normalize();
+    fore.quaternion.multiply(twistQ);
+    rotation.premultiply(twistQ.invert());
+  }
+
+  // Keep the staff out of the striking lane as the rival comes out on
+  // the opposite side. The lifted heel gives the body room to pivot.
+  // Time, lateral wrist offset, vertical offset and elbow reach.
+  const chopArc = [
+    [2, -0.36, 0.35, 0],
+    [4, -0.32, 0.34, 0.75],
+    [6, 0, 0, 1],
+    [7.5, 0.25, -0.24, 1],
+    [9, 0, 0, 1],
+    [11, -0.39, 0.25, 0.67],
+    [15, -0.24, 0.13, 0],
+  ];
+  function portalChops(p, f, t) {
+    const line = f.route === 'up' ? 1 : f.route === 'down' ? -1 : 0;
+    const direction = f.stage === 0 ? 1 : -1;
+    const [across, height, reach] = sample(chopArc, t);
+    const roll = clamp((t - 6) / 3, 0, 1);
+    const pivot = ease(0, 3, t) - ease(3, 6, t);
+    const follow = ease(6, 8, t) - ease(8, 12, t);
+    const strike = ease(2, 6, t) - ease(10, 16, t);
+    p.height += 0.042 * pivot - 0.052 * strike + 0.038 * line * strike;
+    p.waist = 0.12 + 0.21 * strike + 0.13 * follow;
+    p.turn = 0.19 - 0.42 * pivot + 0.43 * strike + 0.38 * follow;
+    p.pitch = (0.13 - 0.1 * line) * strike - 0.12 * height * direction;
+    p.roll = 0.13 * reach - 0.21 * direction * follow;
+    p.drive = 0.082 * reach;
+    p.head = -0.11 * line * strike;
+    p.headRoll = 0.07 * direction * follow;
+    p.stepL = [0.09 - 0.15 * strike, 0.08 * pivot, 0.047];
+    p.stepR = [-0.12 + 0.25 * strike, 0.12 * pivot, -0.049];
+    p.toeR = 0.35 * pivot;
+    p.left = [0.02 + 0.58 * strike, -1.28 + 0.39 * reach, 0.46 + 0.19 * pivot, 0.19];
+    p.staff = 0.23 - 0.89 * strike + 0.28 * follow;
+    p.bank = -0.24 - 0.44 * pivot - 0.23 * follow;
+    p.right = [-0.67 - 0.78 * reach, -1.82 + 1.59 * reach, -0.38 - 0.59 * pivot, -0.23];
+    p.wrist = [-0.06, 0.52 * direction, -0.16];
+    // The physical body remains at the entrance until frame four.
+    p.strike = reach * ease(3, 4, t);
+    p.heightTarget = 1.27 + 0.18 * line + direction * height;
+    p.cutOffset = across;
+    p.knife = ease(1, 5, t) - ease(10, 15, t);
+    p.edge = direction * 0.77 + PI * (direction > 0 ? -roll : roll - 1);
+    p.recover = ease(13, f.move[2] - 1, t);
+  }
+
+  // The chain's attack clock stays on zero while the opponent travels
+  // back along their path. Run the staff loop in reverse and pull the
+  // hand to the shoulder. Land on the first pose of the next staff cut.
+  function recallGesture(p, f, recall, sub) {
+    const u = clamp((recall.t + sub) / recall.duration, 0, 1);
+    const draw = ease(0.16, 0.73, u);
+    const lift = sin(PI * u);
+    const pull = draw - ease(0.74, 1, u);
+    spatialChain(p, f, 0);
+    sweepStaff(p, reverseSweep, 12 * (1 - ease(0, 1, u)));
+    p.height += 0.054 * lift;
+    p.turn += 0.36 * (1 - draw) - 0.5 * pull;
+    p.waist += 0.17 * (1 - draw) - 0.19 * pull;
+    p.pitch -= 0.16 * lift;
+    p.roll += 0.11 * lift;
+    p.headRoll -= 0.12 * lift;
+    p.drive -= 0.08 * lift;
+    p.right[0] -= 1.69 * (1 - draw) + 0.36 * pull;
+    p.right[1] += 1.27 * (1 - draw) - 0.92 * pull;
+    p.right[2] -= 0.21 * pull;
+    p.wrist = [-0.09, 1.31 * (1 - draw), -1.09 * (1 - u)];
+  }
+
+  // Double contacts alternate the staff with the free palm. Stages 0
+  // and 2 cross the portal at tick 1. Stages 1 and 3 echo the S+U staff
+  // loop, drawing the rival back on tick 3 before the next strike.
+  function spatialChain(p, f, t) {
+    const [first, second, end] = f.move;
+    const { stage, finisher } = f;
+    const recall = stage === 1 || stage === 3;
+    const line = f.route === 'up' ? 1 : f.route === 'down' ? -1 : 0;
+    const staffAt = stage === 0 ? second : first;
+    const palmAt = stage === 0 ? first : second;
+    const wind = recall ? sin(PI * ease(-1, first + 1, t)) : 0;
+    const follow = ease(staffAt, staffAt + 4, t);
+    const staff = ease(staffAt - 4, staffAt, t) * (finisher ? 1 : 1 - follow);
+    const palm = finisher ? 0 : ease(palmAt - 4, palmAt, t) - ease(palmAt + 0.4, palmAt + 5, t);
+    const strike = staff + palm;
+    const pivot = palm - staff;
+    const drive = ease(0, first, t) - ease(second, second + 6, t);
+    const high = Math.max(0, line), low = Math.max(0, -line);
+    p.height += (high * 0.077 - low * 0.12 - 0.035) * drive + 0.05 * wind;
+    p.drive = 0.092 * strike - 0.12 * wind;
+    p.waist = 0.34 * pivot + 0.21 * wind;
+    p.turn = 0.66 * pivot + 0.39 * wind - 0.18 * follow;
+    p.roll = 0.16 * pivot + 0.12 * wind - 0.08 * line * drive;
+    p.pitch = (0.14 - line * 0.23) * strike - 0.19 * wind;
+    p.head = -0.13 * line * drive + 0.09 * wind;
+    p.headRoll = -0.12 * wind;
+    p.stepL = [0.11 - 0.16 * pivot, 0.11 * wind, 0.08];
+    p.stepR = [-0.13 + 0.19 * pivot, 0.085 * drive, -0.11];
+    if (f.airborne) {
+      p.legL = [-0.61 - 0.41 * staff, 1.06 - 0.44 * staff, 0.16, 0.32];
+      p.legR = [0.33 - 0.62 * palm, 0.65 + 0.45 * palm, -0.22, 0.39];
+    }
+    p.right = [0.21 - 1.69 * palm, -1.54 + 1.37 * palm, -0.42 - 0.42 * wind, -0.27 * palm];
+    p.wrist = [-0.09, 1.43 * palm, -1.16 * palm];
+    p.strike = palm;
+    p.heightTarget = 1.22 + 0.24 * line;
+    if (recall) {
+      sweepStaff(p, reverseSweep, Math.min(12, 12 * t / first));
+      p.staff += 0.71 * follow;
+      p.bank += 0.23 * follow;
+      p.left[0] += 0.67 * follow;
+    } else {
+      // Palm then thrust on the first crossing, a wide backhand then
+      // palm on the second. The staff clears the returning right arm.
+      const thrust = stage === 0;
+      const arc = ease(staffAt - 5, staffAt + 4, t);
+      p.left = [0.12 - 1.24 * staff, -1.19 + 0.82 * staff, 0.51 - 0.24 * staff, 0.22];
+      p.staff = thrust ? -0.53 + 2.11 * ease(first - 1, second, t) : 1.28 + 0.61 * arc;
+      p.bank = thrust ? -0.47 + 0.61 * staff : -0.22 + 0.44 * arc;
+      p.staffYaw = thrust ? 0.41 * palm : 1.42 - 2.29 * arc;
+    }
+    p.staff += (0.21 - 0.49 * line) * staff - 0.47 * line * follow;
+    p.left[0] += (0.18 * low - 0.27 * high) * staff;
+    if (finisher) {
+      // Match the knockback. Scoop from below, send the opponent
+      // sideways, or drive the orb straight down through the spike.
+      const cut = ease(first - 4, first + 3, t);
+      if (high) {
+        p.staff += 1.26 * sin(PI * ease(first - 6, first + 1, t)) - 0.92 * follow;
+        p.left[0] -= 1.36 * follow;
+      } else if (!low) {
+        p.staffYaw += 1.14 * sin(PI * ease(first - 8, first, t)) - 0.83 * follow;
+        p.staff -= 0.79 * follow;
+        p.roll -= 0.17 * cut;
+      } else {
+        p.pitch += 0.21 * follow;
+        p.staff -= 0.5 * follow;
+        p.drive += 0.11 * cut;
+      }
+    }
+    p.recover = ease(second + 2, end - 1, t);
+  }
+
+  // W opens the guard from below. Chamber the knee before extending the
+  // heel and let the shoulders travel back as the leg rises past the chin.
+  const risingHeel = [
+    [-7, -0.48, 1.09, -0.14, 0.08],
+    [-4, -1.69, 1.92, -0.23, 0.46],
+    [-2, -1.94, 0.92, -0.28, 0.44],
+    [0, -2.17, 0.14, -0.08, 0.18],
+    [2, -2.47, 0.18, 0.13, 0.31],
+    [5, -1.45, 1.64, -0.2, 0.4],
+    [9, -0.46, 0.84, -0.19, 0.12],
+  ];
+  function skyKick(p, at) {
+    const chamber = ease(-8, -4, at) - ease(-4, -1, at);
+    const arc = ease(-4, 1, at) - ease(2, 9, at);
+    p.height = 0.864 - 0.115 * chamber + 0.059 * arc;
+    p.turn = 0.42 - 1.21 * arc;
+    p.waist = 0.13 + 0.19 * chamber - 0.24 * arc;
+    p.pitch = 0.16 * chamber - 0.63 * arc;
+    p.roll = -0.32 * arc;
+    p.head = -0.14 * arc;
+    p.drive = 0.12 * arc;
+    p.legR = sample(risingHeel, at);
+    p.stepL = [0.04, 0, 0.06];
+    p.toeL = 0.24 * arc;
+    p.right = [-0.61 + 1.28 * arc, -1.64 + 1.37 * arc, -0.54 - 0.86 * arc, -0.19];
+    p.left = [0.09 + 0.62 * arc, -1.21 + 0.81 * arc, 0.37 + 0.83 * arc, 0.16];
+    p.staff = -0.32 - 1.06 * arc + 0.81 * ease(1, 5, at);
+    p.bank = -0.18 - 0.52 * chamber;
+  }
+
+  // S hooks the near ankle. The returning hook travels the opposite way
+  // on tap three. Let the free arm lead the hips around the planted foot.
+  function lowHook(p, at, direction) {
+    const sink = ease(-6, -1, at) - ease(3, 9, at);
+    const sweep = direction * (ease(-5, -2, at) - 2 * ease(-2, 2, at) + ease(3, 9, at));
+    p.height = 0.86 - 0.25 * sink;
+    p.waist = -0.53 * sweep + 0.16;
+    p.turn = -0.64 * sink - 0.71 * sweep;
+    p.roll = -0.32 * direction * sink;
+    p.pitch = 0.26 * sink;
+    p.drive = 0.068 * sink;
+    p.headRoll = 0.19 * sweep;
+    p.stepL = [-0.17, 0, 0.12];
+    p.legR = [-0.6 - 0.63 * sink, 1.07 - 0.92 * sink, -0.22 + 0.43 * sweep, 0.23];
+    p.right = [0.19 + 0.43 * sweep, -1.19 + 0.86 * sink, -0.28 - 1.07 * sink, -0.33];
+    p.left = [-0.4 + 0.53 * sweep, -1.27 + 0.29 * sink, 0.64 + 0.47 * sink, -0.22];
+    p.staff = -0.51 - 0.94 * sink;
+    p.staffYaw = 0.39 * sweep;
+    p.bank = -0.31 - 0.23 * sink;
+  }
+
+  // Each arc is keyed relative to impact so the same grip can follow the
+  // first launch, either gate or the last temporal pull.
+  const loftStaff = [
+    [-6, -0.47, -0.89, 0.37, 0.14, 1.52, 0.11, 0],
+    [-3, -0.21, -0.75, 0.42, 0.12, 2.37, -0.18, 0.28],
+    [0, -0.67, -0.46, 0.29, 0.18, 1.31, 0.05, -0.12],
+    [3, -1.91, -0.43, 0.36, 0.18, 0.23, 0.19, -0.31],
+    [8, -1.16, -0.98, 0.41, 0.19, 0.49, -0.29, -0.54],
+  ];
+  const dropStaff = [
+    [-10, -0.47, -0.89, 0.37, 0.14, 1.52, 0.11, 0],
+    [-6, -1.17, -0.72, 0.47, 0.19, 1.04, -0.24, 0.17],
+    [-3, -2.29, -0.65, 0.48, 0.21, 0.19, -0.34, 0.28],
+    [0, -1.63, -0.27, 0.22, 0.29, 1.42, 0.08, -0.12],
+    [3, -0.42, -0.32, 0.29, 0.35, 2.36, 0.19, -0.36],
+    [8, -0.16, -1.09, 0.37, 0.11, 1.54, -0.14, -1.13],
+  ];
+  const rakeStaff = [
+    [-5, 0.27, -0.78, 0.75, 0.21, 1.8, -0.24, 1.59],
+    [-2, 0.13, -0.84, 0.63, 0.55, 2.18, -0.08, 0.94],
+    [0, -0.28, -0.51, 0.38, 0.43, 2.04, 0.11, -0.29],
+    [3, -0.72, -0.64, 0.24, -0.57, 1.96, 0.07, -1.65],
+    [9, -0.64, -1.18, 0.71, -0.29, 0.61, -0.32, -0.34],
+  ];
+  function staffArc(p, track, at) {
+    const lift = track === loftStaff;
+    const rake = track === rakeStaff;
+    const wind = ease(-6, -3, at) - ease(-3, 0, at);
+    const through = ease(-4, 2, at) - ease(4, 11, at);
+    const swing = through - wind;
+    p.waist = 0.13 - (rake ? 0.69 : 0.45) * swing;
+    p.turn = 0.25 - (rake ? 1.18 : 0.84) * swing;
+    p.pitch = (lift ? -0.26 : 0.47) * swing;
+    p.roll = (rake ? -0.28 : 0.22) * through;
+    p.height = lift ? 0.88 - 0.18 * wind + 0.07 * through
+      : 0.87 - 0.27 * through - (rake ? 0.22 : -0.12) * wind;
+    p.drive = 0.12 * through - 0.08 * wind;
+    p.head = lift ? -0.22 * through : 0.24 * through;
+    p.stepL = [0.08 + 0.23 * through, 0.14 * wind, 0.067];
+    p.stepR = [-0.11 - 0.25 * through, 0, -0.092];
+    p.right = [-0.68 + 1.51 * through, -1.49 + 1.11 * through, -0.42 - 0.69 * through, -0.14];
+    sweepStaff(p, track, at);
+  }
+  function risingHand(p, at) {
+    const rise = ease(-4, 2, at);
+    const hit = ease(-3, 0, at) - ease(0.1, 3, at);
+    p.strike = hit;
+    p.heightTarget = 0.77 + 0.71 * rise;
+    p.knife = ease(-4, -1, at) - ease(2, 6, at);
+    p.edge = -0.95;
+    p.height = 0.76 + 0.16 * rise;
+    p.drive = 0.102 * rise;
+    p.head = -0.23 * rise;
+    p.waist = 0.39 * rise;
+    p.turn = -0.39 + 1.07 * rise;
+    p.roll = 0.18 * rise;
+    p.pitch = 0.33 - 0.57 * rise;
+    p.right = [0.07 - 2.31 * rise, -1.74 + 1.49 * rise, -0.3, -0.37 * rise];
+    p.wrist = [-0.07, 0.9 * rise, -0.27];
+    p.left = [0.26 + 0.31 * rise, -1.08 + 0.36 * rise, 0.62, 0.18];
+    p.staff = -0.67;
+    p.bank = -0.24;
+  }
+
+  function verticalStaff(p, f, b, clock, t) {
+    const up = f.route === 'up';
+    const at = t - f.contactTick;
+    if (f.mode === 'chain') {
+      if (b.staffRecall) {
+        recallGesture(p, f, b.staffRecall, clock.sub);
+        return;
+      }
+      if (f.finisher) {
+        staffArc(p, up ? loftStaff : dropStaff, at);
+        const peak = ease(-9, -3, at) - ease(-3, 2, at);
+        if (up) {
+          p.stepR[1] += 0.18 * ease(0, 4, at);
+          p.toeR = 0.5 * ease(-1, 4, at);
+        } else {
+          p.stepR = [-0.2 + 0.49 * peak, 0.33 * peak, -0.12];
+          p.stepL = [0.17 - 0.55 * peak, 0.17 * peak, 0.18];
+          p.toeL = 0.47 * peak;
+          p.pitch += 0.23 * ease(0, 4, at);
+        }
+      } else {
+        // The lower body anticipates the second strike while the arm
+        // completes the first one. Contacts stay on frames six and nine.
+        const gate = f.stage !== 1;
+        const kick = gate ? at - 3 : at;
+        const arm = gate ? at : at - 3;
+        if (up && gate) {
+          skyKick(p, kick);
+          p.drive -= 0.13 * ease(-3, 0, kick);
+          if (arm < 3) {
+            const heel = ease(0, 3, arm);
+            const { height, pitch, turn, roll, left, right, staff } = p;
+            risingHand(p, arm);
+            p.height = lerp(p.height, height, heel);
+            p.pitch = lerp(p.pitch, pitch, heel);
+            p.turn = lerp(p.turn, turn, heel);
+            p.roll = lerp(p.roll, roll, heel);
+            p.left = p.left.map((x, i) => lerp(x, left[i], heel));
+            p.right = p.right.map((x, i) => lerp(x, right[i], heel));
+            p.staff = lerp(p.staff, staff, heel);
+            p.knife *= 1 - heel;
+          }
+        } else if (up) {
+          risingHand(p, arm);
+          sweepStaff(p, loftStaff, at);
+          p.pitch -= 0.23 * ease(-4, 0, at);
+          p.legL = [-1.16, 1.42, 0.24, 0.42];
+          p.legR = [0.24, 0.73, -0.21, 0.37];
+        } else {
+          lowHook(p, kick, f.stage === 0 ? 1 : -1);
+          if (gate) p.drive -= 0.11 * ease(-3, 0, kick);
+          sweepStaff(p, gate ? dropStaff : rakeStaff, arm);
+          const chop = ease(-5, -2, arm) - ease(0, 3, arm);
+          // Let the staff emerge from the end of the low sweep. Wind
+          // up over all six frames of the turn before catching the fall.
+          if (gate) {
+            p.staffYaw -= 1.37 * (1 - ease(-6, -2, arm));
+            p.staff += 0.79 * (1 - ease(-6, -2, arm));
+          }
+          p.height += (gate ? 0.17 : -0.075) * chop;
+          p.pitch -= (gate ? 0.36 : -0.28) * chop;
+          p.turn -= 0.43 * ease(-3, 1, arm);
+        }
+        if (gate) {
+          const pivot = sin(PI * ease(0, 5, t));
+          p.stepL[1] += 0.14 * pivot;
+          p.turn -= 0.31 * pivot;
+          p.gaze = -0.32 * pivot;
+        }
+      }
+      p.recover = ease(13, f.move[2] - 1, t);
+    } else {
+      if (f.mode === 'jab') {
+        if (up) risingHand(p, at);
+        else {
+          angelPose(p, f, b, clock, t);
+          const lunge = ease(-5, 0, at) - ease(2, 8, at);
+          p.height -= 0.23 * lunge;
+          p.pitch += 0.34 * lunge;
+          p.heightTarget = 0.83;
+          p.stepL[0] -= 0.17 * lunge;
+          p.staff -= 0.64 * lunge;
+        }
+      } else if (f.mode === 'kick') {
+        if (up) skyKick(p, at);
+        else lowHook(p, at, 1);
+      } else if (f.mode === 'cross') {
+        if (up) staffArc(p, loftStaff, at);
+        else lowHook(p, at, -1);
+      } else if (up) {
+        risingHand(p, at);
+        p.palmFinish = true;
+      } else staffArc(p, rakeStaff, at);
+      p.recover = ease(4, f.move[2] - f.contactTick - 1, at);
+    }
+  }
+
+  // Drive the victim from the same contact clock as the recorded flight.
+  // Both the trip and the arch then unwind with the actual body on recall.
+  function staffRecoil(p, hit, t) {
+    const lift = hit.staffRoute === 'up';
+    const falling = hit.staffStage !== 1 && hit.attack === 'chain' && !hit.slice;
+    const pull = ease(-1, 6, t) * (1 - ease(11, 17, t));
+    if (lift) {
+      p.pitch -= 0.39 * pull;
+      p.head -= 0.31 * pull;
+      p.turn += 0.22 * pull;
+      p.stepR = [-0.29, 0.32 * pull, -0.08];
+      p.stepL = [0.27, 0.09 * pull, 0.19];
+    } else if (falling) {
+      p.pitch = 0.59 + 0.4 * pull;
+      p.head = 0.38;
+      p.left[0] = -0.64;
+      p.right[0] = -0.39;
+    } else {
+      p.height -= 0.38 * pull;
+      p.pitch -= 0.58 * pull;
+      p.roll -= 0.41 * pull;
+      p.drive -= 0.16 * pull;
+      p.stepR = [0.68 * pull, 0.24 * pull, -0.18];
+      p.stepL = [0.39 * pull, 0.36 * pull, 0.12];
+    }
+  }
+
+  function spatialPose(p, f, b, clock, t) {
+    if (b.staffBranch?.(f) && ['jab', 'kick', 'cross', 'finish', 'chain'].includes(f.mode)) {
+      verticalStaff(p, f, b, clock, t);
+      return true;
+    }
+    if (f.mode === 'guardDash') instinctGlide(p, f, b, clock, t);
+    else if (f.mode === 'fan') wallPose(p, f, t);
+    else if (f.mode === 'step' && b.rewind?.mini) reversePose(p, t);
+    else if (f.mode === 'chain' && f.route !== 'air') {
+      if (b.spatialRecall && (f.stage === 0 || f.stage === 2)) portalChops(p, f, t);
+      else if (b.spatialRecall && b.staffRecall) recallGesture(p, f, b.staffRecall, clock.sub);
+      else spatialChain(p, f, t);
+    } else if (['jab', 'kick', 'cross', 'finish'].includes(f.mode)) {
+      angelPose(p, f, b, clock, t);
+      spatialOpener(p, f, t);
+    } else return false;
+    return true;
+  }
+
   // Whis leads with his centre of gravity. The long staff lags behind his
   // shoulder line, passes through contact, then swings back into balance.
   function angelPose(p, f, b, clock, t) {
@@ -885,7 +1438,14 @@
     const crosses = !f.id || (b.sixPaths && f.id === 3);
     const snap = reset || f.hidden || (crosses && f.mode === 'throw' && f.t >= 18 && f.t < 22);
     const amount = snap ? 1 : 1 - Math.exp(-rate * dt);
-    const travelLimit = snap || f.move || f.mode === 'dash' ? PI : 0.472 * dt;
+    // Let the head lead a portal turn, then settle square to the new
+    // position before the first chop. No root translation is required.
+    const pivot =
+      f.id === 1 && b.spatialRecall && f.mode === 'chain' &&
+      (f.stage === 0 || f.stage === 2) && f.route !== 'air';
+    const travelLimit = pivot && !snap
+      ? 0.84 * dt
+      : snap || f.move || f.mode === 'dash' ? PI : 0.472 * dt;
     const step = clamp(angle * amount, -travelLimit, travelLimit);
     body.rotation.y += step;
     return angle - step;
@@ -1634,6 +2194,7 @@
       return;
     const dt = time - f.contactTick;
     const load = ease(-8, -2.5, dt) * (1 - ease(2, 9, dt));
+    if (p.palmFinish) return; // The rising palm uses the free hand, not the staff.
     if (f.id === 3 && f.mode === 'air') return; // Itachi cuts downward with the short blade.
     if (f.mode === 'kick' || f.mode === 'air') {
       const tight = load * (1 - ease(0.59, 1.21, gap));
@@ -1649,7 +2210,7 @@
       // The open palm and uppercut stop at the ribs, then follow
       // through as the target recoils or rises.
       p.strike = ease(-3, -0.22, dt) * (1 - ease(0.3, 3, dt));
-      p.heightTarget = f.mode === 'rise' ? 1.25 + 0.152 * clamp(dt, -2, 2) : 1.31;
+      p.heightTarget ??= f.mode === 'rise' ? 1.25 + 0.152 * clamp(dt, -2, 2) : 1.31;
       p.drive += load * clamp(gap - 1.0, -0.12, 0.1);
       return;
     }
@@ -2250,6 +2811,16 @@
     }
   }
 
+  // Staff tracks share the same grip channels as Spatial Fold. Pitch,
+  // bank and yaw are relative to the facing axis, independent of the elbow.
+  function sweepStaff(p, track, t) {
+    const [arm, bend, out, twist, pitch, bank, yaw] = sample(track, t);
+    p.left = [arm, bend, out, twist];
+    p.staff = pitch;
+    p.bank = bank;
+    p.staffYaw = yaw;
+  }
+
   // Signed time keeps the ten-tick reach continuous across the catch.
   // Tip the staff into the floor gate, loop out over the left shoulder,
   // then lead the returning body down with one sharp beat of the wrist.
@@ -2276,11 +2847,7 @@
     const lift = ease(13, 29, t) - ease(36, 43, t);
     const strike = ease(36, 44, t);
     const drive = dip + strike;
-    const [arm, bend, out, twist, pitch, bank, yaw] = sample(gateSweep, t);
-    p.left = [arm, bend, out, twist];
-    p.staff = pitch;
-    p.bank = bank;
-    p.staffYaw = yaw;
+    sweepStaff(p, gateSweep, t);
     p.turn = 0.24 - 0.65 * extend - 0.19 * drive + 0.29 * lift;
     p.waist = 0.12 - 0.22 * extend - 0.16 * drive;
     p.height = 0.935 - 0.037 * extend - 0.041 * dip + 0.023 * lift - 0.086 * strike;
@@ -3087,6 +3654,7 @@
       tiredPose(p, f, t);
       return p;
     }
+    if (w && b.timeKit && spatialPose(p, f, b, clock, t)) return p;
     if (state === 'guardDash') {
       if (f.stepLane?.arc) guardArcPose(p, f, b, t);
       else guardDashPose(p, f, b, t);
@@ -3242,6 +3810,7 @@
         p.height = 0.867 - (fold ? 0.193 : lift ? 0.012 : 0.081) * strain;
         p.stepL = [0.18, 0.14 * strain, 0.14];
         p.stepR = [-0.24, 0, -0.18];
+        if (hit.staffRoute && hit.attack !== 'jab') staffRecoil(p, hit, t);
       }
     } else if (f.move) {
       const move = state === 'barrage' ? ['cross', 'kick', 'rise', 'finish'][f.slice] : state;
@@ -3360,8 +3929,140 @@
     }
     return p;
   }
-  window.poseFighter = function (r, f, b, frame, dt, reset) {
+  // Finishers are sampled on their own clock, including on subframes of the
+  // impact hold. The hand keys describe a path in the fighter's local space,
+  // so a KO from a projectile and a point-blank combo use the same staging.
+  // tick | pelvis Y, yaw | chest yaw, pitch, roll | drive | wrist XYZ | tool pitch, yaw
+  const finalBlows = [
+    // Minato winds the sphere behind his shoulder, drops low, drives through.
+    [
+      [0, .83, -.18, -.28, .16, .01, 0, -.43, 1.07, .29],
+      [12, .72, -.48, -.93, .32, .18, -.08, -.54, 1.46, -.31],
+      [17, .65, -.1, -.59, .51, .12, .01, -.62, 1.03, -.12],
+      [22, .73, .42, .65, .56, -.14, .12, -.015, 1.19, .81],
+      [27, .76, .53, .9, .64, -.19, .16, .08, 1.29, .96],
+      [44, .76, .31, .38, .32, -.06, .04, -.32, .91, .52],
+    ],
+    // Whis pivots the orb over his left elbow and flicks the staff down.
+    [
+      [0, .91, .14, .36, .02, 0, 0, .46, 1.11, .23, .21, 0],
+      [12, .94, .31, .62, -.1, -.07, -.04, .54, 1.56, .04, -.87, .35],
+      [17, .94, .13, .3, -.07, -.08, 0, .57, 1.82, .02, .12, -.42],
+      [22, .91, -.16, -.32, .09, -.04, .01, .54, 1.27, .1, 1.69, -.58],
+      [27, .9, -.24, -.5, .13, .06, .02, .41, 1.11, .26, 1.99, -.92],
+      [44, .93, .13, .25, .01, .02, 0, .49, 1.14, .24, .12, -.48],
+    ],
+    // Sasuke draws back across the shoulder, then cuts diagonally to his hip.
+    [
+      [0, .81, .23, .55, .16, -.1, 0, .15, 1.09, .44, .57, -1.68],
+      [13, .74, -.59, -.94, .22, .08, -.06, -.48, 1.54, -.23, -.98, .19],
+      [18, .74, -.1, -.38, .24, .04, 0, -.66, 1.65, .2, .12, -1.01],
+      [22, .72, .48, .62, .39, -.11, .08, -.31, 1.22, .33, 1.58, .48],
+      [28, .68, .85, 1.24, .58, -.26, .12, .53, .88, .23, 2.27, 1.87],
+      [44, .8, .45, .73, .24, -.11, .02, .45, 1, .39, 1.97, 1.53],
+    ],
+    // Itachi holds the seal, then slips the other sleeve straight past it.
+    [
+      [0, .85, -.1, -.18, .13, .04, 0, -.31, .93, .11],
+      [12, .82, -.28, -.46, .11, .11, -.03, -.31, 1.28, .26],
+      [18, .77, -.11, -.32, .23, .09, .01, -.42, 1.39, .32],
+      [22, .8, .39, .69, .37, -.08, .13, 0, 1.36, .91],
+      [27, .82, .45, .83, .36, -.05, .14, .05, 1.42, .93],
+      [44, .85, .11, .24, .13, .01, .01, -.25, 1.01, .31],
+    ],
+    // Obito swings a wide hook, catches the chain and yanks it back.
+    [
+      [0, .8, .23, .44, .22, -.09, 0, .12, 1.38, .37],
+      [12, .72, -.52, -.91, .35, .22, -.09, -.58, 1.02, -.33],
+      [17, .69, -.09, -.32, .42, -.01, 0, -.73, 1.19, .21],
+      [22, .74, .56, .78, .49, -.21, .15, 0, 1.19, .92],
+      [26, .78, .65, 1.1, .42, -.17, .13, .25, 1.28, .76],
+      [34, .72, -.28, -.46, -.09, .08, -.06, -.45, 1.1, -.14],
+      [44, .8, -.14, -.23, .16, .03, -.02, -.4, 1.01, .13],
+    ],
+    // Madara scythes upward with the crook of the staff.
+    [
+      [0, .87, -.04, .18, .07, -.02, 0, -.44, 1.14, .26, .22, -.4],
+      [12, .79, -.33, -.68, .19, .13, -.03, -.57, 1.05, -.23, 1.8, -2.17],
+      [17, .72, -.19, -.46, .38, .06, -.02, -.57, .79, -.06, 2.17, -.85],
+      [22, .84, .11, .2, .09, .09, 0, -.52, 1.01, .16, 1.27, .55],
+      [29, .93, .37, .76, -.13, .14, .06, .09, 1.86, .37, .32, 1.71],
+      [44, .88, .17, .29, .05, .02, .02, -.47, 1.29, .18, -.18, .51],
+    ],
+  ];
+  // Follow the upswing of the rising route's lightning with the blade.
+  const risingCut = [
+    finalBlows[2][0],
+    [13, .68, -.48, -.86, .38, .19, -.08, -.44, .87, -.25, 2.1, -2.32],
+    [18, .66, -.12, -.43, .5, .12, 0, -.61, .67, .16, 2.31, -.88],
+    finalBlows[2][3],
+    [28, .9, .74, .93, -.08, -.2, .07, .36, 1.75, .31, .46, 1.37],
+    finalBlows[2][5],
+  ];
+  function finalPose(id, shot) {
+    const t = shot.age;
+    const p = {
+      spin: 0, fall: 0, bank: 0, striding: 1,
+      stepL: [.25, 0, .13], stepR: [-.25, 0, -.13],
+      left: [-.64, -1.08, .38, .17], right: [.16, -1.13, -.38, .07],
+    };
+    if (id !== shot.attacker) {
+      // Hips give first, head and hands lag behind. Pull one knee up as
+      // the launch takes the soles off the floor, then uncurl in flight.
+      const brace = ease(4, 21, t), hit = ease(21, 28, t), tail = ease(27, 44, t);
+      const whip = ease(23, 31, t), lift = ease(25, 34, t);
+      const side = shot.attacker === 2 || shot.attacker === 4 ? -1 : 1;
+      p.height = .84 - .054 * brace + .128 * hit;
+      p.waist = -.24 + side * (.48 * hit - .18 * tail);
+      p.turn = -.38 + .25 * brace + side * (.81 * hit - .61 * tail);
+      p.pitch = .14 + .12 * brace - 1.1 * hit + .31 * tail;
+      p.roll = side * (.08 + .31 * hit - .18 * tail);
+      p.drive = -.064 * brace - .22 * hit + .11 * tail;
+      p.head = .11 + .06 * brace - 1.21 * whip + .56 * tail;
+      p.left = [-.35 - .61 * brace + 1.37 * whip, -.95 + .74 * whip, .5 + .69 * hit, .15];
+      p.right = [-.72 * brace - .59 * hit, -1.29 + 1.07 * whip, -.5 - .65 * whip, -.14];
+      p.stepL = [.24 + .33 * lift, .52 * lift - .23 * tail, .11];
+      p.stepR = [-.22 + .29 * lift, .15 * lift, -.12];
+      p.staff = id === 2 ? -1.72 - .44 * hit : -.35 - 1.65 * whip;
+      p.bank = (id === 1 ? -1 : 1) * (.36 + .54 * hit);
+      p.openHand = .18 + .74 * whip;
+      return p;
+    }
+    const draw = ease(0, 13, t), thrust = ease(12, 24, t), relax = ease(27, 44, t);
+    const key = sample(id === 2 && shot.route === 'up' ? risingCut : finalBlows[id], t);
+    [p.height, p.waist, p.turn, p.pitch, p.roll, p.drive] = key;
+    p.handKey = key.slice(6, 9);
+    p.staff = key[9] ?? 0;
+    p.staffYaw = key[10] ?? 0;
+    p.head = .21 - .26 * draw + .15 * thrust - .09 * relax;
+    p.gaze = p.turn * .14;
+    p.headRoll = -.12 * draw + .19 * thrust - .08 * relax;
+    p.openHand = .74 + .23 * draw - .69 * thrust + .33 * relax;
+    if (id === 1) {
+      p.right = [.22 - .41 * draw + .8 * thrust, -1.29, -.34, -.58];
+      p.stepL = [.08, 0, .04];
+      p.stepR = [-.09, 0, -.04];
+    } else {
+      const pull = ease(15, 26, t) - .51 * relax;
+      p.left = [-.68 - .88 * draw + 2.62 * pull, -1.21 + .62 * draw, .41 + .21 * draw, -.23];
+      if (id === 3) p.seal = 1 - ease(13, 19, t) + .93 * relax;
+      // Transfer the weight onto the stepping foot before the hand arrives.
+      const step = ease(10, 21, t);
+      p.stepR = [-.28 + .66 * step, .138 * sin(PI * step), -.14];
+      p.stepL = [.16 - .36 * ease(7, 15, t), .09 * sin(PI * ease(7, 15, t)), .12];
+    }
+    return p;
+  }
+  function sampleMotion(r, f, b, frame, dt, reset) {
     const seconds = frame / 60;
+    // The live fighter remains exactly where the simulation stopped. Ignore
+    // steering, hit-stop and attack fitting while staging the two skeletons.
+    if (b.finale) {
+      const shot = b.finale;
+      r.root.rotation.y = atan2(shot.x, shot.z) + (f.id === shot.attacker ? 0 : PI);
+      r.arcFrame = -Infinity;
+      return { p: finalPose(f.id, shot), time: shot.age, seconds };
+    }
     // A light contact carries the limb through the first part of the next
     // tick. The command buffer remains frozen for exactly the same time.
     const beat = b.beat,
@@ -3418,7 +4119,7 @@
       const turn = turnRoot(r.root, f, b, dt, reset);
       if (!b.intro && !f.tsuku && !p.crossStep && (f.mode === 'run' || f.mode === 'idle'))
         runCycle(p, f, clock, r.root.rotation.y);
-      if (arcing) {
+      if (arcing || p.edge != null) {
         p.gaze = clamp(turn * 0.65, -0.45, 0.45);
       }
       if (f.mode === 'run') {
@@ -3458,6 +4159,11 @@
         p.height -= 0.045 * drive;
       }
     }
+    return { p, time, seconds, clock, presenting, arcing };
+  }
+  window.poseFighter = function (r, f, b, frame, dt, reset) {
+    const shot = b.finale;
+    const { p, time, seconds, clock, presenting, arcing } = sampleMotion(r, f, b, frame, dt, reset);
     const rig = r.bones,
       fast =
         f.move ||
@@ -3470,9 +4176,9 @@
         arcing;
     const snap = f.mode === 'hit' || f.mode === 'down';
     const blendIn = f.move && time < 3 && !b.cut && !f.hidden;
-    const guarding = f.mode === 'guard' && !f.dodge && !f.stun;
+    const guarding = !shot && f.mode === 'guard' && !f.dodge && !f.stun;
     const response =
-      reset || f.hidden
+      shot || reset || f.hidden
         ? 1
         : 1 -
           Math.exp(
@@ -3499,7 +4205,7 @@
     // Interruption can catch a roll upside down. Carry its remaining
     // rotation through the next few frames instead of snapping upright.
     // The new attack and its hitbox still start on the requested tick.
-    if (reset || r.actor !== f || f.hidden || b.rewind) r.unwind = 0;
+    if (shot || reset || r.actor !== f || f.hidden || b.rewind) r.unwind = 0;
     else if (r.lastMode !== f.mode) {
       const delta = r.previousSpin - p.spin;
       r.unwind = Math.atan2(sin(delta), cos(delta));
@@ -3508,7 +4214,7 @@
       r.unwind = Math.sign(r.unwind) * Math.max(0, Math.abs(r.unwind) - dt * 0.81);
       p.spin += r.unwind;
     }
-    transfer(r, p, f, b, frame, reset);
+    transfer(r, p, f, b, frame, reset || !!shot);
     function rotate(name, x, y = 0, z = 0, order = 'YXZ', amount = response) {
       const bone = rig[name];
       q.setFromEuler(euler.set(x, y, z, order));
@@ -3526,7 +4232,7 @@
     // Keep the eyes on the rival's face at standing range, including the
     // height difference between the staff user and the two shorter rigs.
     const rival = b.p[0] === f ? b.p[1] : b.p[0];
-    const watching = !b.portrait && !b.cut && !b.intro && f.mode !== 'down';
+    const watching = !shot && !b.portrait && !b.cut && !b.intro && f.mode !== 'down';
     const height = (f.id === 1 ? 1 : 0) - (rival?.id === 1 ? 1 : 0);
     const focus =
       watching && rival ? 1 - ease(100, 482, Math.hypot(f.x - rival.x, f.z - rival.z)) : 0;
@@ -3588,13 +4294,19 @@
     r.previousSpin = p.spin;
     if (p.spin) rig.hips.quaternion.premultiply(q.setFromAxisAngle(xAxis, p.spin));
     if (p.seal) p.seal *= (1 - (p.recover || 0)) * (guarding && !reset ? ease(-1, 5, time) : 1);
-    if (!b.rewind && (p.strike > 0.001 || p.stamp > 0.001 || p.seal > 0.001))
+    if (p.handKey) {
+      r.root.localToWorld(wrist.fromArray(p.handKey));
+      reachArm(r, f.id === 1 ? 'L' : 'R', 1, 0, -1.3, -.48);
+    }
+    if ((shot || !b.rewind) && (p.strike > 0.001 || p.stamp > 0.001 || p.seal > 0.001))
       contactArm(r, b.p[0] === f ? b.p[1] : b.p[0], p);
+    if (p.knife) knifeHand(r, p.edge, p.knife);
     if (p.support) plantPalm(r, f.id === 1, p.support, time, f.mode === 'nova');
     if (p.temple) templeGesture(r, p.temple);
     const item = r.staff || r.kunai || r.sword;
     if (item) {
-      if (f.id === 3 && r.kunai) {
+      if (shot && r.kunai) item.visible = false;
+      else if (f.id === 3 && r.kunai) {
         const show =
           ['cross', 'heavy', 'rise', 'air'].includes(f.mode) ||
           (f.mode === 'chain' &&
@@ -3652,7 +4364,7 @@
           // Set the ferrule down and slide the grip up the shaft as the
           // shoulders breathe. Release it before the first step or strike.
           const stationary =
-            !b.intro &&
+            !shot && !b.intro &&
             !b.portrait &&
             !f.y &&
             (f.mode === 'idle' || (f.mode === 'run' && !p.crossStep));
@@ -3673,7 +4385,20 @@
         }
       }
     }
-    r.updateCloth(seconds, f, p.seal, p.openHand);
+    r.updateCloth(seconds, shot ? (r.finalCloth ??= { id: f.id }) : f, p.seal, p.openHand);
+    // The cutscene carries these same six orbs from the halo to the staff.
+    if (r.orbs && shot?.attacker === 5 && f.id === 5) r.orbs.visible = false;
+    if (p.knife) {
+      // Close the gaps between the four fingers for a knife hand.
+      const press = p.knife;
+      for (const key of ['index', 'middle', 'ring', 'little']) {
+        const base = rig[key].rotation;
+        base.x *= 1 - press;
+        base.z *= 1 - press;
+        rig[key + 'Mid'].rotation.z *= 1 - press;
+        rig[key + 'Tip'].rotation.z *= 1 - press;
+      }
+    }
     r.root.updateMatrixWorld(true);
   };
 })(THREE);

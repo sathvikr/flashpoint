@@ -82,6 +82,14 @@ for (const seat of [0, 1]) {
           { dir: 0, walk: true },
         ];
         b.tick(seat ? inputs.reverse() : inputs);
+        // Inspect the actual slash at the instant of contact. The stage
+        // renders the insert separately on two proxy rigs.
+        if (b.finale) {
+          assert.equal(b.finale.attack, 'dance');
+          assert.equal(m.slice, 3);
+          for (let frame = 0; frame < 44; frame++) b.tick([{}, {}]);
+          assert.equal(b.finale, null);
+        }
         for (const f of b.p) {
           const rig = rigs[f.id];
           rig.root.visible = !f.hidden;

@@ -34,6 +34,14 @@ function duel(seat = 0, gap = 834, kind = 1) {
   };
   return { game, m: minato, w: whis, tick, run, wait };
 }
+
+// Older rooms still use Angel Barrier and the three-orb fan.
+function legacyDuel(...args) {
+  const match = duel(...args);
+  match.game.chronos = false;
+  return match;
+}
+
 for (const seat of [0, 1]) {
   const player = 'Minato P' + (seat + 1);
   test(
@@ -76,6 +84,7 @@ for (const seat of [0, 1]) {
   test(player + ' • only a clean palm marks and a blocked attempt never throws a blade', () => {
     for (const counter of ['stance', 'barrier', 'retreat']) {
       const { game, m, w, tick, run } = duel(seat, 160);
+      if (counter === 'barrier') game.chronos = false;
       tick(
         'shot',
         counter === 'barrier' ? 'step' : counter === 'retreat' ? 'evade' : '',
@@ -149,7 +158,8 @@ for (const seat of [0, 1]) {
     tick('', 'assist', true);
     assert.equal(game.shots.length, 0);
     assert.equal(w.assistCD, 0);
-    tick('jab', 'heavy');
+    // A slow projectile startup gives the jab a clean hit from either seat.
+    tick('jab', 'shot');
     run(8, true);
     assert.equal(w.hp, 98.68);
     assert.equal(m.combo, 1);
@@ -158,13 +168,13 @@ for (const seat of [0, 1]) {
   test(
     player + ' • barrier reflects a blade during an attack and never leaves a warp point',
     () => {
-      const { game, tick, m, w, run, wait } = duel(seat);
+      const { game, tick, m, w, run, wait } = legacyDuel(seat);
       tick('shot', 'step');
       run(19);
       tick('', 'jab');
       wait(() => game.shots.some((s) => s.owner === w));
       assert.equal(w.mode, 'jab');
-      assert.equal(w.barrier, 0);
+      assert.ok(w.barrier > 0);
       assert.equal(w.hp, 100);
       assert.equal(w.mark, false);
       tick('step');
@@ -175,7 +185,7 @@ for (const seat of [0, 1]) {
     },
   );
   test(player + ' • an active barrier cannot stack or refresh, but expiry allows a free recast', () => {
-    const { tick, w, run } = duel(seat);
+    const { tick, w, run } = legacyDuel(seat);
     w.energy = 0;
     tick('', 'step');
     assert.equal(w.barrier, 120);
@@ -190,8 +200,23 @@ for (const seat of [0, 1]) {
     assert.equal(w.barrierCD, 0);
     assert.equal(w.energy, 0);
   });
-  test(player + ' • a new barrier is available on the first tick after a reflection', () => {
-    const { game, tick, w, wait } = duel(seat);
+  test(player + ' • one barrier reflects two successive kunai without a second cast', () => {
+    const { game, tick, m, w, wait } = legacyDuel(seat, 640);
+    for (let i = 0; i < 2; i++) {
+      const hp = m.hp;
+      tick('shot', i ? '' : 'step');
+      wait(() => game.shots.some((s) => s.owner === w));
+      wait(() => m.hp < hp);
+      assert.ok(w.barrier > 0);
+      assert.equal(w.hp, 100);
+      assert.equal(game.anchors.length, 0);
+      wait(() => m.mode === 'idle');
+    }
+    assert.equal(m.hp, 96.92);
+  });
+  test(player + ' • 3.35 allows a new barrier on the first tick after a reflection', () => {
+    const { game, tick, w, wait } = legacyDuel(seat);
+    game.fullBarrier = false;
     tick('shot', 'step');
     wait(() => game.shots.some((shot) => shot.owner === w));
     assert.equal(w.barrier, 0);
@@ -202,7 +227,8 @@ for (const seat of [0, 1]) {
     assert.equal(w.hp, 100);
   });
   test(player + ' • 3.34 still requires a recharge after reflecting a kunai', () => {
-    const { game, tick, w, wait, run } = duel(seat);
+    const { game, tick, w, wait, run } = legacyDuel(seat);
+    game.fullBarrier = false;
     game.instantBarrier = false;
     tick('shot', 'step');
     wait(() => game.shots.some((shot) => shot.owner === w));
@@ -214,8 +240,9 @@ for (const seat of [0, 1]) {
     assert.equal(w.barrier, 120);
     assert.equal(w.barrierCD, 360);
   });
-  test(player + ' • Whis can recast after a jab during the original barrier animation', () => {
-    const { tick, w, wait } = duel(seat, 120);
+  test(player + ' • 3.35 still permits recasts during the original barrier animation', () => {
+    const { game, tick, w, wait } = legacyDuel(seat, 120);
+    game.fullBarrier = false;
     tick('jab', 'step');
     assert.equal(w.barrier, 120);
     wait(() => !w.barrier);
@@ -230,17 +257,24 @@ for (const seat of [0, 1]) {
     tick('', 'step');
     assert.equal(w.barrier, 119, 'an active shield cannot refresh during the same animation');
   });
-  test(player + ' • barrier absorbs one melee contact and the next can mark Whis', () => {
-    const { tick, m, w, run } = duel(seat, 120);
+  test(player + ' • barrier denies a jab and a palm mark, then expires on schedule', () => {
+    const { tick, m, w, run } = legacyDuel(seat, 120);
     tick('jab', 'step');
     run(19);
-    assert.equal(w.hp, 100);
-    assert.equal(w.barrier, 0);
-    assert.equal(w.mark, false);
+    assert.equal(w.barrier, 101);
     assert.equal(m.combo, 0);
     tick('shot');
+    assert.equal(m.mode, 'tag');
     run(18);
     assert.equal(w.hp, 100);
+    assert.equal(w.mark, false);
+    assert.equal(w.barrier, 82);
+    run(82);
+    assert.equal(w.barrier, 0);
+    // Two deflections pushed Minato back. Step into palm range to try again.
+    for (let i = 0; i < 10; i++) tick('', '', false, seat ? -1 : 1);
+    tick('shot');
+    run(18);
     assert.ok(w.mark);
   });
   test(player + ' • Temporal Do-Over clears a seal at full health and permits a fresh tag', () => {
@@ -591,7 +625,7 @@ for (const seat of [0, 1]) {
   test(
     player + ' • three light orbs and a stationary four-hit pillar that Minato can escape',
     () => {
-      const { game, tick, run } = duel(seat);
+      const { game, tick, run } = legacyDuel(seat);
       tick('', 'fan');
       run(11);
       assert.equal(game.shots.length, 3);
@@ -632,7 +666,7 @@ test('T requests one dummy shot in Training, damage and recovery reset for the n
   wait(() => w.hp === 98.46 && !w.stun);
   tick('', 'nova');
   assert.ok(game.rewind);
-  assert.equal(w.hp, 98.46);
+  assert.equal(w.hp, 100, 'Temporal Do-Over recovers the recent hit before the training reset');
   run(245);
   assert.equal(w.hp, 100);
   assert.equal(game.rewind, null);
@@ -660,6 +694,13 @@ test('Exhibition uses legal inputs and demonstrates both kits without refused co
     dodged = false;
   for (let t = -82; t <= 918; t++) {
     game.tick(sequence(t));
+    // The same shield reflects the opening blade and the center of the fan,
+    // keeping Minato's later seven-hit sequence separate from the fan.
+    if (t === 154) {
+      assert.ok(w.barrier > 0);
+      assert.equal(w.hp, 100);
+      assert.equal(m.combo, 0);
+    }
     if (t >= 190) assert.equal(w.mark, t < 345 || t >= 806);
     // The first dodged kunai and three flanking blades are still planted.
     if (t === 344) assert.equal(game.anchors.length, 4);
@@ -680,5 +721,5 @@ test('Exhibition uses legal inputs and demonstrates both kits without refused co
   }
   assert.ok(dodged && reflected && !game.rewind);
   assert.equal(repeatWarps.size, 3);
-  assert.deepEqual([peak, staff, m.hp, w.hp], [8, 4, 83.18, 78.4]);
+  assert.deepEqual([peak, staff, m.hp, w.hp], [7, 4, 83.18, 79.37]);
 });

@@ -131,8 +131,7 @@
     lastWarp,
     destinations,
     savedHP,
-    firstReflection,
-    secondBarrier = false,
+    afterReprise,
     caster,
     past,
     barrage = false,
@@ -464,11 +463,16 @@
     rival.x = 1000;
     key('KeyW', true);
     key('KeyI', true);
-    let swings = 0;
-    for (let i = 0; i < 88; i++) {
+    let swings = 0, movieFrames = 0;
+    for (let i = 0; i < 88 + 44; i++) {
       const before = rival.hp;
       step();
       if (battle.cut) throw Error('Unexpected cut in Flash Dance');
+      if (battle.finale) {
+        if (minato.slice !== 3 || battle.finale.age !== movieFrames++)
+          throw Error('Flash Dance cut before the last blade');
+        if (battle.finale.age === 22) play();
+      }
       if (rival.hp < before) {
         if (
           !minato.dance.chasing ||
@@ -485,7 +489,7 @@
     key('KeyW', false);
     play();
     if (
-      swings !== 4 ||
+      swings !== 4 || movieFrames !== 44 ||
       rival.hp !== hp - 12 ||
       battle.anchors.length ||
       minato.dance ||
@@ -618,6 +622,94 @@
     }
     clearControls();
     report('Verified M+K into J after seven blocked strikes and across a kunai escape.');
+  }
+  function checkStaffAndPrism() {
+    kind = 3;
+    for (const direction of ['KeyW', 'KeyS', null]) {
+      clearControls();
+      battle = new Battle(3, 1, 1, true, 0);
+      battle.intro = battle.localSeat = 0;
+      battle.time = 240;
+      battle.netSeed = 339;
+      const [whis, rival] = battle.p;
+      whis.x = whis.lastX = direction ? -65 : -415;
+      rival.x = rival.lastX = -whis.x;
+      whis.energy = 100;
+      openScreen('fight');
+      if (direction) key(direction, true);
+      const seen = new Set();
+      for (let i = 0; i < 268; i++) {
+        if (direction && i < 104 && i % 13 === 0) tap('KeyJ');
+        if (!direction && i === 0) {
+          key('KeyW', true);
+          tap('KeyU');
+          key('KeyW', false);
+        }
+        if (!direction && i === 62) tap('KeyI');
+        const shot = !direction && i === 27;
+        battle.tick([readControls(keys[0], 0), { walk: true, press: shot ? 'shot' : '' }]);
+        let sample;
+        if (battle.staffRecall?.t === 7) sample = 'recall' + whis.stage;
+        if (battle.finale?.age === 6) sample = 'closeup';
+        if (battle.finale?.age === 22) sample = 'contact';
+        if (!battle.finale && whis.combo === 11 && whis.t === 16) sample = 'finish';
+        if (battle.fx.some((e) => e.blocked && e.t === 3)) sample = 'blocked';
+        if (battle.fx.some((e) => e.type === 'prismPort' && e.t === 6)) sample = 'port';
+        if (!sample || seen.has(sample)) continue;
+        seen.add(sample);
+        play();
+        const { renderer, camera } = Stage.view;
+        if (renderer.getContext().getError() || !camera.matrixWorld.elements.every(Number.isFinite))
+          throw Error('Whis rendering failed during ' + sample);
+      }
+      if (direction) key(direction, false);
+      const required = direction ? ['recall1', 'recall3', 'closeup', 'contact', 'finish'] : ['blocked', 'port'];
+      if (whis.hp !== 100 || rival.hp >= 100 || required.some((event) => !seen.has(event)))
+        throw Error('Whis ' + direction + ' failed: ' + [...seen].join(', '));
+    }
+    clearControls();
+    report('Verified rising and sweeping staff routes, two recalls each, blocked kunai and beam aperture.');
+  }
+  function checkFinales() {
+    kind = 3;
+    for (let id = 0; id < 6; id++) {
+      clearControls();
+      battle = new Battle(3, id, 1, true, id ? 0 : 2);
+      battle.intro = 0;
+      battle.localSeat = id % 2;
+      battle.time = 240;
+      battle.netSeed = 340;
+      const [hero, rival] = battle.p;
+      hero.x = hero.lastX = -65;
+      rival.x = rival.lastX = 65;
+      openScreen('fight');
+      for (let i = 0; i < 205 && !battle.finale; i++) {
+        const press = i < 104 && i % 13 === 0 ? 'jab' : '';
+        battle.tick([{ press, dir: 0, depth: 0 }, { dir: 0, depth: 0 }]);
+      }
+      if (battle.finale?.attacker !== id) throw Error('Missing finisher ' + id);
+      const start = battle.time, hp = rival.hp;
+      for (let i = 0; i <= 44; i++) {
+        if (battle.time !== start || rival.hp !== hp) throw Error('Combat drift during ' + id);
+        if ([6, 16, 22, 34, 44].includes(i)) {
+          play();
+          const { renderer, rigs, camera } = Stage.view;
+          if (renderer.getContext().getError() || !camera.matrixWorld.elements.every(Number.isFinite))
+            throw Error('Invalid finisher frame ' + id + '/' + i);
+          for (const f of battle.p) {
+            if (i === 44 || (i === 6 && f === rival)) continue;
+            const r = rigs[f.id];
+            const bone = i === 6 ? r.bones.head : r.bones.chest;
+            const screen = bone.getWorldPosition(new THREE.Vector3()).project(camera);
+            if (!r.root.visible || Math.max(Math.abs(screen.x), Math.abs(screen.y), Math.abs(screen.z)) > 1)
+              throw Error('Finisher framing ' + id + '/' + i + ' actor ' + f.id);
+          }
+        }
+        battle.tick([{}, {}]);
+      }
+      if (battle.finale || battle.time === start) throw Error('Finisher did not exit ' + id);
+    }
+    report('Verified six close-ups, approaches, contacts, recoils and returns to play.');
   }
   function checkSixPaths() {
     kind = 3;
@@ -1269,40 +1361,30 @@
           if (actor.hp !== 100 || actor.mark || actor.guard)
             throw Error('Dodge leaked damage or a mark');
           key('KeyE', false);
-          key('KeyS', true);
-          tap('KeyU');
-          key('KeyS', false);
           tap('KeyT');
           stage++;
-        } else if (stage === 8 && target.hp < 100) {
-          if (actor.hp !== 100 || target.hp < 98 || actor.barrier || actor.barrierCD)
-            throw Error('Reflection failed');
-          // The training dummy heals between shots. Compare impact events.
-          firstReflection = battle.beat.at;
+        } else if (stage === 8 && actor.hp < 100) {
+          savedHP = actor.hp;
           key('KeyS', true);
           tap('KeyU');
           key('KeyS', false);
           stage++;
-        } else if (stage === 9 && target.mode === 'idle') {
-          if (!secondBarrier && actor.barrier) {
-            secondBarrier = true;
-            tap('KeyT');
-          } else if (secondBarrier && battle.beat?.attacker === 1 && battle.beat.at > firstReflection) {
-            if (actor.barrier || actor.barrierCD || actor.hp !== 100)
-              throw Error('Second reflection failed');
-            report('Verified consecutive Angel Barrier reflections without a cooldown.');
-            tap('KeyT');
-            stage++;
-          }
-        } else if (stage === 10 && actor.hp < 100 && !actor.stun) {
+        } else if (stage === 9 && !battle.rewind && actor.hp > savedHP) {
+          if (actor.hp !== +((100 + savedHP) / 2).toFixed(2) || !target.stun || actor.barrier)
+            throw Error('Temporal Reprise did not reverse half the injury and stagger the dummy');
+          afterReprise = actor.hp;
+          stage++;
+        } else if (stage === 10 && target.mode === 'idle' && actor.hp === afterReprise && !battle.shots.length) {
+          tap('KeyT');
+        } else if (stage === 10 && actor.hp < afterReprise && !actor.stun) {
           savedHP = actor.hp;
           key('KeyS', true);
           tap('KeyI');
           key('KeyS', false);
           stage++;
         } else if (stage === 11 && battle.rewind && !battle.cut && battle.rewind.t >= 10) {
-          if (actor.hp !== savedHP || actor.energy !== 50)
-            throw Error('Training rewind changed HP or charged the wrong Ki');
+          if (actor.hp !== 100 || actor.hp <= savedHP || actor.energy !== 50)
+            throw Error('Training rewind failed to recover damage or charged the wrong Ki');
           // Test both interrupts in one real local match. The fan supplies
           // the only valid escape point even with the palm seal active.
           for (const button of [
@@ -1353,12 +1435,12 @@
           stage++;
         } else if (
           stage === 17 &&
-          !target.barrierCD &&
-          !target.barrier &&
           target.mode === 'idle' &&
           actor.mode === 'idle'
         ) {
-          if (target.hp !== savedHP) throw Error('Barrier missed the kick');
+          if (target.hp <= savedHP || target.hp >= 100 || target.barrier)
+            throw Error('Reprise did not interrupt the buffered kick');
+          savedHP = target.hp;
           key('ArrowUp', true);
           stage++;
         } else if (stage === 18 && separation(actor, target) < 138) {
@@ -1410,12 +1492,12 @@
         } else if (stage === 25 && battle.rewind) {
           past = battle.rewind.path[battle.rewind.path.length - 1];
           if (
-            target.hp !== savedHP ||
+            target.hp < savedHP ||
             target.mark ||
             battle.anchors.length ||
             battle.shots.some((s) => s.id === 0)
           )
-            throw Error('Temporal Do-Over changed HP or left a seal or kunai');
+            throw Error('Temporal Do-Over lost HP or left a seal or kunai');
           if (target.energy !== caster[3] - 50 || battle.rewind.path.length !== 181)
             throw Error('Incorrect rewind cost or duration');
           stage++;
@@ -1537,13 +1619,15 @@
           checkChakraDash();
           checkComboDash();
           checkSixPaths();
+          checkStaffAndPrism();
+          checkFinales();
           checkArcDash();
           checkThrows();
           checkForest();
           checkKamui();
           checkLimbo();
           report(
-            'PASS Mirror Genjutsu and moving charge. Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all six fighters, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, projected damage, crow escape and landing, 50 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
+            'PASS Mirror Genjutsu and moving charge. Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all six fighters, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, projected damage, crow escape and landing, 50 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo Temporal Reprise, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, Reprise and full rewind healing. ' +
               (((frames - 1) * 1000) / (now - first)).toFixed(1) +
               ' display frames/s over ' +
               ((now - first) * 0.001).toFixed(2) +

@@ -6,8 +6,10 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
 function setup() {
-  const page = vm.createContext({ canCounter: () => false });
-  const script = readFileSync(join(__dirname, 'controls.js'), 'utf8');
+  const page = vm.createContext({});
+  const script = ['battle.js', 'controls.js']
+    .map((file) => readFileSync(join(__dirname, file), 'utf8'))
+    .join('\n');
   return vm.runInContext(script + '\n;({controls,clearControls,pads})', page);
 }
 const neutral = { dir: 0, depth: 0, walk: true, charge: false, guard: false, press: '' };

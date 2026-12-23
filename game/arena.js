@@ -434,6 +434,104 @@ const Stage = (() => {
         m.renderOrder = 4 + (2 * i + (m.material.colorWrite ? 2 : 1)) / 10;
     }
   }
+  // Freeze the bones as well as the root so a chop leaves its actual
+  // earlier silhouette behind. Only geometry and skin weights are shared.
+  const echoes = new Map();
+  function makeTimeEcho(rig, chop, index) {
+    const paint = new T.MeshBasicMaterial({
+      color: chop ? 0xb4e5ff : 0x59ffea,
+      transparent: true,
+      depthWrite: false,
+      stencilWrite: true,
+      stencilRef: index + 3,
+      stencilFunc: T.NotEqualStencilFunc,
+      stencilZPass: T.ReplaceStencilOp,
+    });
+    // One transparent layer per echo even where the sleeve covers the robe.
+    paint.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `outgoingLight *= .75 + .25 * smoothstep(.18, .24, fract(gl_FragCoord.y / 5.));
+         #include <opaque_fragment>`,
+      );
+    };
+    const group = new T.Group(), pieces = [], bones = [];
+    group.name = chop ? 'Chop afterimage' : 'Rewind afterimage';
+    group.renderOrder = 5 + index;
+    scene.add(group);
+    rig.root.traverse((mesh) => {
+      if (!mesh.isMesh || !mesh.castShadow || mesh.material.side === T.BackSide) return;
+      const copy = mesh.isSkinnedMesh
+        ? new T.SkinnedMesh(mesh.geometry, paint) : new T.Mesh(mesh.geometry, paint);
+      if (mesh.isSkinnedMesh) {
+        const saved = mesh.skeleton.bones.map((bone) => {
+          const frozen = new T.Bone();
+          bones.push([bone, frozen]);
+          return frozen;
+        });
+        copy.bind(new T.Skeleton(saved, mesh.skeleton.boneInverses), mesh.bindMatrix);
+      }
+      copy.matrixAutoUpdate = false;
+      copy.frustumCulled = false;
+      pieces.push([mesh, copy]);
+      group.add(copy);
+    });
+    return {
+      group, paint,
+      capture(x, z) {
+        for (const [source, copy] of pieces) {
+          copy.visible = source.visible;
+          copy.matrix.copy(source.matrixWorld);
+          copy.matrix.elements[12] += x;
+          copy.matrix.elements[14] += z;
+          copy.matrixWorldNeedsUpdate = true;
+        }
+        for (const [source, copy] of bones) {
+          copy.matrixWorld.copy(source.matrixWorld);
+          copy.matrixWorld.elements[12] += x;
+          copy.matrixWorld.elements[14] += z;
+        }
+      },
+    };
+  }
+  function drawTimeEchoes(b, sub, reset, hide) {
+    const whis = b.spatialRecall && b.p.find((f) => f.id === 1);
+    const recall = whis && b.staffRecall;
+    const chop = whis && whis.mode === 'chain' && !(whis.stage % 2) &&
+      whis.route !== 'air' && !whis.broken && !whis.freeSwing && !whis.suppressed;
+    const id = hide || b.cut || b.rewind || b.mirror || b.ending ? -1 :
+      recall ? recall.targetId : chop && whis.t >= 4 && whis.t < 16 ? 1 : -1;
+    for (const [key, pool] of echoes) {
+      if (key === id && !reset && rigs[key].root.visible) continue;
+      for (const echo of pool) {
+        echo.group.visible = false;
+        echo.saved = false;
+      }
+    }
+    if (id < 0 || !rigs[id].root.visible) return;
+    const rig = rigs[id];
+    if (!echoes.has(id))
+      echoes.set(id, [0, 1, 2].map((i) => makeTimeEcho(rig, id === 1, i)));
+    const pool = echoes.get(id);
+    const phase = recall ? recall.t + sub : whis.t + (b.stop ? 0 : sub);
+    for (let i = 0; i < pool.length; i++) {
+      const echo = pool[i];
+      const age = phase - (recall ? 1 + i * 4 : 4 + i * 2);
+      if (age < 0) echo.saved = false;
+      if (!echo.saved && age >= 0) {
+        const offset = recall ? 0 : -whis.face * (0.78 - i * 0.24);
+        rig.root.updateMatrixWorld(true);
+        echo.capture(offset * b.axis.x, offset * b.axis.z);
+        echo.saved = true;
+      }
+      const length = recall ? recall.duration : 8;
+      const hold = recall ? 6 : 0;
+      echo.group.visible = age >= 0 && age < length;
+      echo.paint.opacity = (recall ? 0.48 : 0.46) * easeUnit(age / 1.4) *
+        (1 - easeUnit((age - hold) / (length - hold))) *
+        (recall ? easeUnit((length - phase) / 3) : 1);
+    }
+  }
   function build() {
     const canvas = document.createElement('canvas');
     canvas.id = 'arena';
@@ -489,6 +587,84 @@ const Stage = (() => {
       return b;
     });
   }
+  // Reuse the battle rigs but stage the insert on a clear stretch of the
+  // current map. Never move a live fighter, even for a single render pass.
+  let staged;
+  const finishDirection = { x: 1, z: 0 };
+  function finaleView(live, sub) {
+    const shot = live.finale, id = shot.attacker, age = shot.age + sub;
+    const curve = (lo, hi) => T.MathUtils.smoothstep(age, lo, hi);
+    if (!staged || staged.roster !== live.p) {
+      staged = {
+        roster: live.p,
+        p: live.p.map((f) => Object.assign(Object.create(f), {
+          mode: 'idle', t: 0, axis: finishDirection, route: '', travelYaw: null,
+          hidden: 0, flight: 0, dodge: 0, grip: null, limbo: [], veil: null,
+          riftAxis: null, riftEscape: 0, flash: 0, phantom: 0, reaction: null,
+        })),
+      };
+    }
+    const rush = curve(11, 22), launch = curve(22, 42), follow = curve(23, 39);
+    const travel = [1.75, 0.53, 1.26, 0.87, 1.42, 0.72][id];
+    const rise = shot.route === 'up' ? 0.84 : shot.route === 'down' ? 0.1 : 0.38;
+    for (const f of staged.p) {
+      const hero = f.id === id;
+      f.face = hero ? 1 : -1;
+      const x = hero ? -0.52 - travel * (1 - rush) + 0.16 * follow
+        : 0.52 + (shot.ko ? 2.05 : 1.46) * launch;
+      const y = hero ? 0 : rise * Math.sin(launch * 2.14);
+      f.x = f.lastX = x / unit;
+      f.y = f.lastY = y / unit;
+      f.z = f.lastZ = 0;
+    }
+    return Object.assign(Object.create(live), {
+      p: staged.p, time: live.time + shot.age, axis: finishDirection,
+      finale: { ...shot, age, ...finishDirection, dir: 1 },
+      beat: null, action: null, fx: [], shots: [], zones: [], anchors: [],
+      prism: null, stop: 0, flash: 0, shake: 0, impactSide: 0, impact: 0, ending: 0,
+    });
+  }
+  const focus = new T.Vector3();
+  function finaleCamera(shot) {
+    const { attacker: id, age, route } = shot;
+    const curve = (lo, hi) => T.MathUtils.smoothstep(age, lo, hi);
+    const sign = id === 2 || id === 4 ? -1 : 1;
+    let yaw, radius, height, roll;
+    if (age < 12) {
+      // Track the actual head bone through the windup, including Whis's
+      // taller stance. Leave the striking shoulder room to enter frame.
+      const draw = curve(-3, 15);
+      rigs[id].bones.head.getWorldPosition(focus);
+      focus.y -= 0.04;
+      focus.x += 0.07;
+      yaw = 0.87 + 0.42 * draw;
+      radius = (id === 1 || id === 5 ? 1.63 : 1.47) - draw * 0.36;
+      height = -0.18 + draw * 0.21;
+      roll = sign * (0.09 - draw * 0.14);
+      camera.fov = 35;
+    } else {
+      // Cut wide on the step. Drive into contact, then arc around the
+      // recoil on the same side of the action line.
+      const rush = curve(11, 23), pull = curve(24, 44);
+      const shock = Math.max(0, 1 - Math.abs(age - 22) / 5);
+      const tilt = [0.34, 0.59, -0.65, 0.42, -0.46, 0.75][id];
+      const lift = route === 'up' ? 0.52 : route === 'down' ? -0.25 : 0.18;
+      focus.set(-0.53 * (1 - rush) + (shot.ko ? 1 : 0.8) * pull,
+        1.1 + 0.13 * rush + lift * pull, 0);
+      const contact = [0.22, -0.06, 0.21, 0.27, -0.09, -0.19][id];
+      yaw = -tilt * (1 - rush) + contact * rush * (1 - pull) + tilt * 0.83 * pull;
+      radius = 4.14 - 1.56 * rush + 1.83 * pull - shock * 0.12;
+      const elevation = [-0.2, 0.28, -0.35, 0.46, -0.09, -0.37][id];
+      height = lerp(-0.61, elevation, rush) + (id === 5 || route === 'down' ? 2.04 : -0.58) * pull;
+      roll = sign * (0.13 - rush * 0.22 + pull * 0.15 + 0.055 * shock);
+      camera.fov = 40 + 3 * pull;
+    }
+    camera.position.set(Math.sin(yaw) * radius, height, Math.cos(yaw) * radius).add(focus);
+    camera.lookAt(focus);
+    camera.rotateZ(roll);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+  }
   function draw(b, sub = 0, portrait = false, action = b) {
     if (!renderer && !unable) build();
     if (unable) {
@@ -496,9 +672,11 @@ const Stage = (() => {
       txt('Enable WebGL and hardware acceleration to play.', 640, 362, 30, paper, 'center', plain);
       return;
     }
+    if (!portrait && b.finale) b = action = finaleView(b, sub);
+    else staged = null;
     const time = b.time + sub;
     const solo = !portrait && b.kamuiUpdate && b.p.find((f) => f.riftAxis);
-    const view = solo ? b : phantomView(b, sub);
+    const view = solo || b.finale ? b : phantomView(b, sub);
     const phantom = view !== b;
     const reset =
       previous !== b.p || time + 1 < lastFrame || wasPhantom !== phantom || wasSolo !== !!solo;
@@ -612,6 +790,7 @@ const Stage = (() => {
         continue;
       }
       body.visible =
+        !(b.finale && b.finale.age < 12 && f.id === b.finale.target) &&
         !(concealed && f === itachi) &&
         !(f.grip && f.id === 3 && f.t >= 10 && f.t < 26) &&
         !f.hidden &&
@@ -638,6 +817,16 @@ const Stage = (() => {
       const fraction = (f === itachi?.veil || reflection) && (action.cut || action.stop) ? 1 : sub;
       const blend = (u, v) => unit * lerp(u ?? v, v, fraction);
       body.position.set(blend(f.lastX, f.x), blend(f.lastY, f.y), blend(f.lastZ, f.z));
+      // Never interpolate an arriving body through Whis between the two gates.
+      const staff = b.spatialRecall && f.id !== 1 && b.p.find((p) => p.id === 1);
+      if (staff && staff.mode === 'chain' && (staff.stage === 0 || staff.stage === 2) &&
+          staff.t >= 1 && staff.t <= 5 && !staff.broken && !reflection && f !== extra) {
+        const gate = b.fx.findLast((e) => e.type === 'whisPortal' && e.targetId === f.id && e.t < 5);
+        if (gate && f.mode === 'hit' && f.stun) {
+          if (gate.t === 3) body.position.set(f.x * unit, f.y * unit, f.z * unit);
+          if (gate.t === 2) r.shadow.visible = body.visible = false;
+        }
+      }
       if (f === falling) {
         const t = f.t + fraction;
         if (t < 20) body.position.y = -2.75 * Math.pow(clamp((t - 8) / 11, 0, 1), 1.55);
@@ -701,7 +890,7 @@ const Stage = (() => {
         spot.rotation.z = body.rotation.y;
       }
     }
-    drawLimbo(b, time, dt, sub, reset, portrait || phantom || privateView);
+    drawLimbo(b, time, dt, sub, reset, portrait || phantom || privateView || b.finale);
     lastExtra = extraPose;
     // Keep input, hit detection and rollback on the real roster. Frame
     // the reflection in the caster's slot so his movement stays private.
@@ -713,7 +902,8 @@ const Stage = (() => {
           settle: 0,
         })
       : b;
-    direct(cameraView, rigs, time, dt, reset, portrait);
+    if (b.finale) finaleCamera(b.finale);
+    else direct(cameraView, rigs, time, dt, reset, portrait);
     fadeLimbo(b);
     for (const f of b.p) {
       const r = rigs[f.id];
@@ -722,7 +912,7 @@ const Stage = (() => {
         mirror && f === mirror.target ? rigs.mirror : rigs[(f === b.p[0] ? b.p[1] : b.p[0]).id];
       // Evaluate both heads first. Looking up last frame's target on one
       // side introduces a very visible delay during a fast cross-up.
-      const closeup = portrait || (b.intro && b.kind !== 2 && b.round === 1 && time < 58);
+      const closeup = portrait || b.finale?.age < 12 || (b.intro && b.kind !== 2 && b.round === 1 && time < 58);
       const catchBlade = b.victory && !f.id && time - b.arrived < 23;
       if (catchBlade) r.kunai.getWorldPosition(sight);
       else if (closeup) sight.copy(camera.position);
@@ -734,6 +924,7 @@ const Stage = (() => {
       rigs[mirror.target.id].bones.head.getWorldPosition(sight);
       rigs.mirror.head.lookAtPoint(sight, dt, reset, 1);
     }
+    drawTimeEchoes(b, sub, reset, portrait || phantom || privateView || b.solo || b.finale);
     animateWorld(time / 60, portrait, b, captive, privateView);
     fx.update(b, time, action);
     lighting.update(b, time, rigs, fx.spark);
@@ -891,11 +1082,58 @@ const Stage = (() => {
     },
   };
 })();
+// Draw after the world and its projected light, before any combat HUD.
+function finaleInk(shot, sub) {
+  const t = shot.age + sub;
+  const ramp = (lo, hi) => THREE.MathUtils.smoothstep(t, lo, hi);
+  const strike = ramp(11, 22) * (1 - ramp(22, 33));
+  const vignette = c.createRadialGradient(640, 335, 128, 640, 335, 745);
+  vignette.addColorStop(0, '#08091700');
+  vignette.addColorStop(1, '#030416c0');
+  c.save();
+  c.fillStyle = vignette;
+  c.fillRect(0, 0, 1280, 720);
+  if (strike > 0) {
+    c.save();
+    c.translate(640, 337);
+    c.scale(1.66, 1);
+    // Thin tapered lines stay pinned to the outside of the frame.
+    for (let i = 0; i < 66; i++) {
+      const angle = i * 2.39996 + shot.attacker;
+      const inner = 440 - strike * (145 + 98 * Math.sin(i * 37 + t * 0.24));
+      c.save();
+      c.rotate(angle);
+      c.beginPath();
+      c.moveTo(inner, 0);
+      c.lineTo(560, -1.2 - i % 7);
+      c.lineTo(565, 0.8 + i % 3);
+      c.closePath();
+      c.globalAlpha = strike * (0.17 + 0.055 * (i % 4));
+      c.fillStyle = i % 3 ? '#fffdf4' : '#121027';
+      c.fill();
+      c.restore();
+    }
+    c.restore();
+  }
+  const white = 0.14 * Math.max(0, 1 - Math.abs(t - 22) / 1.8) + 0.62 * ramp(40, 44);
+  if (white > 0) {
+    c.globalAlpha = white;
+    c.fillStyle = '#fffaf0';
+    c.fillRect(0, 0, 1280, 720);
+    c.globalAlpha = 1;
+  }
+  const bar = Math.ceil(43 * ramp(-3, 4) * (1 - ramp(38, 44)));
+  c.fillStyle = '#050610';
+  c.fillRect(0, 0, 1280, bar);
+  c.fillRect(0, 720 - bar, 1280, bar);
+  c.restore();
+}
 function arena(b, sub = 0, clean = false) {
   // Keep the attacker's charge pose, effects and timing even when the
   // local player watches from behind Itachi instead of the close-up.
   const view = battleView(b);
   Stage.draw(view, sub, false, b);
+  if (b.finale) return finaleInk(b.finale, sub);
   if (clean || b.planetAge != null) return;
   if (b.film) {
     rect(0, 0, 1280, 38, '#040614');

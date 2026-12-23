@@ -92,6 +92,11 @@ class DuelSession {
     this.specialTiers = false;
     this.spatialKit = false;
     this.instantBarrier = false;
+    this.fullBarrier = false;
+    this.chronos = false;
+    this.foldKit = false;
+    this.prismKit = false;
+    this.finaleKit = false;
     this.closed = false;
     this.localReady = false;
     this.remoteReady = false;
@@ -198,6 +203,11 @@ class DuelSession {
       specialTiers: true,
       spatialKit: true,
       instantBarrier: true,
+      fullBarrier: true,
+      chronos: true,
+      foldKit: true,
+      prismKit: true,
+      finaleKit: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -294,6 +304,12 @@ class DuelSession {
         this.specialTiers = this.stormKit && m.specialTiers === true;
         this.spatialKit = this.specialTiers && m.spatialKit === true;
         this.instantBarrier = this.spatialKit && m.instantBarrier === true;
+        this.fullBarrier = this.instantBarrier && m.fullBarrier === true;
+        this.chronos = this.fullBarrier && m.chronos === true;
+        this.foldKit = this.chronos && m.foldKit === true;
+        this.prismKit = this.foldKit && m.prismKit === true;
+        // A finisher pauses combat ticks, so both peers must opt in.
+        this.finaleKit = this.prismKit && m.finaleKit === true;
         if (!this.validFighter(m.fighter) || (this.helloSent && !this.validFighter(this.fighter)))
           return this.fail('Both players need the same game version.');
         this.sendHello(this.rinneganSight, this.phaseKit, this.limboKit);
@@ -392,6 +408,11 @@ class DuelSession {
     game.specialTiers = this.specialTiers;
     game.spatialKit = this.spatialKit;
     game.instantBarrier = this.instantBarrier;
+    game.fullBarrier = this.fullBarrier;
+    game.chronos = this.chronos;
+    game.foldKit = this.foldKit;
+    game.prismKit = this.prismKit;
+    game.finaleKit = this.finaleKit;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

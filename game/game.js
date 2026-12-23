@@ -168,6 +168,7 @@ function input(k, source = k) {
         battle.mirrorUpdate,
         battle.guardKit,
         battle.comboDash,
+        battle.chronos,
       );
     }
     return;
@@ -310,11 +311,11 @@ const guides = [
       ['Approach / back away', 'W / S', '↑ / ↓'],
       ['Sidestep left / right', 'A / D', '← / →'],
       ['Defend  ·  hold while moving', 'E', '0'],
-      ['Guard dash  ·  Minato, Sasuke or ' + names[5], 'E then WASD', '0 then Arrows'],
+      ['Guard dash  ·  Minato, Whis, Sasuke, ' + names[5], 'E then WASD', '0 then Arrows'],
       ['Grab  ·  beats normal guards up close', 'E+J', '0+1'],
       ['Charge  ·  double-tap for a brighter aura', 'M', '7'],
       ['Attack  ·  tap as each strike lands', 'J', '1'],
-      ['Launcher / heavy strike', 'W+J / S+J', '↑+1 / ↓+1'],
+      ['High / low attacks', 'W+J / S+J', '↑+1 / ↓+1'],
       ['Jump  ·  tap again in the air', 'K', '2'],
       ['Dash / Retreat  ·  aim with left or right', 'L / S+L', '3 / ↓+3'],
       ['Homing dash / combo reset  ·  10 Chakra or Ki', 'M+K', '7+2'],
@@ -384,8 +385,8 @@ const guides = [
         'Counter the seventh hit for 1.54 HP. Only clean hits count.',
       ],
       ['Light orb', 'U', '4', 'Send a single orb at your rival.'],
-      ['Orb spread', 'W+U', '↑+4', 'Fire three orbs to cover a sidestep.'],
-      ['Angel Barrier', 'S+U', '↓+4', 'Block one hit or reflect a shot within 2s. No cooldown.'],
+      [`Prism Cage  ·  ${PRISM_COST} Ki`, 'W+U', '↑+4', '3s wall stops enemy hits and dashes. Warps escape.'],
+      [`Temporal Reprise  ·  ${REPRISE_COST} Ki`, 'S+U', '↓+4', 'Rewind 0.8s after a hit. Recover half the loss, up to 6 HP.'],
       [`Divine Light  ·  ${SPECIAL_COST.super} Ki`, 'I', '5', 'Fire a long-range beam.'],
       [
         `Pillar of Light  ·  ${SPECIAL_COST.barrage} Ki`,
@@ -397,10 +398,10 @@ const guides = [
         `Temporal Do-Over  ·  ${SPECIAL_COST.nova} Ki`,
         'S+I',
         '↓+5',
-        'Return a rival to their position 3 seconds ago, even from knockdown.',
+        'Rewind your rival 3s. Clear hazards and recover up to 22 HP.',
       ],
     ],
-    tip: `Rewind dispels illusions, crows, seals and enemy shots. Whis stays put. Wait for Tsukuyomi to end before rewinding.`,
+    tip: `Tap J eight times. W juggles, S sweeps and slams. Taps 6 and 8 rewind. Only Whis can fire through the cage.`,
   },
   {
     heading: 'Sasuke Uchiha',
@@ -668,16 +669,16 @@ const guides = [
         'Mark a close rival mid-combo. Only a warp breaks the combo.',
       ],
       [
-        'Whis  ·  Angel Barrier',
+        `Whis  ·  Temporal Reprise  ·  ${REPRISE_COST} Ki`,
         'S+U',
         '↓+4',
-        'Break hit stun or keep attacking under your shield.',
+        'Reverse recent damage and stagger your rival for a counter.',
       ],
       [
         `Whis  ·  Temporal Do-Over  ·  ${SPECIAL_COST.nova} Ki`,
         'S+I',
         '↓+5',
-        'Stop both attacks. Works even after knockdown.',
+        'Recover up to 22 HP and clear hazards, even when down.',
       ],
       [
         `Sasuke  ·  swap  ·  ${SWAP_COST} Chakra`,
@@ -756,13 +757,13 @@ const guides = [
       ['Homing dash / combo reset  ·  10 Chakra or Ki', 'M+K', 'LB+A'],
       ['Zigzag retreat  ·  10 Chakra or Ki', 'M+S+K', 'LB+↓+A'],
       ['Seal or projectile', 'U', 'X'],
-      ['Swap, warp or barrier', 'S+U', '↓+X'],
+      ['Swap, warp or rewind', 'S+U', '↓+X'],
       ['Special', 'I', 'Y'],
       ['Assist', 'O', 'RB'],
       ['Break Tsukuyomi as Sasuke', 'Q', 'R3'],
       ['Pause', 'P', 'Menu'],
     ],
-    tip: 'Minato, Sasuke and Madara dash with RT and a stick flick. Sasuke uses RT+X for self, RT+Y for rival and RT+RB for Kirin.',
+    tip: 'Whis, Minato, Sasuke and Madara dash with RT and a stick flick. Sasuke uses RT+X for self, RT+Y for rival and RT+RB for Kirin.',
   },
 ];
 function keySequence(seq, x, y, color, gap) {
@@ -849,7 +850,7 @@ function play() {
   const clean = kind === 2 && practice.clean && screenName === 'fight';
   arena(battle, fightSubframe, clean);
   if (screenName === 'fight') {
-    if (battle.planetAge != null) return;
+    if (battle.finale || battle.planetAge != null) return;
     const remaining = pauseIllusion();
     if (remaining) return roundMenu(remaining);
     if (clean) return;
@@ -889,7 +890,7 @@ function play() {
         technique = battle.gravityKit
           ? 'W+U  Pull    S+U  Swap    E+U/I  Objects'
           : 'S+U  Swap    S+I  Genjutsu';
-      else if (fighter === 1) technique = 'U  Orb    S+U  Barrier';
+      else if (fighter === 1) technique = battle.timeKit ? 'W+U  Cage    S+U  Reprise' : 'U  Orb    S+U  Barrier';
       else if (battle.escapeKit) {
         // S+U has its own live prompt beneath the meter, including in Training.
         const minato = battle.p[0];
@@ -1183,7 +1184,7 @@ function drawFrame(ms) {
     screenName === 'fight' &&
       !(battle.kind === 2 && practice.frozen) &&
       !battle.cut &&
-      battle.planetAge == null &&
+      !battle.finale && battle.planetAge == null &&
       !battle.rewind &&
       !battle.stop &&
       !battle.ending
