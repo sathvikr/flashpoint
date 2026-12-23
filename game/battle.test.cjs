@@ -77,7 +77,7 @@ for (let char = 0; char < 2; char++) {
     advance(g, 39 - t);
     assert.equal(g.action, b);
     assert.equal(b.mode, 'super');
-    assert.equal(b.energy, 0);
+    assert.equal(b.energy, 20);
   }
   let g = test(1, char, 1, 95),
     [a, b] = g.p;

@@ -30,7 +30,9 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
     [0, 2.34, -0.5, 0.41],
     [0, 2.76, -0.17, 0.38],
   ]);
+  const ribs = [];
   for (let i = 0; i < 7; i++) {
+    const start = indices.length;
     const y = 0.42 + i * 0.26,
       size = 0.78 + i * 0.068;
     for (const s of [-1, 1]) {
@@ -48,6 +50,9 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
       }
       tube(torso, i % 2 === 0 ? bone : shell, line, 10);
     }
+    // The partial summon uses three spaced ribs. Keep those adjacent
+    // to the arm in the index buffer to draw the pair in a single pass.
+    if (!red && !blue && i % 2) ribs.push(...indices.splice(start));
   }
   for (const s of [-1, 1]) {
     tube(torso, shell, [
@@ -305,6 +310,8 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
     9,
   );
   // A radius and ulna, five metacarpals and individually jointed digits.
+  const cageStart = indices.length;
+  indices.push(...ribs);
   const armStart = indices.length;
   function buildArm(parent) {
     const upper = joint(parent),
@@ -1165,7 +1172,21 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
     link(lower, elbow, wrist, 2.1);
   }
 
-  const moves = new Set(['cross', 'finish', 'rise', 'heavy', 'dive', 'lift', 'susanoo']);
+  const moves = new Set([
+    'kick',
+    'cross',
+    'finish',
+    'rise',
+    'heavy',
+    'air',
+    'wheel',
+    'dive',
+    'lift',
+    'chain',
+    'brand',
+    'snare',
+    'susanoo',
+  ]);
   root.visible = false;
   return function updateGuardian(b, time) {
     other?.(b, time);
@@ -1188,17 +1209,12 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
       commitPose();
       return;
     }
-    if (
-      !f.move ||
-      (red
-        ? f.mode !== 'nova'
-        : !moves.has(f.mode) && !(f.mode === 'chain' && (f.stage === 0 || f.finisher)))
-    )
-      return;
+    if (!f.move || (red ? f.mode !== 'nova' : !moves.has(f.mode))) return;
     const ultimate = red || f.mode === 'susanoo';
     const cut = ultimate && b.cut && b.action === f;
     const sub = time - b.time;
     const t = cut ? -b.cut + sub : f.t + (b.stop ? 0 : sub);
+    const doubleCut = f.mode === 'chain' && !f.finisher;
     const hit = f.move[0];
     const age = t - hit;
     const bloom = red
@@ -1208,11 +1224,14 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
         : damp(-1, min(hit - 2, 5), t);
     const fade = ultimate
       ? damp(41, 58, t)
-      : damp(red ? 6 : 1.5, min(red ? 14 : 8, f.move[2] - hit), age);
+      : damp(red ? 6 : 1.5, min(red ? 14 : 9, f.move[2] - hit), doubleCut ? t - f.move[1] : age);
     const strength = bloom * (1 - fade);
     if (strength < 0.012) return;
     root.visible = true;
-    geometry.setDrawRange(ultimate ? 0 : armStart, ultimate ? indices.length : armSize);
+    geometry.setDrawRange(
+      ultimate ? 0 : cageStart,
+      ultimate ? indices.length : ribs.length + armSize,
+    );
     luminous.setDrawRange(
       ultimate ? 0 : freeSparks,
       ultimate ? triangles.length : triangles.length - freeSparks,
@@ -1235,7 +1254,8 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
     const reach = min(f.move[3] / 143, max(0.74, gap));
     const vertical = clamp(foeRoot.position.y - body.position.y, -0.75, 0.86);
     const wind = damp(-hit, -2, age);
-    const strike = damp(-min(7, hit), 0.85, age);
+    const reverse = doubleCut ? damp(hit + 0.2, f.move[1], t) : 0;
+    const strike = damp(-min(7, hit), 0.85, age) - 0.32 * sin(reverse * PI);
     const over = damp(0.1, 6, age);
     const impact = ultimate
       ? max(1 - damp(0, 8, Math.abs(age)), 1 - damp(0, 8, Math.abs(t - 31)))
@@ -1318,17 +1338,19 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
       grip = 0.19 + 0.32 * drawBack + 0.46 * first - 0.34 * release;
       size = 1.54;
     } else {
-      torso.scale.setScalar(0.0001);
-      torso.position.set(0, 0, 0);
+      const cage = (0.56 + 0.12 * strength) * (1 - 0.31 * fade);
+      torso.scale.set(cage, 0.79 * cage, cage);
+      torso.position.set(-0.07, 0.14 + 0.05 * wind, -0.02);
+      torso.rotation.set(0, 1.34 + 0.57 * (strike - reverse), 0.11 - 0.14 * strike, 'YXZ');
       const up = f.mode === 'rise' || f.mode === 'lift' || f.route === 'up';
       const down = f.mode === 'heavy' || f.mode === 'dive' || f.route === 'down';
-      const sweep = f.mode === 'cross';
-      const mass = sweep ? 0.96 : down ? 1.18 : 1.057;
+      const sweep = f.mode === 'cross' || f.mode === 'snare' || (doubleCut && !f.stage);
+      const mass = sweep ? 1.17 : down ? 1.43 : 1.29;
       // A full hand at point blank would hide both faces. Keep the
       // spectral forearm behind the shoulder and below the sight line.
       const room = damp(0.65, 1.66, reach);
       const height = up ? 0.46 : down ? 1.53 : 1.08;
-      size = mass * (0.64 + 0.32 * room) * (0.58 + 0.42 * strength);
+      size = mass * (0.69 + 0.29 * room) * (0.58 + 0.42 * strength);
       shoulder.set(-0.14, height - 0.23, -0.51);
       elbow.set(
         -0.85 + 0.24 * wind + (0.1 + 0.21 * reach) * strike,
@@ -1336,7 +1358,7 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
         -0.67 + 0.31 * strike,
       );
       const arc = sin(PI * strike);
-      uniforms.show.value *= 0.76 + 0.18 * room;
+      uniforms.show.value *= 0.83 + 0.15 * room;
       const k = reach - (sweep ? 0.8 : 0.498) * size + 0.04;
       wrist.set(
         lerp(-0.48, k, strike) + 0.24 * over - 0.63 * fade,
@@ -1346,6 +1368,7 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
         lerp(-0.64, sweep ? 0.32 : 0.216, strike) +
           0.18 * arc +
           (sweep ? 0.31 : 0) * over -
+          0.48 * reverse -
           0.39 * fade -
           (1 - room) * 0.448,
       );
@@ -1361,6 +1384,11 @@ window.makeSusanoo = function (scene, rigs, camera, id = 2) {
             : 1.08 + 0.17 * strike;
       sway = -0.46 * (1 - strike) + (sweep ? 0.03 : -0.09) * strike - (1 - room) * 0.52;
       grip = 0.11 + (sweep ? 0.045 : 0.81) * damp(-4, 1, age) - 0.16 * fade;
+      if (doubleCut) {
+        roll += reverse * 1.92;
+        pitch += reverse * (up ? 0.37 : -0.34);
+        grip += reverse * (sweep ? 0.65 : -0.62);
+      }
     }
     if (red) {
       // Low, lateral sweep at tick 18. Withdraw through an ascending arc

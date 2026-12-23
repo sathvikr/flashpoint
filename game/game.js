@@ -351,7 +351,7 @@ const guides = [
       ],
       ['Dash / Warp', 'W+L', '↑+3', 'Dash normally or warp behind a marked rival.'],
       [
-        'Rasengan  ·  50 Chakra',
+        `Rasengan  ·  ${SPECIAL_COST.super} Chakra`,
         'I',
         '5',
         'Flash to the planted kunai closest to your rival and strike.',
@@ -363,19 +363,20 @@ const guides = [
         'Hold for 3 HP per cut. Dodges and Itachi’s E return a blade once.',
       ],
       [
-        'Yellow Flash  ·  50 Chakra',
+        `Yellow Flash  ·  ${SPECIAL_COST.barrage} Chakra`,
         'W+I',
         '↑+5',
         'With a mark and no planted blades, chain four strikes.',
       ],
-      ['Rasengan Drop  ·  50 Chakra', 'S+I', '↓+5', 'Warp above the mark and strike downward.'],
+      [`Rasengan Drop  ·  ${SPECIAL_COST.nova} Chakra`, 'S+I', '↓+5', 'Warp above the mark and strike downward.'],
     ],
     tip: 'W+I wins clashes. Instinct, Kamui and Itachi’s E lose 12 extra energy per slash. Release to stop or tap J to follow.',
   },
   {
     heading: 'Whis',
     rows: [
-      ['Ultra Instinct', 'E', '0', 'Hold for 1.2 Ki/s. Pay 8 Ki per fresh dodge. E+J grabs.'],
+      ['Ultra Instinct', 'E', '0', 'Hold for 1.2 Ki/s. Pay 8 Ki per fresh dodge.'],
+      ['Spatial Fold  ·  grab', 'E+J', '0+1', 'Open a gate under your rival and slam them down from above.'],
       [
         'Seventh-hit counter',
         'Auto',
@@ -385,15 +386,15 @@ const guides = [
       ['Light orb', 'U', '4', 'Send a single orb at your rival.'],
       ['Orb spread', 'W+U', '↑+4', 'Fire three orbs to cover a sidestep.'],
       ['Angel Barrier', 'S+U', '↓+4', 'Block one hit or reflect a shot for 2s. Recharges in 6s.'],
-      ['Divine Light  ·  50 Ki', 'I', '5', 'Fire a long-range beam.'],
+      [`Divine Light  ·  ${SPECIAL_COST.super} Ki`, 'I', '5', 'Fire a long-range beam.'],
       [
-        'Pillar of Light  ·  50 Ki',
+        `Pillar of Light  ·  ${SPECIAL_COST.barrage} Ki`,
         'W+I',
         '↑+5',
         'Place a stationary four-hit column at your rival’s feet.',
       ],
       [
-        `Temporal Do-Over  ·  ${REWIND_COST} Ki`,
+        `Temporal Do-Over  ·  ${SPECIAL_COST.nova} Ki`,
         'S+I',
         '↓+5',
         'Return a rival to their position 3 seconds ago, even from knockdown.',
@@ -431,34 +432,34 @@ const guides = [
         'Set the ground under your rival ablaze for five seconds.',
       ],
       [
-        'Chidori  ·  50 Chakra',
+        `Inferno Fireball  ·  ${SPECIAL_COST.super} Chakra`,
         'I',
         '5',
-        'Drive through the gap with lightning in your left hand.',
+        'A narrow flame vortex ignites Amaterasu on a clean hit.',
       ],
       [
-        'Rinnegan Barrage  ·  50 Chakra',
+        `Susanoo  ·  ${SPECIAL_COST.barrage} Chakra`,
         'W+I',
         '↑+5',
-        'Trade places between four successive strikes.',
+        'Summon the armored guardian for two crushing blows.',
       ],
       [
-        'Genjutsu  ·  50 Chakra',
+        `Chibaku Tensei  ·  ${SPECIAL_COST.nova} Chakra`,
         'S+I',
         '↓+5',
-        'Land the gaze, then pick one illusion within six seconds.',
+        'Trap your rival in stone. Amaterasu ignites it and Susanoo cuts it open.',
       ],
       [
-        'Susanoo  ·  75 Chakra',
+        'Chidori  ·  50 Chakra',
         'W+O',
         '↑+6',
-        'Summon the armored guardian for two crushing blows.',
+        'Drive through the gap with lightning in your left hand.',
       ],
       [
         'Kirin  ·  50 Chakra',
         'E+O',
         '0+6',
-        'Land Great Fire Assault first. Call lightning within six seconds.',
+        'Hit with Inferno Fireball or Great Fire Assault within six seconds.',
       ],
       [
         'Break Tsukuyomi  ·  free',
@@ -467,7 +468,7 @@ const guides = [
         'Tap once after Itachi traps you. On a controller, click R3.',
       ],
     ],
-    tip: 'Rinnegan reveals Limbo. After Genjutsu, use J for Phantom Chidori, S+I for False Security or U for Suppression.',
+    tip: 'Keep tapping J through a miss. Catch your rival with a later swing, then finish the string or cancel into W+I.',
   },
   {
     heading: 'Itachi Uchiha',
@@ -499,14 +500,14 @@ const guides = [
         '↓+4',
         'Escape a combo. Fly with movement keys. Repeat to land.',
       ],
-      ['Amaterasu  ·  25 Chakra', 'I', '5', 'Track briefly, then ignite the last aimed spot.'],
+      [`Amaterasu  ·  ${SPECIAL_COST.super} Chakra`, 'I', '5', 'Track briefly, then ignite the last aimed spot.'],
       [
-        'Tsukuyomi  ·  50 Chakra',
+        `Tsukuyomi  ·  ${SPECIAL_COST.barrage} Chakra`,
         'W+I',
         '↑+5',
         'Freeze a nearby rival for up to 3s. You can cast while holding E.',
       ],
-      ['Susanoo  ·  75 Chakra', 'S+I', '↓+5', 'Line up the Totsuka Blade’s sweep and thrust.'],
+      [`Susanoo  ·  ${SPECIAL_COST.nova} Chakra`, 'S+I', '↓+5', 'Line up the Totsuka Blade’s sweep and thrust.'],
       [
         'Air Fireball  ·  airborne',
         'J J J U',
@@ -542,15 +543,15 @@ const guides = [
         '↓+4',
         'Escape alone for 5s. Move or charge. Repeat to return.',
       ],
-      ['Vortex Fireball  ·  25 Chakra', 'I', '5', 'Launch a spiraling blast.'],
+      [`Vortex Fireball  ·  ${SPECIAL_COST.super} Chakra`, 'I', '5', 'Launch a spiraling blast.'],
       [
-        'Kamui Absorption  ·  50 Chakra',
+        `Kamui Absorption  ·  ${SPECIAL_COST.barrage} Chakra`,
         'W+I',
         '↑+5',
-        'Grab a rival for 15s in Kamui. Repeat to return.',
+        'Grab a rival for 15s. In Kamui, I costs 15 and S+I costs 25. Return free.',
       ],
       [
-        'Forest Eruption  ·  75 Chakra',
+        `Forest Eruption  ·  ${SPECIAL_COST.nova} Chakra`,
         'S+I',
         '↓+5',
         'Track your rival, then raise spikes across the arena for 10 HP.',
@@ -587,19 +588,19 @@ const guides = [
       ],
       ['Truth-Seeking Orb', 'U', '4', 'Fire a black orb to interrupt an approach.'],
       [
-        'Majestic Destroyer Flame  ·  50 Chakra',
+        `Majestic Destroyer Flame  ·  ${SPECIAL_COST.super} Chakra`,
         'I',
         '5',
         'Sweep the arena with a widening wall of fire.',
       ],
       [
-        'Susanoo Cleave  ·  50 Chakra',
+        `Susanoo Cleave  ·  ${SPECIAL_COST.barrage} Chakra`,
         'W+I',
         '↑+5',
         'Bring down a giant blade. Aim locks before the swing.',
       ],
       [
-        'Triple Heavenfall  ·  50 Chakra',
+        `Triple Heavenfall  ·  ${SPECIAL_COST.nova} Chakra`,
         'S+I',
         '↓+5',
         'Drop three meteors. Each ring marks a separate impact.',
@@ -614,7 +615,7 @@ const guides = [
         'All except Itachi  ·  start',
         'J J J J',
         '1 1 1 1',
-        'After four taps, pick one of the three endings below.',
+        'Keep tapping through misses. Land a hit to unlock an ending.',
       ],
       ['Itachi  ·  start', 'J J J', '1 1 1', 'Choose your ending one strike earlier.'],
       [
@@ -652,7 +653,7 @@ const guides = [
         'Minato  ·  Yellow Flash',
         'U J J J W+I',
         '4 1 1 1 ↑+5',
-        'Seal with no blades on the ground. Hit three costs 50 Chakra.',
+        `Seal with no blades on the ground. W+I costs ${SPECIAL_COST.barrage} Chakra.`,
       ],
     ],
     tip: `Long combos leave attackers tired for ${TIRED_TICKS / 60}s. Block the combo, then grab with E+J or 0+1 before they recover.`,
@@ -673,7 +674,7 @@ const guides = [
         'Break hit stun or keep attacking under your shield.',
       ],
       [
-        `Whis  ·  Temporal Do-Over  ·  ${REWIND_COST} Ki`,
+        `Whis  ·  Temporal Do-Over  ·  ${SPECIAL_COST.nova} Ki`,
         'S+I',
         '↓+5',
         'Stop both attacks. Works even after knockdown.',
@@ -848,6 +849,7 @@ function play() {
   const clean = kind === 2 && practice.clean && screenName === 'fight';
   arena(battle, fightSubframe, clean);
   if (screenName === 'fight') {
+    if (battle.planetAge != null) return;
     const remaining = pauseIllusion();
     if (remaining) return roundMenu(remaining);
     if (clean) return;
@@ -1181,6 +1183,7 @@ function drawFrame(ms) {
     screenName === 'fight' &&
       !(battle.kind === 2 && practice.frozen) &&
       !battle.cut &&
+      battle.planetAge == null &&
       !battle.rewind &&
       !battle.stop &&
       !battle.ending

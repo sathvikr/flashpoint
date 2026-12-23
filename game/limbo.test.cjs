@@ -538,7 +538,7 @@ for (const seat of [0, 1]) {
   test(label + 'legacy rooms can rush alone or send three shadows to flank while one stays back during Limbo Assault', () => {
     for (const active of [false, true]) {
       const { m, r, b, tick, wait, until } = duel(seat, 0, 580);
-      b.sixPaths = false;
+      b.sixPaths = b.specialTiers = false;
       // Count only Assault hits, without a free attack during summon recovery.
       if (active) b.summonLimbo(m);
       tick('barrage');
@@ -564,7 +564,7 @@ for (const seat of [0, 1]) {
       const { m, r, b, tick, wait, until } = duel(seat, 0, 1100);
       tick(move);
       until(() => b.shots.length);
-      assert.equal(m.energy, move === 'shot' ? 50 : 0);
+      assert.equal(m.energy, move === 'shot' ? 50 : 20);
       assert.equal(b.shots.length, 1);
       assert.equal(b.shots[0].mode, move);
       assert.equal(b.shots[0].owner, m);
@@ -676,6 +676,7 @@ for (const seat of [0, 1]) {
   });
   test(label + 'cannot summon, shift, assault or land shadow hits under Suppression', () => {
     const { b, m, r, tick, wait, until } = duel(seat, 2, 580);
+    b.stormKit = false; // Pre-3.32 Suppression.
     // Start these defenses on the summon frame so a faster shadow
     // cannot interrupt the test before the protection is active.
     m.energy = 75;

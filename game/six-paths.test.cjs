@@ -65,7 +65,7 @@ for (const seat of [0, 1]) {
       const { a, r, step, until } = duel(5, seat, 1050);
       const start = a.x;
       step('barrage');
-      assert.equal(a.energy, 0);
+      assert.equal(a.energy, 20);
       until(() => a.t === 16);
       assert.ok(a.cleave);
       r.z = r.lastZ = offset;

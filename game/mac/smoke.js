@@ -275,7 +275,7 @@
         { dir: 0 },
         { walk: true, dir: 0, guard: true, press: i === 0 ? 'barrage' : '' },
       ]);
-    if (target.tsuku !== 180 || caster.veil || caster.energy !== chakra - 50 || caster.hp !== 100)
+    if (target.tsuku !== 180 || caster.veil || caster.energy !== chakra - 30 || caster.hp !== 100)
       throw Error('Tsukuyomi did not land from the real Itachi after a hit on the double');
     const beforeBreak = target.energy;
     for (const seat of [1, 0]) {
@@ -391,6 +391,7 @@
       battle.time = 210;
       // Exercise the previous room rules even on a current client.
       battle.flashDance = false;
+      battle.specialTiers = false;
       battle.netSeed = 311;
       openScreen('fight');
       const [minato, rival] = battle.p;
@@ -635,7 +636,7 @@
       const samples = sky ? [17, 28, 41, 54] : [16, 24];
       for (let i = 0; i < 160 && samples.length; i++) {
         battle.tick([readControls(keys[0], 0), { walk: true }]);
-        if (i === 0 && (a.energy !== 0 || !(sky ? a.meteors?.length === 3 : a.cleave)))
+        if (i === 0 && (a.energy !== (sky ? 0 : 20) || !(sky ? a.meteors?.length === 3 : a.cleave)))
           throw Error('Madara special input failed');
         if (a.t !== samples[0]) continue;
         samples.shift();
@@ -746,7 +747,7 @@
       if (n === 5 || n === 9 || n === 23 || n === 45) play();
       if (battle.cut || target.hp !== (n < 9 ? 100 : 90))
         throw Error('Forest Eruption timing or damage at ' + n);
-      if (n === 9 && (obito.energy !== 25 || !obito.focusPoint?.line))
+      if (n === 9 && (obito.energy !== 50 || !obito.focusPoint?.line))
         throw Error('Forest Eruption missed the line');
     }
     if (obito.mode === 'nova' || Stage.view.renderer.getContext().getError())
@@ -1285,7 +1286,7 @@
           key('KeyS', false);
           stage++;
         } else if (stage === 11 && battle.rewind && !battle.cut && battle.rewind.t >= 10) {
-          if (actor.hp !== savedHP || actor.energy !== 10)
+          if (actor.hp !== savedHP || actor.energy !== 50)
             throw Error('Training rewind changed HP or charged the wrong Ki');
           // Test both interrupts in one real local match. The fan supplies
           // the only valid escape point even with the palm seal active.
@@ -1384,7 +1385,7 @@
           tap('Digit1');
           stage++;
         } else if (stage === 24 && target.combo >= 2 && actor.mode === 'hit') {
-          if (target.energy < 90 || !target.mark || !battle.anchors.length)
+          if (target.energy < 50 || !target.mark || !battle.anchors.length)
             throw Error('Missing Ki or hazards');
           caster = [target.x, target.y, target.z, target.energy];
           key('ArrowDown', true);
@@ -1400,7 +1401,7 @@
             battle.shots.some((s) => s.id === 0)
           )
             throw Error('Temporal Do-Over changed HP or left a seal or kunai');
-          if (target.energy !== caster[3] - 90 || battle.rewind.path.length !== 181)
+          if (target.energy !== caster[3] - 50 || battle.rewind.path.length !== 181)
             throw Error('Incorrect rewind cost or duration');
           stage++;
         } else if (stage === 26 && !battle.rewind) {
@@ -1527,7 +1528,7 @@
           checkKamui();
           checkLimbo();
           report(
-            'PASS Mirror Genjutsu and moving charge. Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all six fighters, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, projected damage, crow escape and landing, 90 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
+            'PASS Mirror Genjutsu and moving charge. Rasengan Drop on the double, both views and recovery. Hidden and revealed sidestep, facing and camera, all six fighters, guarded backstep, native and keyboard mute, both charge keys, normal meter, hidden approach, projected damage, crow escape and landing, 50 Ki mid-combo rewind sent only Minato back 180 ticks and cleared seal and blades, mid-combo barrier, ground escape, reversal, flash retreat, consecutive teleports, permanent seal, marked barrage, pause, resume, restart, pixel checks, both combos, Whis dodge, reflection and rewind. ' +
               (((frames - 1) * 1000) / (now - first)).toFixed(1) +
               ' display frames/s over ' +
               ((now - first) * 0.001).toFixed(2) +

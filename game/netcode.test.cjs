@@ -190,6 +190,7 @@ test('legacy rooms: Sasuke swaps and genjutsu replay against Whis in either seat
     const result = play(
       sasuke ? 1 : 2,
       (b) => {
+        b.stormKit = false; // Replay the original Sasuke controls.
         b.genjutsuKit = false;
         b.intro = 0;
         b.clock = 365;
@@ -231,6 +232,7 @@ for (const [press, effect] of [
       const { audio } = play(
         sasuke ? 0 : 2,
         (b) => {
+          b.stormKit = false; // Replay the original Sasuke controls.
           b.intro = 0;
           b.clock = 210;
           b.score = [1, 1];
@@ -670,7 +672,7 @@ test('in 3.12 a late input across the second W+I jump spends each kunai just onc
     const run = (late) => {
       const { battle, NetMatch } = page(seat, 1 - seat);
       const match = new NetMatch({ battle, seat, seed, send() {}, fail: assert.fail });
-      battle.flashDance = false;
+      battle.flashDance = battle.specialTiers = false;
       battle.intro = 0;
       const owner = battle.p[seat];
       for (const x of [-300, 0, 300]) battle.plant({ id: 0, owner, x, z: 560 });
@@ -738,6 +740,7 @@ test('rollback picks the safer planted kunai in a Rinnegan barrage for either se
     const { battle, warps } = play(
       seat ? 2 : 0,
       (b) => {
+        b.stormKit = false; // Replay the original Sasuke controls.
         b.intro = 0;
         b.clock = 210;
         b.score = [1, 1];
@@ -1067,7 +1070,7 @@ test('rollback keeps W+I through the double taking a hit, followed by a manual Q
     );
     assert.ok(hit && captured && escaped);
     assert.equal(battle.p[seat].hp, 100);
-    assert.ok(battle.p[seat].energy < 50 && battle.p[seat].energy > 49);
+    assert.ok(battle.p[seat].energy < 70 && battle.p[seat].energy > 69);
   }
 });
 
@@ -1080,6 +1083,7 @@ test('legacy rooms: delayed W+U ignores the last locked jab and accepts the firs
       const { battle } = play(
         seat ? 2 : 3,
         (b) => {
+          b.stormKit = false; // Replay the original Sasuke controls.
           b.mirrorUpdate = false;
           b.illusoryDouble = false;
           b.rinneganSight = false;
@@ -1497,7 +1501,7 @@ test('late inputs preserve full visits, Obito-only fast charge and continuous ph
         b.clock = duration + 390;
         b.p[0].x = -65;
         b.p[1].x = 65;
-        b.p[seat].energy = solo ? 20 : 50;
+        b.p[seat].energy = solo ? 20 : 30;
         b.p[1 - seat].energy = 0;
         b.p[1 - seat].hp = 99;
       },
@@ -1540,7 +1544,7 @@ test('Forest Eruption tracks a late sidestep in either seat and charges once on 
         b.intro = 0;
         b.clock = 140;
         b.score = [1, 1];
-        b.p[seat].energy = 75;
+        b.p[seat].energy = 50;
         b.p[seat].hp = 99;
         b.p[0].x = -1200;
         b.p[1].x = 1200;
@@ -1813,3 +1817,36 @@ test('delayed signature grabs, Susanoo Cleave and Triple Heavenfall replay on bo
     }
   }
 });
+
+for (const seat of [0, 1]) {
+  for (const [press, mode] of [['super', 'inferno'], ['barrage', 'susanoo'], ['nova', 'prison']]) {
+    test('Sasuke P' + (seat + 1) + ' replays ' + mode + ' through lag and rollback', () => {
+      let seen = false, filmFrames = 0;
+      const { battle } = play(
+        seat ? 0 : 2,
+        (b) => {
+          b.intro = 0;
+          b.clock = 180;
+          b.score = [1, 1];
+          b.p[0].x = -265;
+          b.p[1].x = 265;
+          b.p[seat].energy = 100;
+        },
+        (i, frame) => ({
+          walk: true,
+          press: i === seat && frame === 12 ? press : '',
+          dir: frame % 2 ? -1 : 1,
+        }),
+        seat ? 2 : 0,
+        (b) => {
+          seen ||= b.p[seat].mode === mode;
+          if (b.planetAge != null) filmFrames++;
+        },
+      );
+      assert.ok(seen);
+      assert.equal(filmFrames, mode === 'prison' ? 222 : 0);
+      assert.ok(battle.p[1-seat].hp < 100);
+      assert.equal(battle.planetAge, null);
+    });
+  }
+}

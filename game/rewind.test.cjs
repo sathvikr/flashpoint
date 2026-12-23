@@ -46,7 +46,7 @@ function duel(seat, distance = 834) {
       if (!game.rewind) tick();
     }
     assert.ok(game.rewind, 'a single tap should start playback by the first unfrozen tick');
-    assert.equal(w.energy, energy - 90);
+    assert.equal(w.energy, energy - 50);
     assert.equal(game.cut, 38);
     assert.deepEqual([m.hp, w.hp], hp);
     run(38);
@@ -62,7 +62,7 @@ function duel(seat, distance = 834) {
       assert.equal(game.clock, clock);
     }
     assert.equal(game.rewind, null);
-    assert.equal(w.energy, energy - 90);
+    assert.equal(w.energy, energy - 50);
     assert.equal(m.stun + w.stun, 0);
     assert.ok(!m.move && !m.hidden, 'the interrupted attack must not resume');
     return trace;
@@ -111,26 +111,26 @@ for (const seat of [0, 1]) {
     assert.deepEqual(xyz(m), target);
   });
 
-  test(name + 'costs 90 on an empty field and can be earned again in the same round', () => {
+  test(name + 'costs 50 on an empty field and can be earned again in the same round', () => {
     const { game, tick, until, cast } = duel(seat);
     const m = game.p[seat],
       w = game.p[1 - seat];
-    w.energy = 89;
+    w.energy = 49;
     tick('', 'nova');
-    assert.equal(w.energy, 89);
+    assert.equal(w.energy, 49);
     assert.ok(!game.cut && !game.rewind);
-    w.energy = 90;
+    w.energy = 50;
     tick();
-    assert.equal(w.energy, 90, 'the refused tap must not auto-cast after recharging');
+    assert.equal(w.energy, 50, 'the refused tap must not auto-cast after recharging');
     cast();
     assert.equal(w.energy, 0);
     until(() => w.mode === 'idle');
-    for (let i = 0; i < 28 && w.energy < 90; i++) {
+    for (let i = 0; i < 28 && w.energy < 50; i++) {
       until(() => Math.abs(w.x - m.x) <= 126, '', '', forward);
       tick('', 'jab');
       until(() => w.mode === 'idle' && !m.stun);
     }
-    assert.ok(w.energy >= 90 && m.hp < 100);
+    assert.ok(w.energy >= 50 && m.hp < 100);
     cast();
     assert.equal(game.round, 1);
   });
@@ -182,26 +182,27 @@ for (const seat of [0, 1]) {
       assert.equal(w.mode, phase === 'airborne' ? 'jump' : 'idle');
       until(() => !w.airborne);
       assert.equal(w.mode, 'idle');
-      assert.equal(w.energy, 10);
+      assert.equal(w.energy, 50);
     }
   });
 
-  test(name + 'knockdown still requires 90 Ki and cannot reserve a cast for wake-up', () => {
+  test(name + 'knockdown still requires 50 Ki and cannot reserve a cast for wake-up', () => {
     const { game, tick, until, run } = duel(seat, 120);
     const w = game.p[1 - seat];
+    w.energy = 44; // The incoming hit builds Ki but leaves him below the rewind cost.
     tick('heavy');
     until(() => w.mode === 'down');
     const ki = w.energy;
-    assert.ok(ki < 90 && game.stop > 0);
+    assert.ok(ki < 50 && game.stop > 0);
     tick('', 'nova');
     until(() => !game.stop);
     tick();
     assert.equal(w.energy, ki);
     assert.ok(w.mode === 'down' && w.stun > 0 && !game.rewind);
-    w.energy = 90;
+    w.energy = 50;
     run(48);
     assert.equal(w.mode, 'idle');
-    assert.equal(w.energy, 90);
+    assert.equal(w.energy, 50);
     assert.equal(game.rewind, null);
   });
 

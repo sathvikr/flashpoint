@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.31
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.34
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -53,6 +53,17 @@ The yellow section marks the active frames. The white line tracks time.
 T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
+
+Use 3.34 or later on both Macs for Sasuke's narrow Inferno and
+Whis's Spatial Fold. A 3.33 room keeps the wide flame and staff toss.
+
+Both Macs need 3.33 or later for I and W+I to cost 30 and S+I to
+cost 50. With an older opponent, both players use the earlier costs.
+
+Use 3.32 or later on both Macs to keep swinging after a miss and
+play Sasuke's new moves. Earlier rooms still require contact for
+combo follow-ups and use Chidori on I, Rinnegan Barrage on W+I,
+Genjutsu on S+I and Susanoo on W+O.
 
 Use 3.30 or later on both Macs for Itachi's double to charge Chakra
 at long range. In older rooms it still chases at any distance.
@@ -271,8 +282,9 @@ jump away, interrupt the reach, dodge with Ultra Instinct or phase
 through it. Two simultaneous grabs push both fighters back.
 
 Minato throws a kunai and flashes to it for a slash. This gives him
-extra reach and leaves no permanent seal. Whis launches with his
-staff. Sasuke's skeletal Susanoo hand lifts and squeezes the rival.
+extra reach and leaves no permanent seal. Whis taps his staff to open a
+gate under the rival. They fall through a second gate overhead and
+slam into the ground. Sasuke's Susanoo hand lifts and squeezes them.
 Itachi disappears in a flock of crows and strikes from behind when
 there's room. Obito wraps the rival in chains, reels them in and
 slams them down. Madara's Universal Pull has the longest reach.
@@ -284,18 +296,27 @@ The green bar shows health. Each fighter starts at 100 HP. The
 number rounds up so a fraction of health still shows 1 HP. A round
 lasts 99 seconds. If time runs out, real HP determines the winner.
 
-The blue bar tracks Chakra for the ninja and Ki for Whis.
-Charging surrounds you with blue Chakra or violet Ki. Start with 50
-and build up to 100. Land hits for up
-to 15 energy per combo. Hold M, 7 or LB while grounded. After a
-quarter second, gain 20 energy per second. Walk or change direction
-at full speed without restarting the charge. Jumping, defending,
-attacking or taking a hit interrupts it.
+The blue bar tracks Chakra for the ninja and Ki for Whis. Start
+each round with 50 and build up to 100. A combo can earn up to 15.
+Hold M, 7 or LB on the ground to charge. A blue or violet aura
+appears. After a quarter second, you gain 20 energy per second.
+You can walk or change direction at full speed. Jumping, defending,
+attacking or taking a hit interrupts the charge.
 
-Most specials cost 50 energy. The diamond on the blue bar marks
-the cost of a swap, rewind or crow escape. The five slashes below
-the bar show when Dash and Retreat are ready again. Minato's warps
-work even while these moves recharge.
+Specials use the same base costs for all six fighters.
+
+Player 1     Player 2     Gamepad     Chakra or Ki
+I            5            Y           30
+W+I          Up+5         Up+Y        30
+S+I          Down+5       Down+Y      50
+
+Minato's Flash Dance costs 3 Chakra per pass. Obito pays half price
+inside shared Kamui and returns for free. Other moves, including
+Sasuke's Chidori and Kirin, have their own costs.
+
+The diamond on the blue bar marks the cost of a swap, rewind or crow
+escape. The five slashes below the bar show when Dash and Retreat are
+ready again. Minato's warps work even while these moves recharge.
 
 MINATO    /    FLYING RAIJIN
 
@@ -306,10 +327,10 @@ Throw kunai (far)        U                 4
 Throw five kunai         W+U               Up+4
 Escape or set seal       S+U               Down+4
 Dash / Warp              W+L               Up+3
-Rasengan                 I                 5
+Rasengan (30)            I                 5
 Flash Dance              Hold W+I          Hold Up+5
 Yellow Flash (no blades) W+I               Up+5
-Rasengan Drop            S+I               Down+5
+Rasengan Drop (50)       S+I               Down+5
 
 Hold Guard to block. Hits drain the orange bar. Release Guard to recover.
 
@@ -359,13 +380,13 @@ Tap W+I for one pass. Release either key to finish the current pass
 and save the remaining blades. During the dance you can also use
 
 J     Continue with a punch, even with W held.
-I     Tap I again for a close Rasengan. This costs 50 more Chakra.
+I     Tap I again for a close Rasengan. This costs 30 more Chakra.
 S+U   Escape to the farthest safe kunai or your ground seal.
 
-With a mark and no planted blades, W+I still chains four Yellow
-Flash strikes for 50 Chakra. With neither a blade nor a mark, W+I costs
-nothing and does not activate. S+I still requires a mark and hits
-from above. Both Rasengan moves cost 50 Chakra.
+With a mark and no planted blades, W+I chains four Yellow Flash
+strikes for 30 Chakra. With neither a blade nor a mark, W+I costs
+nothing and does not activate. Rasengan Drop (S+I) requires a mark
+and hits from above for 50 Chakra.
 
 Outside combos, the counter includes flying and planted blades.
 Plant as many kunai as you like. Each lasts 30 seconds of combat
@@ -400,9 +421,9 @@ Ultra Instinct           Hold E            Hold 0
 Light orb                U                 4
 Three-orb spread         W+U               Up+4
 Angel Barrier            S+U               Down+4
-Divine Light             I                 5
-Pillar of Light          W+I               Up+5
-Temporal Do-Over (90 Ki) S+I               Down+5
+Divine Light (30 Ki)     I                 5
+Pillar of Light (30 Ki)  W+I               Up+5
+Temporal Do-Over (50 Ki) S+I               Down+5
 
 Whis takes six clean hits, then dodges the seventh and strikes back
 for 1.54 HP at no Ki cost. Watch COUNTER below the barrier meter.
@@ -444,7 +465,7 @@ It also removes Madara's active Limbo shadows.
 If caught by Tsukuyomi, wait for the ring around your portrait to
 empty, then press S+I or Down+5.
 
-Each cast costs 90 Ki. Look for the violet diamond on the blue bar
+Each cast costs 50 Ki. Look for the violet diamond on the blue bar
 and the key prompt beside Whis's hourglass. As long as Whis has HP
 left, he can rewind during either fighter's combo or even after a
 knockdown. Cast again as soon as you have enough Ki.
@@ -454,18 +475,21 @@ SASUKE UCHIHA    /    RINNEGAN
                          Player 1          Player 2
 Guard                    Hold E            Hold 0
 Lightning Shuriken       U                 4
-Universal Pull (15 Chakra)   W+U               Up+4
-Swap with rival (5 Chakra)   S+U               Down+4
-Move yourself (5 Chakra)     E+U               0+4
-Move your rival (5 Chakra)   E+I               0+5
-Chidori                  I                 5
-Rinnegan Barrage         W+I               Up+5
-Genjutsu (50 Chakra)         S+I               Down+5
-Amaterasu (25 Chakra)        S+O               Down+6
-Susanoo (75 Chakra)          W+O               Up+6
-Kirin (after fireball)   E+O               0+6
+Universal Pull (15)      W+U               Up+4
+Swap with rival (5)      S+U               Down+4
+Move yourself (5)        E+U               0+4
+Move your rival (5)      E+I               0+5
+Inferno Fireball (30)    I                 5
+Susanoo (30)             W+I               Up+5
+Chibaku Tensei (50)      S+I               Down+5
+Amaterasu (25)           S+O               Down+6
+Chidori (50)             W+O               Up+6
+Kirin (50)               E+O               0+6
 Break Tsukuyomi          Q                 8
 
+Numbers in parentheses show the Chakra cost. On a pad press Y for
+Inferno Fireball, Up+Y for Susanoo and Down+Y for Chibaku Tensei.
+Use Up+RB for Chidori and Down+RB for Amaterasu.
 On a gamepad, use Up+X for Universal Pull and Down+X to swap with
 your rival. Hold RT and tap X to move yourself, Y to move your rival
 or RB to call Kirin.
@@ -526,8 +550,8 @@ your black flames to pull him into the fire.
 Amaterasu ignites a fixed circle at your rival's position after a
 short warning. The fire lasts five seconds. Recasting moves it.
 Walk onto your own flames and swap to pull a rival back into them.
-The armored Susanoo has a two-hit punch. Its skeletal hand also joins
-your regular strikes at no Chakra cost.
+Black flames trail your sword and skeletal Susanoo arms reach out
+with your regular strikes. These swings cost no Chakra.
 
 SASUKE    /    COMBO ROUTES
 
@@ -548,46 +572,23 @@ A neutral chain ends in black flames. Hold up to launch into a fireball
 or down to lift the ground and crush your rival with a meteor.
 Start with a launcher to follow into four air hits and a diving slam.
 
-Landing Great Fire Assault unlocks Kirin for six seconds. Watch the
-blue timer. Press E+O to spend 50 Chakra and call a lightning dragon onto
-your rival's position. They can escape the marked circle before the
-strike lands. Universal Pull stays available on W+U.
+SASUKE    /    SPECIAL ATTACKS
 
-Chidori drives straight at your rival. Rinnegan Barrage swaps positions
-as you slash four times.
+I fires a narrow vortex of fire wrapped in black flames. Aim down
+the lane or catch your rival during recovery. They can sidestep it.
+A clean hit ignites five seconds of Amaterasu at the impact point.
+Land Inferno Fireball or Great Fire Assault to unlock Kirin for six
+seconds. Watch the blue timer. Press E+O to call the lightning dragon
+onto your rival's position. They can escape the marked circle.
 
-SASUKE    /    GENJUTSU
+W+I summons the armored Susanoo for two crushing blows. Use W+O
+for a quick Chidori thrust through the gap.
 
-Land S+I at medium range to open a six-second choice window. The gaze
-costs 50 Chakra and deals no damage. A guard, dodge or barrier can stop it.
-Choose one follow-up at no extra cost. Release S before J or U.
-On a pad, cast with Down+Y. Release Down before choosing B or X.
-
-                         Player 1          Player 2          Pad
-Phantom Chidori          J                 1                 B
-False Security           S+I               Down+5            Down+Y
-Absolute Suppression     U                 4                 X
-
-Phantom Chidori makes your rival see a lightning strike, a collapsing
-health bar and a knockdown. Their real HP stays intact. Use the next
-1.2 seconds to get behind them or prepare an attack. The first real
-hit ends the illusion. Online, only the victim sees the false scene.
-Local Versus and Training show the illusion on the shared screen.
-
-False Security adds up to 20 apparent Ki or chakra for six seconds.
-Whis sees his counter ready one attack early. Minato sees recently
-expired kunai on the ground. Trying to use a false resource or warp
-point breaks the illusion. Your real energy and warp points stay unchanged.
-
-Absolute Suppression lasts four seconds. Minato loses teleports but
-keeps his mark, planted blades, dash and close-range Rasengan. Whis
-loses Ultra Instinct and auto-counters. He can guard normally, use
-Angel Barrier or rewind. Itachi loses crows and genjutsu. Obito
-loses Kamui but keeps Wood Style, fire and chains. Madara loses
-Limbo, Shift, Almighty Push and Susanoo Cleave. Shadows pause while
-their timers keep running. All fighters can still move, attack,
-dash and guard. Temporal Do-Over clears all three
-effects and also cancels an unused follow-up.
+S+I opens a gravity trap for 50 Chakra. Try it as your rival charges.
+To set it up with Universal Pull, build up 65 Chakra first. The circle
+stays where you aimed, so a defender can block or dash out in time.
+On a clean hit, rock seals your rival inside a massive sphere.
+Amaterasu sets it ablaze and Susanoo cuts it in two.
 
 ITACHI UCHIHA    /    GENJUTSU
 
@@ -597,9 +598,9 @@ Shuriken                 U                 4
 Ricocheting spread       W+O               Up+6
 Mirror Genjutsu (15)     W+U               Up+4
 Crow flight (20)         S+U               Down+4
-Amaterasu (25)           I                 5
-Tsukuyomi (50)           W+I               Up+5
-Susanoo (75)             S+I               Down+5
+Amaterasu (30)           I                 5
+Tsukuyomi (30)           W+I               Up+5
+Susanoo (50)             S+I               Down+5
 
 Hold E before a strike lands. Steer the real Itachi while your
 double fights at Normal CPU skill. It can dash, block, chain attacks
@@ -625,7 +626,7 @@ is a visible backstep. Release E to attack in person, or press S+U
 to shatter the double and escape as a flock. A fresh press of E
 creates another double. You cannot hide while being hit.
 
-Build up 50 Chakra for Tsukuyomi with M or your distant double.
+Keep 30 Chakra for Tsukuyomi. Use M or your distant double to recharge.
 When the real Itachi is close enough, tap W+I while holding E or as
 you release it. You can even tap it as your double takes a hit.
 The double disappears and the real Itachi casts from his position.
@@ -712,9 +713,9 @@ Chain Snare              S+J               Down+1
 Wood Lance               U                 4
 Kamui Warp (15)          W+U               Up+4
 Kamui Escape (20)        S+U               Down+4
-Vortex Fireball (25)     I                 5
-Kamui Absorption (50)    W+I               Up+5
-Forest Eruption (75)     S+I               Down+5
+Vortex Fireball (30)     I                 5
+Kamui Absorption (30)    W+I               Up+5
+Forest Eruption (50)     S+I               Down+5
 
 Press S+I to raise a line of tall wooden spikes across the arena.
 The crack tracks your rival for 9 ticks (0.15 seconds) and locks
@@ -749,8 +750,9 @@ where you are standing. Your opponent stays in the arena.
 
 Land W+I at close range while solid to bring both fighters into
 Kamui for up to 15 seconds. Both can fight. Obito runs 25% faster
-and pays half price for techniques. Press W+I again to return early
-for free. Weapons, shots and hazards left outside resume on return.
+and pays half price for techniques. Vortex Fireball costs 15 Chakra
+and Forest Eruption costs 25. Press W+I again to return for free.
+Weapons, shots and hazards left outside resume on return.
 
 Only Obito charges faster during either trip. Hold M on the ground
 for 1.1 seconds to fill an empty bar. E alone gives no bonus.
@@ -774,7 +776,7 @@ Limbo (25 Chakra)        W+U               Up+4
 Limbo Shift (5 Chakra)   S+U               Down+4
 Almighty Push (15)       S+U               Down+4
 Majestic Destroyer Flame I                 5
-Susanoo Cleave (50)      W+I               Up+5
+Susanoo Cleave (30)      W+I               Up+5
 Triple Heavenfall (50)   S+I               Down+5
 
 Call four shadows with W+U or Up+X on a pad. Three dash in from
@@ -808,7 +810,7 @@ for the highlighted shadow to preview your destination. The shadow
 takes your old position. SHIFT shows the 1.5 seconds until you can
 swap again.
 
-Press I for Majestic Destroyer Flame (50 Chakra). The fire spreads
+Press I for Majestic Destroyer Flame (30 Chakra). The fire spreads
 out in a wide arc as it travels. Aim before release to catch a rival
 moving sideways. It hits once for 7.28 HP on a clean opening hit.
 Blocking reduces the damage. The dying flames are safe to cross.
@@ -833,7 +835,7 @@ COMBO ESCAPES
 Minato warp              S+U               Down+4
 Minato warp with mark    W+L               Up+3
 Whis barrier             S+U               Down+4
-Whis rewind (90 Ki)      S+I               Down+5
+Whis rewind (50 Ki)      S+I               Down+5
 Sasuke swap (5 Chakra)       S+U               Down+4
 Sasuke move self (5 Chakra)  E+U               0+4
 Sasuke move rival (5 Chakra) E+I               0+5
@@ -868,8 +870,12 @@ cooldown applies.
 
 COMBOS    /    CHOOSE YOUR ENDING
 
-Start in striking range. Tap your next button as the previous strike
-connects. Start with four taps as Minato, Whis, Sasuke, Obito or
+Tap J (Player 2 uses 1) to swing, then keep tapping even if you
+miss. You can practice on the ground or in the air. Missed swings
+give no hit credit and cannot trigger a cinematic finish. If your
+rival steps into a later swing, follow up from that hit.
+
+Start with four taps as Minato, Whis, Sasuke, Obito or
 Madara. Start with three as Itachi. Then choose ONE ending for free.
 Some taps produce multiple hits. Watch your fighter's motion for the
 next input. A continuous combo can take up to 22 HP.
@@ -913,4 +919,4 @@ Five hits    Tap U to mark your rival. Tap U again as the seal lands.
 
 Seven hits   With no blades on the ground, tap U to mark your rival.
              Tap J three times, then W+I on the third hit. Yellow Flash
-             costs 50 Chakra and finishes with four more strikes.
+             costs 30 Chakra and finishes with four more strikes.

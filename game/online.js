@@ -350,6 +350,14 @@ const Online = (() => {
         rule = 'Dash with M, M, K. No combo restart.';
       } else if (!session.doubleCharge && itachi) {
         rule = 'Itachi’s double pursues at any distance. No Chakra gain.';
+      } else if (!session.stormKit) {
+        rule = id === 2 || theirId === 2
+          ? 'Sasuke uses Chidori, Barrage and Genjutsu. Combos require hits.'
+          : 'Combos require a hit or block to continue.';
+      } else if (!session.specialTiers) {
+        rule = 'I, W+I and S+I use the earlier Chakra and Ki costs.';
+      } else if (!session.spatialKit && [id, theirId].some((f) => f === 1 || f === 2)) {
+        rule = 'Earlier staff throw and wide Inferno Fireball.';
       }
       if (rule) {
         line('Older rules  /  ' + rule, 405, 18, gold);

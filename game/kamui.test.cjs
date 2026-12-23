@@ -172,7 +172,7 @@ test('absorption is physical, can be guarded and fails while phased', () => {
     tick({ press: 'barrage', guard: !block }, { guard: block });
     advance(17, { guard: !block }, { guard: block });
     assert.equal(b.realm, 0);
-    assert.ok(o.energy <= 50);
+    assert.equal(o.energy, block ? 70 : 70 - 3 - 18 * 0.025);
   }
 });
 test('the dimension lasts 900 combat frames, stores weapons, halves costs and supports early return', () => {
@@ -183,10 +183,10 @@ test('the dimension lasts 900 combat frames, stores weapons, halves costs and su
     advance(11);
     assert.equal(b.realm, 900);
     assert.equal(b.anchors.length, 0);
-    assert.equal(o.energy, 50);
+    assert.equal(o.energy, 70);
     const stored = b.outside.anchors[0].life;
     tick({ press: 'fan' });
-    assert.equal(o.energy, 42.5);
+    assert.equal(o.energy, 62.5);
     advance(15);
     assert.ok(o.x > target.x);
     if (early) tick({ press: 'barrage' });
@@ -196,7 +196,7 @@ test('the dimension lasts 900 combat frames, stores weapons, halves costs and su
       tick();
     }
     assert.equal(b.realm, 0);
-    assert.equal(o.energy, 42.5);
+    assert.equal(o.energy, 62.5);
     assert.equal(b.anchors.length, 1);
     assert.equal(b.anchors[0].owner, target);
     assert.equal(b.anchors[0].life, stored);
@@ -291,7 +291,7 @@ test('the field boost is local to Obito and ends on return', () => {
 });
 
 test('fireball and forest attacks connect once and reward only solid strikes', () => {
-  for (const press of ['nova', 'super', 'shot']) {
+  for (const [press, cost] of [['nova', 50], ['super', 30], ['shot', 0]]) {
     for (const guard of [false, true]) {
       const { b, o, target, tick, advance } = duel(0, 0, 355);
       tick({ guard, press });
@@ -300,8 +300,8 @@ test('fireball and forest attacks connect once and reward only solid strikes', (
       assert.equal(target.hp < 100, !guard);
       if (press === 'nova' && !guard) assert.equal(target.hp, 90);
       else assert.ok(target.hp > 87);
-      if (press === 'nova' && guard) assert.equal(o.energy, 100 - 75 - 3 - 96 * 0.025);
-      else assert.ok(o.energy >= 25);
+      const phaseCost = guard ? 3 + 96 * 0.025 : 0;
+      assert.equal(o.energy, 100 - cost - phaseCost);
     }
   }
 });
@@ -314,7 +314,7 @@ for (const seat of [0, 1]) {
       o.z = -840;
       target.z = 840;
       tick({ press: 'nova' }, { press: 'jump' });
-      assert.equal(o.energy, 25);
+      assert.equal(o.energy, 50);
       assert.equal(b.cut, 0);
       const start = o.focusPoint;
       advance(8, {}, { dir: 1 });
@@ -355,13 +355,13 @@ test('Forest Eruption locks to the floor on impact and covers the whole lane beh
 
 test('Forest Eruption respects chakra, Kamui pricing, blocking and Ultra Instinct', () => {
   const d = duel(0, 0, 1600);
-  d.o.energy = 74;
+  d.o.energy = 49;
   d.tick({ press: 'nova' });
-  assert.equal(d.o.energy, 74);
+  assert.equal(d.o.energy, 49);
   assert.notEqual(d.o.mode, 'nova');
   d.b.realm = 160;
   d.tick({ press: 'nova' });
-  assert.equal(d.o.energy, 36.5);
+  assert.equal(d.o.energy, 24);
   d.advance(45, {}, { guard: true });
   assert.equal(d.target.hp, 98.6);
   const w = duel(1, 1, 1600);
@@ -373,9 +373,11 @@ test('Forest Eruption respects chakra, Kamui pricing, blocking and Ultra Instinc
 test('a 3.11 room keeps the stationary Forest Eruption and original damage', () => {
   for (const gap of [360, 1650]) {
     const { b, o, target, tick, advance } = duel(0, 0, gap);
+    b.specialTiers = false;
     b.forestLine = false;
     tick({ press: 'nova' });
     assert.equal(b.cut, 38);
+    assert.equal(o.energy, 25);
     assert.equal(b.action, o);
     assert.equal(o.move[0], 20);
     assert.equal(o.focusPoint.line, undefined);
@@ -587,13 +589,13 @@ test('W+I and S+U share recovery proportional to the actual visit, with no stack
   advance(11);
   tick({ press: 'step' });
   assert.equal(b.realm, 899);
-  assert.equal(o.energy, 50);
+  assert.equal(o.energy, 70);
   assert.equal(o.riftEscape, 0);
   advance(118);
   tick({ press: 'barrage' });
   assert.equal(o.kamuiCD, 120);
   tick({ press: 'step' });
-  assert.equal(o.energy, 50);
+  assert.equal(o.energy, 70);
   assert.equal(o.riftEscape, 0);
   advance(118);
   tick({ press: 'step' });
@@ -608,7 +610,7 @@ test('W+I and S+U share recovery proportional to the actual visit, with no stack
   advance(58);
   tick({ press: 'barrage' });
   assert.equal(o.mode, 'absorb');
-  assert.equal(o.energy, 50);
+  assert.equal(o.energy, 70);
   b.reset();
   assert.ok(!b.p[0].kamuiCD && !b.p[0].riftEscape && !b.realm);
 });

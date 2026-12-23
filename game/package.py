@@ -11,7 +11,7 @@ textures = {k:'data:image/png;base64,'+base64.b64encode((base/(k+'.png')).read_b
 (base/'scenery.js').write_text('const scenery='+json.dumps(textures)+';\n')
 files = ['index.html','fonts.js','Knewave-OFL.txt','TradeWinds-OFL.txt','audio.js','training.js','setup.js','game.js','washi.png','falls.jpg','court.jpg','battle.js','paint.js','gauges.js',
          'three.min.js','three-LICENSE.txt','scenery.js','court.js','glen.js','world.js','heads.js',
-         'rig.js','motion.js','direction.js','susanoo.js','kirin.js','effects.js','lighting.js','composite.js','arena.js','cinema.js','controls.js','online.js','netcode.js','direct.js','session.js',
+         'rig.js','motion.js','direction.js','susanoo.js','planetfilm.js','kirin.js','effects.js','lighting.js','composite.js','arena.js','cinema.js','controls.js','online.js','netcode.js','direct.js','session.js',
          'sounds/bank.js','arena.png','cover.png','logo.png','art/1.png','Play Guide.txt']
 dist = base.parent / 'dist'
 dist.mkdir(exist_ok=True)

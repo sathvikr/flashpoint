@@ -105,7 +105,8 @@ for (const legacy of [false, true]) {
   });
 
   test(version + 'Forest Eruption retains its startup, range and 75 Chakra cost', () => {
-    const { a, b, tick, until } = duel(4, 0, 1980, legacy);
+    const { a, b, tick, until, game } = duel(4, 0, 1980, legacy);
+    game.specialTiers = false;
     a.energy = 100;
     tick('nova');
     until(() => b.hp < 100);

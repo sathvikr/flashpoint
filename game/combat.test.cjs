@@ -241,7 +241,7 @@ test('a lethal hit on the double cannot end the round or change a preexisting se
   assert.ok(a.veil);
   assert.equal(a.hp, 1);
   assert.equal(a.veil.hp, 4);
-  assert.equal(b.energy, 0);
+  assert.equal(b.energy, 20);
   assert.ok(!g.ending);
   g.clock = 1;
   tick(cover);
@@ -293,10 +293,10 @@ test('air knockdown and Air Fireball are free, distinct endings and cannot creat
     assert.equal(b.y, 0);
   }
 });
-test('Amaterasu spends 25 and its lingering fire is a separate hazard', () => {
+test('Amaterasu spends 30 and its lingering fire is a separate hazard', () => {
   const { a, b, g, tick, wait } = duel(3, 0, 430);
   tick('super');
-  assert.equal(a.energy, 25);
+  assert.equal(a.energy, 20);
   wait(34);
   assert.ok(b.hp < 100);
   assert.equal(g.zones.length, 1);

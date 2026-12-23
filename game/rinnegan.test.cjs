@@ -72,6 +72,7 @@ for (const seat of [0, 1]) {
 
   test('P' + (seat + 1) + ' can split and cast even if a room lacks the Q escape', () => {
     const { game, itachi, sasuke, tick } = duel(seat);
+    game.specialTiers = false;
     game.rinneganBreak = false;
     game.revealCast = false;
     itachi.energy = 100;
@@ -106,7 +107,7 @@ for (const seat of [0, 1]) {
       tick(pad.read());
       assert.equal(itachi.veil, null);
       assert.equal(itachi.mode, 'barrage');
-      assert.deepEqual([itachi.x, itachi.z, itachi.hp, itachi.energy], [x, z, 100, energy - 50]);
+      assert.deepEqual([itachi.x, itachi.z, itachi.hp, itachi.energy], [x, z, 100, energy - 30]);
       for (let i = 0; i < 30 && !sasuke.tsuku; i++) tick(pad.read());
       assert.equal(sasuke.tsuku, 180);
       tick(pad.read(), { press: 'breakTsuku' });
@@ -123,7 +124,7 @@ for (const seat of [0, 1]) {
   test('P' + (seat + 1) + ' an unavailable W+I keeps the active double while E is held', () => {
     for (const eyeCD of [0, 120]) {
       const { itachi, sasuke, tick } = duel(seat);
-      itachi.energy = eyeCD ? 99 : 50;
+      itachi.energy = eyeCD ? 99 : 30;
       itachi.eyeCD = eyeCD;
       tick({ guard: true });
       tick({ guard: true, press: 'barrage' });
@@ -163,6 +164,7 @@ for (const seat of [0, 1]) {
 
 test('CPU Itachi can cast Tsukuyomi and use the mirror to escape Sasuke’s combo', () => {
   const { game, itachi, sasuke } = duel(1);
+  itachi.energy = 30; // Tsukuyomi is available, but Susanoo needs 50.
   assert.equal(game.ai(itachi, sasuke).press, 'barrage');
   itachi.set('hit');
   itachi.stun = 6;
@@ -174,6 +176,7 @@ test('CPU Itachi can cast Tsukuyomi and use the mirror to escape Sasuke’s comb
 
 test('an earlier online build keeps all three genjutsu in the Sasuke matchup', () => {
   const { game, itachi, sasuke, tick } = duel(0);
+  game.specialTiers = false;
   game.mirrorUpdate = false;
   game.rinneganSight = false;
   game.rinneganBreak = false;
@@ -181,7 +184,9 @@ test('an earlier online build keeps all three genjutsu in the Sasuke matchup', (
   tick({ guard: true });
   assert.ok(itachi.veil);
   tick();
+  const energy = itachi.energy;
   tick({ press: 'barrage' });
+  assert.equal(itachi.energy, energy - 50);
   for (let i = 0; i < 20 && !sasuke.tsuku; i++) tick();
   assert.equal(sasuke.tsuku, 180);
   game.reset();
@@ -219,14 +224,14 @@ for (const seat of [0, 1]) {
     assert.deepEqual([itachi.x, itachi.z, sasuke.hp], [x, z, hp]);
     assert.equal(sasuke.illusionDamage, undefined);
   });
-  test(name + ' casts for 50 chakra and Sasuke needs a fresh Q to regain control', () => {
+  test(name + ' casts for 30 chakra and Sasuke needs a fresh Q to regain control', () => {
     const { game, itachi, sasuke, tick } = duel(seat);
     const key = { press: 'breakTsuku' };
     tick({ press: 'barrage' }, key);
     for (let i = 0; i < 36 && !sasuke.tsuku; i++) tick();
     assert.equal(sasuke.tsuku, 180);
     assert.equal(sasuke.hp, 100);
-    assert.equal(itachi.energy, 0);
+    assert.equal(itachi.energy, 20);
     assert.ok(game.canBreakTsuku(sasuke));
     tick(key, { press: 'jab', dir: 1 });
     assert.equal(sasuke.tsuku, 179);

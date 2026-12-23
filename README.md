@@ -1,8 +1,37 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.31 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.34 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi, orange-mask Obito and Six Paths Madara. Play against the CPU, practice in Training or challenge a friend locally or online.
+
+## Inferno Fireball and Spatial Fold in 3.34
+
+- **Sasuke · I** sends a narrow vortex of fire wrapped in Amaterasu straight down the lane. A clean hit leaves black flames on the ground and unlocks Kirin for six seconds. Sidestep after release to dodge it. Madara keeps his wide sweep.
+- **Whis · E+J** opens a gate under the opponent with his staff. They fall out overhead and Whis drives them into the ground for 7 HP. The sequence only plays on a successful grab.
+- Both players need **3.34 or later** online. A room with a 3.33 player keeps the wide Inferno Fireball and earlier staff throw.
+
+## Special costs in 3.33
+
+All six fighters start each round with 50 Chakra or Ki. **I** and **W+I** each cost **30**. **S+I** costs **50**, so Whis can rewind and Sasuke can cast Chibaku Tensei without charging first.
+
+- With a mark and no planted kunai, Minato spends 30 Chakra on Yellow Flash. With planted kunai, Flash Dance still costs 3 Chakra per pass.
+- Inside shared Kamui, Obito spends 15 Chakra on Vortex Fireball and 25 on Forest Eruption. Returning early is free.
+- Online, both players need **3.33 or later** for the new costs. Older rooms use the previous prices.
+
+## Sasuke and combo changes in 3.32
+
+All six fighters can keep swinging with **J** (Player 2 uses **1**) after a miss, on the ground or in the air. A later swing can connect and lead into an ending. Miss the whole string and you get no hit credit or cinematic finisher.
+
+Sasuke's regular sword swings trail black flames and bring out skeletal Susanoo arms. The table shows the current Chakra costs.
+
+| Move | Player 1 | Player 2 | Chakra | Effect |
+|---|---|---|---|---|
+| Inferno Fireball | I | 5 | 30 | A narrow vortex ignites Amaterasu on a clean hit and unlocks Kirin for six seconds. |
+| Susanoo | W+I | Up+5 | 30 | The armored guardian attacks twice. |
+| Chibaku Tensei | S+I | Down+5 | 50 | Trap a rival in a giant sphere, ignite it with Amaterasu and split it with Susanoo. Block or leave the circle to escape. |
+| Chidori | W+O | Up+6 | 50 | Lunge forward with a lightning thrust. |
+
+Online, both players need 3.32 or later for these moves and combo rules. Older rooms keep Sasuke's prior moves and require contact to continue a combo.
 
 ## Character and stage select in 3.31
 
@@ -35,7 +64,7 @@ Hold charge and press jump, or tap charge once and press jump within 0.4 seconds
 
 Press **E+J** to grab through a normal guard for 7 HP. Madara pulls a distant rival into a palm blast. Itachi vanishes into crows and strikes from behind when there’s room. Sasuke lifts and crushes the rival in a skeletal Susanoo hand. Obito reels them in with chains and slams them down.
 
-Madara’s **W+I** summons a giant blue Susanoo for an overhead sword cleave. Sidestep once the sword starts down. **S+I** drops three giant meteors on separate overlapping circles. The hits deal 9.52 HP combined before scaling. Each special costs 50 Chakra.
+Madara’s **W+I** summons a giant blue Susanoo for an overhead sword cleave. Sidestep once the sword starts down. **S+I** drops three giant meteors on separate overlapping circles. The hits deal 9.52 HP combined before scaling.
 
 Use **3.28 or later** on both Macs. A room with an older build keeps the earlier grabs, Limbo Assault and single meteor.
 
@@ -66,7 +95,7 @@ Both Macs need **3.25 or later** for these changes. In older rooms S+U still req
 
 ## Six Paths Madara in 3.23
 
-Press **I** for **Majestic Destroyer Flame**. The wave spreads in a wide arc over the first 0.43 seconds of travel. It costs 50 Chakra and hits once for 7.28 HP on a clean opening hit. You can guard against it or evade the front and move through the dying flames. Both players need **3.23 or later** online. Earlier rooms keep the narrow fireball.
+Press **I** for **Majestic Destroyer Flame**. The wave spreads in a wide arc over the first 0.43 seconds of travel. It deals 7.28 HP on a clean opening hit. You can guard against it or evade the front and move through the dying flames. Both players need **3.23 or later** online. Earlier rooms keep the narrow fireball.
 
 **W+U** calls four Limbo shadows for 25 Chakra. Three attack from different angles. They can land heavy strikes or chain a jab into a kick, cross and finisher. Each shadow hit deals half the damage of Madara’s matching strike at the same combo count. An opening jab deals 0.77 HP and a heavy strike deals 1.65 HP. Guarding blocks all shadow damage. The fourth shadow hangs back for a swap. The shadows last 12 seconds and take six seconds to recharge.
 
@@ -109,7 +138,7 @@ Use **3.15 or later on both Macs** for these changes. Earlier rooms use the olde
 
 Hold **E** to defend. Minato and Sasuke can block a full standard combo on a fresh guard. Once the attacker lands seven or more strikes on you or your guard, finishing the string leaves them **tired for 0.7 seconds**. Watch for the **GRAB** prompt.
 
-- **E+J** throws through a normal guard for 7 HP. Minato flickers to his thrown kunai. Whis flicks his staff. The four other throws are listed under 3.28. Only a successful catch starts the close-up.
+- **E+J** throws through a normal guard for 7 HP. Minato flickers to his thrown kunai. Whis drops his rival through two portals. The four other throws are listed under 3.28. Only a successful catch starts the close-up.
 - **E then W, A, S or D** gives Minato and Sasuke a guarded dash. Press the direction first to walk under guard. Whis, Itachi and Obito keep their special stances.
 - For Obito’s phased combo, start with **J** and then hold **E**. Press **J** during an existing combo to keep it going.
 - Hold **M** for an aura of blue Chakra or Whis’s violet Ki. You can keep moving while charging.
@@ -120,13 +149,13 @@ Both players need **3.14 or later** for the new combat rules online. Older rooms
 
 Throw **W+U**, wait for the kunai to land, then **hold W+I**. Each pass spends one blade and 3 Chakra. Minato flashes to a distant blade and returns to the one closest to his rival. A palm seal lets him return directly to the rival, even if they run away from the blades.
 
-Tap for one slash or release to stop after the current pass. Press **J** to continue into melee, tap **I** again for a close Rasengan (50 Chakra), or press **S+U** to escape to another planted blade. In 3.13 and 3.14 rooms, four clean hits deal 10 HP for 12 Chakra, including the spinning finish.
+Tap for one slash or release to stop after the current pass. Press **J** to continue into melee, tap **I** again for a close Rasengan, or press **S+U** to escape to another planted blade. In 3.13 and 3.14 rooms, four clean hits deal 10 HP for 12 Chakra, including the spinning finish.
 
 Use **3.13 or later on both Macs** for Flash Dance. A marked rival with no blades on the floor still gets the classic four-hit Yellow Flash.
 
 ## Obito’s Forest Eruption in 3.12
 
-Press **S+I** to raise tall wooden spikes in a line across the arena. The crack follows your rival for 0.15 seconds, then locks in place as the spikes erupt. It can catch a jumping rival and deals **10 HP** on a clean hit in 3.18 and **15 HP** in 3.12–3.17. It costs 75 chakra, or 37.5 in shared Kamui.
+Press **S+I** to raise tall wooden spikes in a line across the arena. The crack follows your rival for 0.15 seconds, then locks in place as the spikes erupt. It can catch a jumping rival and deals **10 HP** on a clean hit in 3.18 and **15 HP** in 3.12–3.17.
 
 Both Macs need **3.12** for the new move online. An older opponent keeps the room on the short-range version.
 
@@ -136,7 +165,7 @@ Both Macs need **3.12** for the new move online. An older opponent keeps the roo
 - **I** flashes to your planted kunai closest to the rival and strikes. With no planted blades, Minato warps to a mark or lunges forward.
 - **W+L** dashes normally until you mark the rival. Use **S+U** to escape a combo to a planted blade.
 
-Rasengan costs 50 Chakra. Both Macs need **3.11 or later** for the planted Rasengan and unmarked dash.
+Both Macs need **3.11 or later** for the planted Rasengan and unmarked dash.
 
 ## Flying Raijin in 3.10
 
@@ -181,13 +210,13 @@ Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** fir
 | **U** | Wood Lance | 0 |
 | **W+U** | Warp behind your opponent | 15 |
 | **S+U** | Escape a combo and reposition with WASD | 20 |
-| **I** | Vortex Fireball | 25 |
-| **W+I** | Grab a nearby rival and take both fighters into Kamui | 50 |
-| **S+I** | Forest Eruption | 75 |
+| **I** | Vortex Fireball | 30 |
+| **W+I** | Grab a nearby rival and take both fighters into Kamui | 30 |
+| **S+I** | Forest Eruption | 50 |
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.31
+## Cypress Falls playtest 3.34
 
 Select Cypress Falls or Fire Court after locking in both fighters. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -197,17 +226,15 @@ A/D and lateral dashes follow the camera through crossovers. W/S still close the
 
 Against Itachi, **Sasuke’s Rinnegan** reveals both the real fighter and the double. The red outline marks the double. Its hits can stagger Sasuke and it still absorbs his attacks. His own attacks still hurt him during Mirror Genjutsu. If Tsukuyomi lands, tap **Q** to break free at no cost. Local Player 2 uses **8**. On a controller, click the right stick (**R3**).
 
-Sasuke’s **W+U** spends 15 Chakra on Universal Pull. Release **W** and tap **J** as the rival slides into reach. **U** leaves a shuriken on the ground for seven seconds. Hold **E** to preview targets, including enemy projectiles. **E+U** swaps you with an object and **E+I** swaps your rival with one. Try **E+I** to send an attacker away mid-combo or bring a distant rival closer. These moves and the direct **S+U** swap cost 5 Chakra each and share a 1.5-second recharge. Kirin moves to **E+O** after Great Fire Assault. Online, both players need this update for these moves.
+Sasuke’s **W+U** spends 15 Chakra on Universal Pull. Release **W** and tap **J** as the rival slides into reach. **U** leaves a shuriken on the ground for seven seconds. Hold **E** to preview targets, including enemy projectiles. **E+U** swaps you with an object and **E+I** swaps your rival with one. Try **E+I** to send an attacker away mid-combo or bring a distant rival closer. These moves and the direct **S+U** swap cost 5 Chakra each and share a 1.5-second recharge. Press **E+O** for Kirin after Great Fire Assault or Inferno Fireball. Online, both players need this update for these moves.
 
 Whis automatically dodges and counters the seventh clean hit. Misses, dodges and barrier absorbs leave the count unchanged. Hold **E** for Ultra Instinct or **S** to back away. In Training, press **C** to toggle the Whis dummy’s counter.
 
 Hold **E** as Itachi to move while your double fights at Normal CPU skill. Its combos, shuriken and Amaterasu cause hit reactions and apparent HP loss on both screens. Release **E** to reveal your position and both fighters’ real HP. The double cannot score a KO or change the result on time. Attacks the real Itachi launched before the split still count.
 
-Charge with **M** or let the double charge at range. Get the real Itachi in range with at least 50 Chakra left, then tap **W+I** while holding **E** or as you release it. Even if Sasuke hits your double at that instant, the real Itachi can reveal himself and cast Tsukuyomi.
+Charge with **M** or let the double charge at range. Get the real Itachi in range with at least 30 Chakra left, then tap **W+I** while holding **E** or as you release it. Even if Sasuke hits your double at that instant, the real Itachi can reveal himself and cast Tsukuyomi.
 
 Casting directly from Itachi’s double requires 3.6.2 or later on both Macs. With older opponents, release **E** first. Sasuke keeps sight and the **Q** escape when both players have 3.6 or later. In a room with a pre-3.6 rival he loses those abilities, and Itachi can still use **E** and **W+I**. A 3.6 rival still gets the older double’s slow jabs and real damage.
-
-Sasuke’s **S+I** costs 50 Chakra. Land it, then choose one follow-up within six seconds. **J** shows the victim a phantom Chidori and locks them for up to 1.2 seconds. **S+I** again fakes available energy, expired kunai and Whis’s counter readiness. **U** suppresses signature abilities for four seconds. The [playtest guide](game/Play%20Guide.txt) covers matchups and controls. Both players need this update for the new choices online.
 
 In Training, use **G** to cycle through half, quarter and full speed. **Space** freezes or resumes, **.** steps one frame, **H** toggles the HUD and **V** resets the fighters. The guide also covers controllers and combos.
 
@@ -220,7 +247,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.31 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.34 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -263,7 +290,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.31 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.34 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

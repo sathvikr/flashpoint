@@ -1319,7 +1319,23 @@
       p.bank = 0.43;
       return true;
     }
-    if (m === 'fireball') {
+    if (m === 'prison') {
+      const seal = ease(0, 13, t);
+      const close = b.planetAge == null ? 0 : ease(10, 38, b.planetAge);
+      p.height = 0.824 - 0.047 * seal;
+      p.pitch = 0.11 - 0.065 * seal;
+      p.head = 0.095 - 0.24 * close;
+      p.turn = -0.37 + 0.42 * seal;
+      p.waist = -0.22 * (1 - seal);
+      p.stepL = [0.22, 0, 0.12];
+      p.stepR = [-0.24, 0, -0.12];
+      p.left = [-0.27 - 0.22 * seal - 1.77 * close, -0.62 - 1.53 * seal + 1.71 * close, 0.34, -0.18];
+      p.right = [0.36, -0.54, -0.52, -0.44];
+      p.staff = -1.93;
+      p.bank = 0.47;
+      return true;
+    }
+    if (m === 'fireball' || m === 'inferno') {
       const spit = ease(2, 8, t);
       p.pitch = -0.32 + 0.82 * spit;
       p.head = -0.15 - 0.25 * spit;
@@ -2234,6 +2250,98 @@
     }
   }
 
+  // Signed time keeps the ten-tick reach continuous across the catch.
+  // Tip the staff into the floor gate, loop out over the left shoulder,
+  // then lead the returning body down with one sharp beat of the wrist.
+  // Columns are upper arm, elbow, spread, twist, staff pitch, bank and yaw.
+  const gateSweep = [
+    [-10, -0.14, -1.22, 0.26,  0.05,  0.025,  0,     0],
+    [ -6, -0.43, -1.64, 0.44,  0.24, -0.14,  -0.16,  0.16],
+    [  0, -0.94, -0.38, 0.28,  0.22,  1.39,   0.19, -0.03],
+    [  8, -0.55, -0.28, 0.28,  0.34,  2.31,   0.15, -0.2],
+    [ 13, -0.38, -0.49, 0.38,  0.31,  2.33,   0.06, -0.12],
+    [ 19, -0.81, -0.8,  0.69,  0.43,  1.95,  -0.13,  0.04],
+    [ 23, -1.3,  -0.61, 0.5,   0.39,  1.24,   0.04,  0.06],
+    [ 29, -1.81, -0.49, 0.27,  0.22,  0.61,   0.14, -0.13],
+    [ 36, -1.95, -0.76, 0.22,  0.14,  0.43,   0.22, -0.05],
+    [ 40, -1.64, -0.37, 0.24,  0.26,  0.96,   0.17, -0.17],
+    [ 44, -0.57, -0.22, 0.28,  0.34,  2.34,   0.29, -0.17],
+    [ 46, -0.49, -0.44, 0.32,  0.24,  2.34,   0.22, -0.09],
+  ];
+  function gatePose(p, f, time) {
+    const miss = f.mode === 'grab';
+    const t = miss ? Math.min(time - GRAB_CONTACT, 0) : time;
+    const extend = ease(-7, 1, t);
+    const dip = ease(-2, 10, t) - ease(13, 22, t);
+    const lift = ease(13, 29, t) - ease(36, 43, t);
+    const strike = ease(36, 44, t);
+    const drive = dip + strike;
+    const [arm, bend, out, twist, pitch, bank, yaw] = sample(gateSweep, t);
+    p.left = [arm, bend, out, twist];
+    p.staff = pitch;
+    p.bank = bank;
+    p.staffYaw = yaw;
+    p.turn = 0.24 - 0.65 * extend - 0.19 * drive + 0.29 * lift;
+    p.waist = 0.12 - 0.22 * extend - 0.16 * drive;
+    p.height = 0.935 - 0.037 * extend - 0.041 * dip + 0.023 * lift - 0.086 * strike;
+    p.pitch = 0.012 + 0.17 * drive - 0.13 * lift;
+    p.roll = 0.11 * lift - 0.07 * drive;
+    p.drive = 0.058 * drive - 0.048 * lift;
+    // The victim crosses several metres between portals. Track the two
+    // apertures with the eyes instead of snapping at the instant of transfer.
+    p.focusPitch =
+      0.12 +
+      0.48 * (ease(-1, 11, t) - ease(12, 24, t)) -
+      0.66 * ease(15, 27, t) +
+      1.08 * ease(32, 45, t);
+    p.gaze = 0.04 + 0.28 * sin(PI * ease(14, 29, t));
+    p.right = [
+      0.38 + 0.29 * extend - 0.51 * lift,
+      -0.91 - 0.78 * extend,
+      -0.22 - 0.34 * lift,
+      -0.62,
+    ];
+    p.stepL = [0.085 + 0.13 * extend, 0.06 * sin(PI * extend), 0.03];
+    p.stepR = [-0.115 - 0.08 * extend, 0.046 * lift, -0.046];
+    if (miss) p.recover = ease(11, GRAB_END - 1, time);
+  }
+
+  function gateFall(p, t) {
+    // The feet slip first. Elbows and wrists lag behind the fall, then
+    // the knees and chin fold in before the returning floor impact.
+    const slip = ease(2, 12, t);
+    const reach = ease(5, 18, t);
+    const twist = ease(13, 35, t);
+    const tuck = ease(33, 45, t);
+    const compress = ease(41, 46, t);
+    p.height = 0.79 - 0.07 * slip + 0.12 * reach - 0.29 * compress;
+    p.turn = -0.15 + 0.58 * slip - 1.05 * twist + 0.58 * tuck;
+    p.waist = -0.18 + 0.45 * twist;
+    p.pitch = 0.1 - 0.51 * slip + 0.22 * twist + 0.83 * tuck;
+    p.roll = -0.24 * slip + 0.53 * twist - 0.22 * tuck;
+    p.focusPitch = 0.55 * slip - 0.96 * reach + 1.23 * tuck;
+    p.left = [
+      -0.69 - 1.75 * reach + 1.9 * tuck,
+      -1.26 + 1.1 * slip - 1.52 * tuck,
+      0.54 + 0.66 * slip - 0.95 * reach,
+      0.24,
+    ];
+    p.right = [
+      -0.36 - 2.25 * slip + 2.3 * tuck,
+      -0.82 + 0.46 * reach - 1.14 * tuck,
+      -0.62 - 0.57 * slip + 0.91 * reach,
+      -0.15,
+    ];
+    p.stepL = [
+      0.24 - 0.58 * twist + 0.58 * tuck,
+      0.34 * (slip - twist) + 0.21 * (tuck - compress),
+      0.1,
+    ];
+    p.stepR = [-0.22 + 0.52 * twist - 0.54 * tuck, 0.34 * (twist - compress), -0.17];
+    p.toeL = 0.51 * (reach - tuck);
+    p.toeR = 0.37 * (slip - tuck);
+  }
+
   // All starts have the same ten-tick tell. Only a confirmed grab
   // continues into the throw. Keep the reaching pose through the handoff.
   function grabPose(p, f, t, sixPaths) {
@@ -2966,11 +3074,13 @@
       return p;
     }
     if (state === 'grab' || state === 'throw') {
-      grabPose(p, f, t, b.sixPaths);
+      if (f.id === 1 && b.sixPaths && b.spatialKit) gatePose(p, f, t);
+      else grabPose(p, f, t, b.sixPaths);
       return p;
     }
     if (state === 'caught') {
       caughtPose(p, f, t, b.sixPaths);
+      if (f.thrower === 1 && b.sixPaths && b.spatialKit) gateFall(p, t);
       return p;
     }
     if (state === 'tired') {
@@ -3420,7 +3530,7 @@
     const height = (f.id === 1 ? 1 : 0) - (rival?.id === 1 ? 1 : 0);
     const focus =
       watching && rival ? 1 - ease(100, 482, Math.hypot(f.x - rival.x, f.z - rival.z)) : 0;
-    const look =
+    const look = p.focusPitch ??
       p.head +
       (watching
         ? clamp(

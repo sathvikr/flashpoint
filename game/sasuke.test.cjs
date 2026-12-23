@@ -142,6 +142,7 @@ for (const seat of [0, 1]) {
       assert.equal(chain.target.hp, 93.4);
       for (const attack of ['super', 'barrage']) {
         const { game, s, target, tick, until } = duel(seat, rival, 834);
+        game.stormKit = false; // Original Sasuke inputs in older rooms.
         tick(attack);
         assert.equal(s.energy, 0);
         const combo = attack === 'super' ? 1 : 4;
@@ -159,12 +160,14 @@ for (const seat of [0, 1]) {
           [800, false],
         ]) {
           const d = duel(seat, rival, gap);
+          d.game.stormKit = false; // Original Sasuke inputs in older rooms.
           d.game.genjutsuKit = false;
           for (let i = 0; i < 100; i++) d.tick(i ? '' : 'nova', '', guard);
           assert.equal(d.target.illusion, 0);
           assert.equal(d.target.hp, 100);
         }
         const { game, target, tick, until } = duel(seat, rival, 440);
+        game.stormKit = false; // Original Sasuke inputs in older rooms.
         game.genjutsuKit = false;
         tick('nova');
         until(() => target.illusion);
@@ -179,6 +182,7 @@ for (const seat of [0, 1]) {
   }
   test(player + ' • Whis rewinds Sasuke, cancels his shot and clears Genjutsu', () => {
     const { game, s, target, tick, until } = duel(seat, 1, 440);
+    game.stormKit = false; // Original Sasuke inputs in older rooms.
     s.energy = target.energy = 100;
     const start = s.x;
     tick('nova');
@@ -317,6 +321,7 @@ for (const seat of [0, 1]) {
   });
   test(player + ' • Susanoo spends 75 Ki, has two hit windows, and whiffs at long distance', () => {
     const d = duel(seat, 0, 748);
+    d.game.stormKit = false; // Original Sasuke inputs in older rooms.
     d.s.energy = 74;
     d.tick('susanoo');
     assert.equal(d.s.energy, 74);
@@ -330,6 +335,7 @@ for (const seat of [0, 1]) {
     assert.equal(d.target.hp, 90.48);
     assert.equal(d.target.mode, 'down');
     const far = duel(seat, 0, 1850);
+    far.game.stormKit = false; // Original Sasuke inputs in older rooms.
     far.s.energy = 100;
     far.tick('susanoo');
     far.until(() => far.s.mode === 'idle');
@@ -372,6 +378,7 @@ for (const seat of [0, 1]) {
 
 function caught(seat, rival, gap = 400) {
   const d = duel(seat, rival, gap);
+  d.game.stormKit = false; // Original Sasuke inputs in older rooms.
   d.tick('nova');
   d.until(() => d.target.genjutsu);
   assert.equal(d.target.hp, 100);
@@ -398,6 +405,7 @@ for (const seat of [0, 1]) {
           [440, true],
         ]) {
           const d = duel(seat, rival, gap);
+          d.game.stormKit = false; // Original Sasuke inputs in older rooms.
           // An active double fights back. Use an actual guard here and
           // cover the new attacking double separately in rinnegan.test.
           if (rival === 3 && guard) d.target.suppressed = 180;
@@ -482,6 +490,7 @@ for (const seat of [0, 1]) {
   test(name + ' • expired kunai are false destinations, never swap targets or real escapes', () => {
     const d = duel(seat, 0, 440);
     const { game, target, tick, s, until } = d;
+    game.stormKit = false; // Original Sasuke inputs in older rooms.
     game.anchors.push({ owner: target, x: 680, z: 20, born: 0, life: 1 });
     tick('nova');
     until(() => target.genjutsu);

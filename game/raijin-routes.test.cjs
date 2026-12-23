@@ -34,11 +34,16 @@ function duel(seat = 0, rival = 2) {
 
 function cast(d, key) {
   const { m, r, b, tick } = d;
-  if (key === 'barrage') b.flashDance = false;
+  // The all-blade Rasengan route belongs to the pre-Flash Dance rules.
+  const legacy = key === 'barrage';
+  if (legacy) {
+    b.flashDance = false;
+    b.specialTiers = false;
+  }
   m.energy = 100;
   tick(key);
   assert.equal(m.mode, 'super');
-  assert.equal(m.energy, 50);
+  assert.equal(m.energy, legacy ? 50 : 70);
   const landings = [],
     strikes = [],
     damage = [];
@@ -52,7 +57,7 @@ function cast(d, key) {
   }
   assert.equal(m.mode, 'idle');
   assert.ok(!m.raijinRoute);
-  assert.equal(m.energy, 50);
+  assert.equal(m.energy, legacy ? 50 : 70);
   return { landings, strikes, damage };
 }
 
@@ -159,6 +164,7 @@ for (const seat of [0, 1]) {
 test('3.12 routes skip expired kunai, follow moved ones and ignore fresh landings', () => {
   const { m, b, plant, tick } = duel();
   b.flashDance = false;
+  b.specialTiers = false;
   m.energy = 100;
   plant(-500);
   plant(-500);
@@ -180,6 +186,7 @@ test('3.12 routes skip expired kunai, follow moved ones and ignore fresh landing
 test('a broken 3.12 route leaves all unvisited kunai in place', () => {
   const { m, b, plant, tick } = duel();
   b.flashDance = false;
+  b.specialTiers = false;
   m.energy = 100;
   plant(-500);
   const second = plant(290);
@@ -214,11 +221,13 @@ test('no floor blades preserves the free aim I lunge or marked warp, W+I needs a
 test('3.12 marked W+I keeps its original four strikes and leaves the floor untouched', () => {
   const { b, m, r, plant, tick } = duel();
   b.flashDance = false;
+  b.specialTiers = false;
   r.mark = true;
   m.energy = 100;
   const blade = plant(570);
   tick('barrage');
   assert.equal(m.mode, 'barrage');
+  assert.equal(m.energy, 50);
   for (let i = 0; i < 160; i++) tick();
   assert.ok(r.hp < 100);
   assert.deepEqual([...b.anchors], [blade]);

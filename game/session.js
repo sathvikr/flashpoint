@@ -88,6 +88,9 @@ class DuelSession {
     this.sixPaths = false;
     this.comboDash = false;
     this.doubleCharge = false;
+    this.stormKit = false;
+    this.specialTiers = false;
+    this.spatialKit = false;
     this.closed = false;
     this.localReady = false;
     this.remoteReady = false;
@@ -190,6 +193,9 @@ class DuelSession {
       sixPaths: true,
       comboDash: true,
       doubleCharge: true,
+      stormKit: true,
+      specialTiers: true,
+      spatialKit: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -282,6 +288,9 @@ class DuelSession {
         this.comboDash = this.sixPaths && m.comboDash === true;
         // Earlier doubles pursue at any distance, changing both meter and seeded AI decisions.
         this.doubleCharge = this.comboDash && m.doubleCharge === true;
+        this.stormKit = this.doubleCharge && m.stormKit === true;
+        this.specialTiers = this.stormKit && m.specialTiers === true;
+        this.spatialKit = this.specialTiers && m.spatialKit === true;
         if (!this.validFighter(m.fighter) || (this.helloSent && !this.validFighter(this.fighter)))
           return this.fail('Both players need the same game version.');
         this.sendHello(this.rinneganSight, this.phaseKit, this.limboKit);
@@ -376,6 +385,9 @@ class DuelSession {
     game.sixPaths = this.sixPaths;
     game.comboDash = this.comboDash;
     game.doubleCharge = this.doubleCharge;
+    game.stormKit = this.stormKit;
+    game.specialTiers = this.specialTiers;
+    game.spatialKit = this.spatialKit;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

@@ -854,6 +854,37 @@ window.makeEffects3D = function (scene, camera, rigs) {
     const bladeWidth = dance ? (f.slice === 3 ? 0.31 : 0.226) : rig.kunai ? 0.166 : 0.255;
     const width = (weapon ? bladeWidth : foot ? 0.152 : 0.088) * alpha;
     if (dance) glint(edge, 0.022, 0.147, lemon, alpha);
+    if (f.id === 2 && weapon && bladeFireMoves.has(f.mode)) {
+      // Sample the actual curving tip path after a slash, with the emission
+      // strongest just behind the blade. Never join two separate swings.
+      for (let i = 0; i < samples.length; i++) {
+        const { edge, axis, distance } = samples[i];
+        const u = distance / length;
+        const w = alpha * Math.sqrt(sin(pi * u)) * (0.81 + 0.23 * sin(14 * u - time * 0.31));
+        fireBase.copy(edge).addScaledVector(axis, 0.12);
+        ink.edge(fireBase, axis, 0.32 * w, i / (samples.length - 1), 0.43, 0.96 * w);
+      }
+      firePlane();
+      for (let j = 1; j < samples.length; j += 2) {
+        const { edge, axis } = samples[j];
+        const seed = noise(75 + 4.1 * j);
+        const u = j / samples.length;
+        const heat = alpha * sin(pi * u);
+        fireBase.copy(edge).addScaledVector(axis, 0.21 * seed);
+        flameHook(
+          fireBase,
+          fireUp,
+          fireRight,
+          (0.44 + 0.62 * seed) * heat,
+          0.12 * heat,
+          0.47 * sin(j),
+          j % 4 === 1 ? 4.5 : -3.6,
+          time * 0.24 + j,
+          seed,
+          heat,
+        );
+      }
+    }
     // Ink wash, an almost white cutting edge and one broken dry line.
     for (let layer = 0; layer < 3; layer++) {
       for (let i = 0; i < samples.length; i++) {
@@ -2334,6 +2365,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
   stoneShape.computeVertexNormals();
   function satellite(j, p, r, t, alpha) {
     const slab = simple(stoneShape, 'satellite', j % 4 ? 0x9b8375 : 0x725e58, alpha);
+    slab.name = 'satellite';
     slab.material.vertexColors = true;
     slab.material.depthWrite = alpha > 0.94;
     slab.position.copy(p);
@@ -2503,12 +2535,14 @@ window.makeEffects3D = function (scene, camera, rigs) {
   // A closed, rolling head for airborne fire and a vertical column at
   // contact. Sample the folds in local space, so turning the camera never
   // changes which side is peeling away or reverses the spiralling motion.
-  function fireVolume(column) {
+  function fireVolume(column, dragon = false) {
     const mesh = new T.Mesh(
-      column ? flameBank : sphere,
+      dragon ? new T.CylinderGeometry(1, 1, 1, 40, 44, true) : column ? flameBank : sphere,
       new T.ShaderMaterial({
         transparent: true,
-        depthWrite: false,
+        // The molten body occludes the far side of the Amaterasu spiral.
+        depthWrite: dragon,
+        defines: dragon ? { DRAGON: 1 } : {},
         uniforms: {
           phase: { value: 0 },
           tail: { value: 0 },
@@ -2528,6 +2562,13 @@ window.makeEffects3D = function (scene, camera, rigs) {
             float twist=3.*a+5.*y-phase*2.;
             float roll=sin(twist)+.46*sin(7.*a+9.*y-phase*3.1);
             float wave=.09*roll+.035*sin(13.*a+phase*4.-7.*y);
+            #ifdef DRAGON
+              float h=.5-p.y;
+              float r=min(1.,h*5.)*(1.-.48*h)*(1.-h*h);
+              p.xz*=r*(.96+wave+.067*sin(a*3.+h*29.+phase));
+              p.y=.82-h*tail;
+              y=1.-2.*h;
+            #else
             if(column){
               float flare=pow(1.-y,5.)+.69*pow(y,3.);
               p.xz*=.73+wave*1.58+.42*flare+.068*sin(17.*y-phase*3.);
@@ -2539,6 +2580,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
               p.xz*=1.+(-.27+.2*roll)*trail*min(1.,tail);
               p.y-=trail*tail*(.84+.46*roll*(1.-trail));
             }
+            #endif
             plume=vec3(position.x,y,position.z);
             viewing=normalMatrix*normal;
             gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
@@ -2577,6 +2619,11 @@ window.makeEffects3D = function (scene, camera, rigs) {
             v+=turbulence-.82*spent;
             float mask=column?.78-y+.86*turbulence:1.08+min(y,0.)+.58*turbulence;
             mask-=.73*spent+.19*edge;
+            #ifdef DRAGON
+              float helix=sin(3.*atan(plume.x,plume.z)+y*14.+phase*3.+3.*fold);
+              v+=.17*helix+.16+.11*(1.-edge)+.11*y;
+              mask+=.22*helix+.06;
+            #endif
             float alpha=heat*smoothstep(-.018,.015,mask)*(column?.92:1.);
             if(alpha<.002)discard;
             vec3 col=mix(vec3(.23,.003,.0003),vec3(.94,.028,.0003),smoothstep(-.08,.0,v));
@@ -2600,9 +2647,9 @@ window.makeEffects3D = function (scene, camera, rigs) {
       mat.blendSrcAlpha = T.ZeroFactor;
       mat.blendDstAlpha = T.OneFactor;
     }
-    mesh.name = column ? 'Flame column' : 'Rolling fireball';
+    mesh.name = dragon ? 'Inferno breath' : column ? 'Flame column' : 'Rolling fireball';
     mesh.frustumCulled = false;
-    mesh.renderOrder = 5;
+    mesh.renderOrder = dragon ? 4 : 5;
     return mesh;
   }
   const fireJet = new V(),
@@ -2830,17 +2877,102 @@ window.makeEffects3D = function (scene, camera, rigs) {
       lightning(p, r * 1.88, time, fade, 12);
     }
   }
+  const bladeFireMoves = new Set([
+    'jab',
+    'cross',
+    'rise',
+    'arc',
+    'wheel',
+    'dive',
+    'heavy',
+    'finish',
+    'brand',
+    'lift',
+    'chain',
+  ]);
+  // The heat follows the blade's world transform. A rake of black flame
+  // reaches past the point, even when the rival isn't there to be struck.
+  function blazeBlade(f, rig, b, t, time) {
+    const second = f.mode === 'chain' && !f.finisher;
+    const finish = second ? f.move[1] : f.contactTick;
+    const heat =
+      ease(f.contactTick - 6, f.contactTick - 1, t) * (1 - ease(finish + 1, finish + 9, t));
+    if (heat < 0.01 || bladeMode(f) === 'kick') return;
+    const edge = new V(0, 0.83, 0).applyMatrix4(rig.sword.matrixWorld);
+    const guard = new V(0, 0.12, 0).applyMatrix4(rig.sword.matrixWorld);
+    // Narrow the crest when the fighters overlap so the reaction and
+    // the outline of the rib cage still read through a close-up hit.
+    const gap = rig.root.position.distanceTo(opposingBody(b, f.id).position);
+    const scale = heat * (0.69 + 0.31 * ease(1.04, 2.3, gap));
+    blackJet(edge, guard, 0.44 * scale, heat, time);
+    const at = t - f.contactTick;
+    const length = (f.mode === 'jab' ? 0.67 : f.mode === 'cross' ? 0.76 : 0.93) * scale;
+    for (let j = 0; j < 18; j++) {
+      const seed = noise(j + 22.1);
+      const u = j / 17;
+      const ph = j * 2.39 + time * 0.19;
+      const turn = (j % 3 ? 1 : -1) * (3.76 + 1.53 * sin(ph * 0.45));
+      fireBase
+        .copy(guard)
+        .lerp(edge, u)
+        .addScaledVector(fireDepth, 0.08 * cos(ph));
+      fireAxis.copy(fireUp).multiplyScalar(j % 4 === 0 ? -0.76 : 1);
+      flameHook(
+        fireBase,
+        fireAxis,
+        fireRight,
+        length * (0.26 + 0.79 * u) * (0.73 + 0.69 * seed),
+        scale * (0.045 + u * 0.1),
+        sin(ph) * 0.27,
+        turn,
+        ph,
+        seed,
+        heat,
+      );
+    }
+    if (at > -2 && at < 7) {
+      if (f.mode === 'brand' || f.mode === 'finish')
+        blackFlameBurst(edge, 0.59 * length, (at + 2) / 9, time);
+      else {
+        const scatter = (at + 2) / 9;
+        for (let j = 0; j < 7; j++) {
+          const a = 2.4 * j + scatter * 0.77;
+          const d = length * (0.46 + 0.87 * scatter);
+          fireBase
+            .copy(edge)
+            .addScaledVector(fireUp, d * sin(a))
+            .addScaledVector(fireRight, d * cos(a));
+          flameHook(
+            fireBase,
+            fireUp,
+            fireRight,
+            d * 0.41,
+            length * 0.075,
+            a,
+            2.3,
+            time * 0.23 + j,
+            noise(j * 8.7),
+            sin(pi * scatter),
+            1,
+          );
+        }
+      }
+    }
+  }
   function swordArts(f, rig, b, t, time) {
     const m = f.mode;
     if (!f.move || b.cut || b.rewind) return;
     const at = t - f.contactTick;
     const power = ease(-6, -1, at) * (1 - ease(1, 8, at));
     if ((m === 'snare' || m === 'planet') && at < 1) {
-      const victim = opposingBody(b, f.id).position;
       const p =
         m === 'planet' && f.focusPoint
           ? new V(f.focusPoint.x / meter, 0, f.focusPoint.z / meter)
-          : victim.clone();
+          : opposingBody(b, f.id)
+              .position.clone()
+              .sub(rig.root.position)
+              .clampLength(0, f.move[3] / meter)
+              .add(rig.root.position);
       gravityWell(p, m === 'planet' ? t : t - 11, time);
     } else if (m === 'amaterasu' || m === 'burial') {
       if (f.focusPoint && at < 0) {
@@ -2865,24 +2997,16 @@ window.makeEffects3D = function (scene, camera, rigs) {
       });
     } else if (m === 'fireball' && !f.connected && at <= 1 && f.focusPoint) {
       const mouth = new V(0, -0.047, 0.132).applyMatrix4(rig.bones.head.matrixWorld);
-      const foe = opposingBody(b, f.id).position;
-      const target = foe.clone();
+      const target = opposingBody(b, f.id)
+        .position.clone()
+        .sub(rig.root.position)
+        .clampLength(0, f.move[3] / meter)
+        .add(rig.root.position);
       target.y += 1.11;
       const u = ease(2, 12, t);
       const center = mouth.clone().lerp(target, u);
       fireBreath(mouth, center, 0.1 + 0.62 * u, time);
-    } else if (
-      rig.sword &&
-      power > 0.01 &&
-      ['jab', 'rise', 'arc', 'wheel', 'dive', 'finish', 'brand', 'lift'].includes(m)
-    ) {
-      const blade = new V(0, 0.72, 0).applyMatrix4(rig.sword.matrixWorld);
-      if (m === 'dive' || m === 'brand' || m === 'finish') {
-        const hilt = new V(0, 0.13, 0).applyMatrix4(rig.sword.matrixWorld);
-        for (let i = 0; i < 5; i++)
-          blackFlame(hilt.clone().lerp(blade, i / 4), 0.118, 0.39 * power, power, time + i, 5);
-      } else lightning(blade, 0.39, time, power, 6);
-    }
+    } else if (rig.sword && bladeFireMoves.has(m)) blazeBlade(f, rig, b, t, time);
   }
   // The near end follows the palm even as the elbow folds. The far end
   // follows the victim only on contact, so a miss never appears to connect.
@@ -2988,7 +3112,54 @@ window.makeEffects3D = function (scene, camera, rigs) {
       }
     }
   }
+  // Telegraph the fixed capture radius even if the target escapes it.
+  // Debris spirals inward until contact, then drops on an unsuccessful cast.
+  function prisonWarning(f, t) {
+    const fade = ease(0, 4, t) * (1 - ease(f.move[1], f.move[1] + 9, t));
+    if (!f.focusPoint || fade <= 0) return;
+    const center = new V(f.focusPoint.x / meter, 0.044, f.focusPoint.z / meter);
+    const radius = PRISON_RADIUS / meter;
+    const mark = simple(ring, 'Gravity warning', 0xe7aeff, fade);
+    mark.name = 'Gravity warning';
+    mark.position.copy(center);
+    mark.rotation.x = pi / 2;
+    mark.scale.setScalar(radius);
+    const pull = ease(0, f.move[0], t);
+    const collapse = ease(f.move[1], f.move[1] + 9, t);
+    const core = simple(sphere, 'Gravity nucleus', 0x160822, fade);
+    core.position.copy(center).y += (0.49 + 2.09 * pull) * (1 - collapse);
+    core.scale.setScalar(0.229 * fade * (0.48 + 0.52 * pull));
+    for (let j = 0; j < 22; j++) {
+      const seed = noise(78.74 * j + 9);
+      const rise = ease(8 * seed, 20 + 7 * seed, t);
+      const a = j * 2.4 + 1.91 * rise;
+      const reach = radius * (0.74 + 0.23 * seed) * (1 - rise * 0.76 + collapse * 0.48);
+      ember.copy(center);
+      ember.x += reach * cos(a);
+      ember.z += reach * sin(a);
+      ember.y += (0.07 + (0.35 + noise(j * 5) * 2.26) * rise) * (1 - collapse);
+      satellite(j, ember, (0.048 + seed * 0.137) * fade, t, fade);
+      if (j % 3) continue;
+      for (let i = 0; i <= 20; i++) {
+        const u = i / 20;
+        const angle = a + 0.68 * u;
+        const r = radius * (1 - u * 0.46);
+        gust.set(cos(angle), 0, sin(angle));
+        ember.copy(center).addScaledVector(gust, r);
+        ember.y += 0.017 + pull * u * u * 0.75;
+        pair(!i, ember, gust, 0, 0.084 * sin(pi * u), violetAsh, fade * 0.51, hot, fade);
+      }
+    }
+  }
   function sasuke(f, rig, b, t, time) {
+    if (f.mode === 'prison') {
+      if (b.planetAge == null && !b.cut && !b.rewind) prisonWarning(f, t);
+      return;
+    }
+    if (f.mode === 'inferno') {
+      if (!b.cut && !b.rewind) chargeFlame(f, rig, b, t, time);
+      return;
+    }
     if (f.mode === 'pull' && !b.cut && !b.rewind) return universalPull(f, rig, b, t);
     swordArts(f, rig, b, t, time);
     if (f.mode === 'kirin') {
@@ -4003,6 +4174,111 @@ window.makeEffects3D = function (scene, camera, rigs) {
     mesh.renderOrder = 3;
     return mesh;
   }
+  // A single molten core grows a pair of wings. Black flames roll over the
+  // advancing front, peel off behind it, then split into cinders on impact.
+  function flameControl(base, along, across, width, height, depth, bow, age, time, fade) {
+    const grow = ease(0, 8, age);
+    const heat = 1 - ease(0.08, 0.94, fade);
+    const spread = ease(2, 19, age);
+    const y = 1.24 - 0.3 * grow + 0.29 * spread;
+    const center = base.clone();
+    center.y += y;
+    const size = min(1.59, 0.39 + 0.99 * grow + 0.25 * spread);
+    const core = size * (1 - 0.64 * fade);
+    fireSphere(center, core, time, heat, along, 0.83 * grow);
+    // Interleaved bands turn with the core instead of facing the camera.
+    // Their spirals tear open into separate hooks as the front widens.
+    for (let j = 0; j < 6; j++) {
+      const seed = noise(37.6 * j + 6);
+      const angle = 2.4 * j + time * 0.14;
+      for (let i = 0; i <= 48; i++) {
+        const u = i / 48;
+        const a = angle + 2.41 * u;
+        const arc = 0.16 + 3.09 * u;
+        const r = core * (1.12 + 0.09 * sin(19 * u - angle));
+        tangent.copy(across).multiplyScalar(cos(a)).addScaledVector(up, sin(a));
+        bank.copy(across).multiplyScalar(-sin(a)).addScaledVector(up, cos(a));
+        fireBase
+          .copy(center)
+          .addScaledVector(tangent, r * sin(arc))
+          .addScaledVector(along, r * cos(arc));
+        const thick = core * (0.077 + 0.17 * seed) * sin(pi * u) * (0.86 + 0.34 * sin(a + u * 24));
+        ink.edge(fireBase, bank, thick, u, seed, heat * ease(0, 3, age));
+      }
+    }
+    firePlane();
+    for (let j = 0; j < 44; j++) {
+      const seed = noise(91.33 * j + 17);
+      const ph = 2.4 * j + time * 0.142;
+      const side = j % 2 ? -1 : 1;
+      const x = side * (0.056 + 0.91 * noise(j * 6.3 + 15));
+      const life = (time * (0.021 + seed * 0.014) + noise(j * 7.41)) % 1;
+      const layer = j % 3 ? -1 : 1;
+      const outer = 1 - x * x * 0.41;
+      const drift = 0.14 * sin(ph) + 0.55 * life;
+      const reach = lerp(size, width, spread) * x;
+      const lap = sin(pi * life);
+      fireBase
+        .copy(center)
+        .addScaledVector(across, reach + side * drift)
+        .addScaledVector(
+          along,
+          layer * (1.28 + 0.72 * seed) * depth - bow * x * x - 2.48 * life * life * spread,
+        );
+      fireBase.y += height * (0.49 * seed - 0.29 + life * 0.22) * outer;
+      const twist = side * (3.64 + 2.08 * sin(ph * 0.41));
+      const alpha = (0.48 + 0.52 * lap) * heat;
+      const long = grow * outer * (1.53 + 1.46 * seed) * (0.34 + 0.66 * lap);
+      const thick = grow * (0.14 + 0.18 * seed) * lap;
+      flameHook(
+        fireBase,
+        up,
+        fireRight,
+        long,
+        thick,
+        x * 0.49,
+        twist,
+        ph,
+        seed,
+        alpha,
+        life * 0.83,
+      );
+      if (j % 2 === 0) {
+        fireBase.y += 0.11 + seed * 0.45 + 0.48 * life;
+        fireBase.addScaledVector(along, (-0.53 - life * 1.04) * spread);
+        flameHook(
+          fireBase,
+          fireUp,
+          fireRight,
+          long * 0.51,
+          thick * 0.57,
+          -x * 0.42,
+          -twist,
+          ph,
+          seed,
+          lap * heat,
+          1,
+        );
+      }
+    }
+    // Detached rolls stay in the spent section of the wave.
+    fireAcross.copy(fireRight);
+    fireLift.copy(fireUp);
+    for (let j = 0; j < 25; j++) {
+      const seed = noise(17.8 * j);
+      const x = noise(j + 43) * 2 - 1;
+      const life = (time * 0.027 + seed) % 1;
+      const r = (0.12 + seed * 0.39) * spread * sin(pi * life);
+      const spin = 2.4 * j + time * 0.092;
+      if (r < 0.008) continue;
+      fireBase
+        .copy(center)
+        .addScaledVector(across, x * width + 0.42 * sin(spin))
+        .addScaledVector(along, -depth * 1.26 - bow * x * x - 3.3 * life * spread);
+      fireBase.y += height * (life * 0.81 - 0.29) + 0.12 * sin(spin);
+      fireScroll(fireBase, r, spin, j % 2 ? -1 : 1, heat, ease(0.19, 0.66, life + fade));
+    }
+  }
   function majestic(s, time, sub, fade = 0) {
     const age = s.age + sub;
     const shape = majesticProfile(age);
@@ -4015,8 +4291,10 @@ window.makeEffects3D = function (scene, camera, rigs) {
     const forward = new V(sin(angle), 0, cos(angle));
     const across = new V(forward.z, 0, -forward.x);
     const base = new V(s.x + sub * s.vx, s.y - 164, s.z + sub * s.vz).divideScalar(meter);
+    const blaze = s.mode === 'inferno' || s.inferno;
     const spent = ease(0.13, 1, fade);
     const heat = 1 - ease(0.21, 0.95, fade);
+    if (blaze) flameControl(base, forward, across, width, height, depth, bow, age, time, fade);
     for (let roll = 0; roll <= 1; roll++) {
       const bank = take(roll ? 'majestic spray' : 'majestic bank', () => makeMajestic(!roll));
       bank.position.copy(base).y += 0.99 * (1 - rise);
@@ -4025,7 +4303,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
       const u = bank.material.uniforms;
       u.size.value.set(width, height, depth, bow);
       u.roll.value = roll;
-      u.spent.value = spent;
+      u.spent.value = spent + (blaze ? 0.15 + 0.21 * (1 - rise) : 0);
       u.phase.value = time * 0.083;
     }
     const glow = take('majestic ground', makeFirelight);
@@ -4047,7 +4325,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
         .addScaledVector(across, width * x * (0.82 + 0.45 * u))
         .addScaledVector(forward, side * depth * (0.9 + seed) - bow * x * x - u * u * 1.3);
       ember.y += 0.99 * (1 - rise) + height * (0.12 + 1.32 * u) * (1 - 0.25 * x * x);
-      const d = (0.005 + 0.021 * seed) * sin(pi * u) * (0.4 + 0.6 * rise);
+      if (blaze) ember.addScaledVector(forward, -u * u * (0.2 + seed * 2.57) * ease(6, 28, age));
+      const d = (0.005 + 0.021 * seed) * sin(pi * u) * (0.4 + 0.6 * rise) * (blaze ? 1.64 : 1);
       if (j % 7 === 1) glint(ember, d * 0.6, d * 3.2, lemon, heat);
       gust.copy(ember).addScaledVector(across, x * d * 2);
       gust.y += d * (2 + seed * 5);
@@ -4066,6 +4345,131 @@ window.makeEffects3D = function (scene, camera, rigs) {
       p.y += height * 0.39 + 0.99 * (1 - rise);
       sprites.push({ kind: 'light', p, size: height * 0.91, color: '#ff7113', alpha: 0.21 * heat });
     }
+  }
+  // The fire's head tracks its collision center. While Sasuke exhales,
+  // aim the back of the jet at the mouth, then let the tail peel away.
+  function dragonFlame(s, time, sub, spent = 0) {
+    const age = s.age + sub;
+    const heat = 1 - ease(0.06, 0.92, spent);
+    if (!heat) return;
+    // Let a point-blank hit finish igniting while the spent jet collapses.
+    const growth = ease(0, 7, age + spent * (s.life || 0));
+    const r = (DRAGON_RADIUS / meter) * (0.32 + 0.68 * growth) * (1 + 0.37 * spent);
+    const center = new V(s.x + sub * s.vx, s.y + sub * s.vy, s.z + sub * s.vz).divideScalar(meter);
+    const direction = new V(s.vx, s.vy, s.vz);
+    const distance = min(5.38, (direction.length() * age) / meter + 0.33);
+    direction.normalize();
+    const tail = center.clone().addScaledVector(direction, -distance);
+    const detach = ease(13, 23, age);
+    if (detach < 1 && rigs[2]?.bones?.head) {
+      hand.set(0, -0.052, 0.127).applyMatrix4(rigs[2].bones.head.matrixWorld);
+      // Never pull a cast back to a moving, interrupted or swapped fighter.
+      tail.lerp(hand, (1 - detach) * (1 - ease(0.36, 1.08, hand.distanceTo(tail))));
+    }
+    const length = max(0.4, tail.distanceTo(center));
+    if (center.distanceToSquared(tail) > 1e-6) direction.subVectors(center, tail).normalize();
+    const reach = (0.82 * r + length) * (1 - 0.89 * ease(0, 0.88, spent));
+    const jet = take('dragon breath', () => fireVolume(false, true));
+    jet.position.copy(center);
+    jet.quaternion.setFromUnitVectors(up, direction);
+    jet.scale.setScalar(r);
+    const u = jet.material.uniforms;
+    u.phase.value = time * 0.17;
+    u.heat.value = heat;
+    u.spent.value = spent * 0.46;
+    u.tail.value = reach / r;
+
+    // Two tongues of Amaterasu wind around the hot center in its actual
+    // plane of flight. Thin torn ribbons and sparks shed from the ridges.
+    fireAcross.set(1, 0, 0).applyQuaternion(jet.quaternion);
+    fireLift.set(0, 0, 1).applyQuaternion(jet.quaternion);
+    const twist = 3.9 + reach * 1.1;
+    for (let j = 0; j < 20; j++) {
+      const seed = noise(12.4 * j + 78);
+      const phase = (j < 2 ? j * pi : j * 2.4) - time * 0.21;
+      const dark = j < 2 || j % 3 === 0;
+      const root = j < 2 ? 0.035 : seed * 0.51;
+      const span = j < 2 ? 0.91 : 0.19 + 0.29 * noise(j * 2.4);
+      const steps = j < 2 ? 56 : 19;
+      for (let i = 0; i <= steps; i++) {
+        const v = i / steps;
+        const h = root + v * span;
+        const a = phase + twist * h + 0.135 * sin(h * 19 - time * 0.31 + j);
+        const turn = 0.12 * sin(16 * h + 5 * seed + time * 0.32);
+        const radius = r * min(1, h * 5) * (1 - 0.48 * h) * (1 - h * h);
+        const d = radius * (1.12 + turn + (j < 2 ? 0 : v * 0.77) + spent * 1.13);
+        fireTangent.copy(fireAcross).multiplyScalar(cos(a)).addScaledVector(fireLift, sin(a));
+        ember
+          .copy(center)
+          .addScaledVector(direction, 0.82 * r - reach * h)
+          .addScaledVector(fireTangent, d);
+        bank.copy(fireAcross).multiplyScalar(-sin(a)).addScaledVector(fireLift, cos(a));
+        bank.addScaledVector(direction, 0.7).normalize();
+        const width =
+          radius *
+          (j < 2 ? 0.44 : 0.098 + seed * 0.132) *
+          (1 + 0.29 * sin(29 * h - phase)) *
+          sin(pi * v) ** 0.61;
+        if (dark) ink.edge(ember, bank, width, v, seed, heat);
+        else pair(!i, ember, bank, -width, width, flameTip, heat, v < 0.35 ? hot : lemon, heat);
+      }
+    }
+    fireAxis.copy(direction).negate();
+    for (let j = 0; j < 8; j++) {
+      const seed = noise(13.2 * j + 7);
+      const h = 0.17 + seed * 0.28;
+      const a = pi * j + twist * h - time * 0.21;
+      fireTangent.copy(fireAcross).multiplyScalar(cos(a)).addScaledVector(fireLift, sin(a));
+      ember
+        .copy(center)
+        .addScaledVector(direction, 0.82 * r - reach * h)
+        .addScaledVector(fireTangent, r * (1.03 - h * 0.53 + spent));
+      flameHook(
+        ember,
+        fireAxis,
+        fireTangent,
+        min(0.49 * reach, r * (0.72 + seed)),
+        r * 0.137,
+        0.14,
+        1.21,
+        time * 0.43 + j,
+        seed,
+        heat,
+      );
+    }
+    firePlane();
+    for (let j = 0; j < 30; j++) {
+      const seed = noise(52.1 * j + 4);
+      const v = (seed + time * 0.037) % 1;
+      const a = j * 2.4 - v * 3.11;
+      const d = r * (0.84 + 0.99 * v + spent * 1.74);
+      ember
+        .copy(center)
+        .addScaledVector(direction, (0.27 - v * 0.98) * reach)
+        .addScaledVector(fireAcross, cos(a) * d)
+        .addScaledVector(fireLift, sin(a) * d);
+      ember.y += v * v * 0.47;
+      const w = (0.008 + seed * 0.015) * sin(pi * v);
+      if (j % 4 === 0) glint(ember, w, w * 5, hot, heat);
+      gust.copy(ember).addScaledVector(direction, -w * (7 + seed * 7));
+      pair(true, gust, fireUp, 0, 0, flameTip, 0);
+      pair(false, ember, fireUp, -w, w, lemon, heat, hot, heat);
+    }
+    const floor = take('dragon ground', makeFirelight);
+    floor.position.copy(center).addScaledVector(direction, 0.82 * r - 0.45 * reach).y = 0;
+    floor.rotation.y = Math.atan2(direction.x, direction.z);
+    floor.material.uniforms.size.value.set(1.87 * r, 0, 0.63 * reach + r, 0);
+    floor.material.uniforms.heat.value = heat * max(0, 1.56 - 0.69 * center.y);
+    spark.position.copy(center);
+    spark.color.setHex(0xff7e0a);
+    spark.intensity = 2.4 * heat;
+    sprites.push({
+      kind: 'light',
+      p: center,
+      size: 2.22 * r,
+      color: '#ff750a',
+      alpha: 0.26 * heat,
+    });
   }
   function vortexFlame(p, dir, time, age) {
     const r = 0.29 + 0.439 * ease(0, 6, age);
@@ -4163,7 +4567,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
       : ease(1, release - 1, t) * (1 - ease(release, release + 4, t));
     hand.set(0, -0.052, 0.242).applyMatrix4(rig.bones.head.matrixWorld);
     fireSphere(hand, 0.24 * heat, time, heat);
-    if (f.id !== 5 || !b.majesticWave || b.cut || t < release) return;
+    if ((f.id === 5 ? !b.majesticWave : f.mode !== 'inferno') || b.cut || t < release) return;
     const shot = b.shots.find((s) => s.type === 'majestic' && s.owner === f && s.age < 19);
     if (!shot) return;
     // The breath fans out from the mouth and feeds the moving wall. Break
@@ -4216,6 +4620,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     const grabbing = b.sixPaths && !b.cut && !b.rewind && (f.mode === 'grab' || f.mode === 'throw');
     if (grabbing && f.id === 3 && (root.visible || f.mode === 'throw')) crowAmbush(f, rig, b, t);
     if (!root.visible) return;
+    if (grabbing && f.id === 1 && b.spatialKit) staffGate(f, rig, b, t);
     if (grabbing && f.id === 4) chainGrab(f, rig, b, t);
     if (grabbing && f.id === 5) universalPull(f, rig, b, t);
     if (f.id === 2) sasuke(f, rig, b, t, time);
@@ -4370,6 +4775,8 @@ window.makeEffects3D = function (scene, camera, rigs) {
         'planet',
         'burial',
         'fireball',
+        'inferno',
+        'prison',
         'snare',
         'pull',
         'repulse',
@@ -4624,6 +5031,128 @@ window.makeEffects3D = function (scene, camera, rigs) {
   }
   // This is the visual handoff from the right wrist to the opponent's
   // chest. It never spawns a second hit, mark or usable ground blade.
+  // The two mouths of the same fold use one phase clock. The inner sky
+  // streams in opposite directions while the outer gold dial holds steady.
+  function makeStaffGate() {
+    const glass = new T.ShaderMaterial({
+      side: T.DoubleSide,
+      transparent: true,
+      depthWrite: false,
+      uniforms: { phase: { value: 0 }, polarity: { value: 1 }, strength: { value: 1 } },
+      vertexShader: `
+        varying vec2 dial;
+        void main() {
+          dial = position.xy * 1.33;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        }`,
+      fragmentShader: `
+        varying vec2 dial;
+        uniform float phase, polarity, strength;
+        float ink(float d, float width) {
+          float px = max(.001,fwidth(d)*.63);
+          return 1.-smoothstep(width-px,width+px,abs(d));
+        }
+        void main() {
+          float r = length(dial);
+          float a = atan(dial.y,dial.x+.00001);
+          float v = a + polarity * (.103*phase + 3.5*r);
+          float curl = .5+.5*cos(4.*v+1.6*sin(3.*v-3.7*r));
+          float spin = .5+.5*cos(11.*v-4.*r+.19*phase);
+          float edge = smoothstep(.12,1.,r);
+          vec3 sky = vec3(.008,.002,.048) + edge *
+            (vec3(.036,.082,.42)*curl + vec3(.14,.026,.29)*spin*curl);
+          // A thin band of stars is drawn into the vanishing point.
+          float sector = (a/6.2831853+.5)*76.;
+          float seed = fract(sin(floor(sector)*7.753)*486.9);
+          vec2 star = vec2((fract(sector)-.5)*r*3.,fract(r-seed+polarity*phase*.047)-.5);
+          sky += vec3(.7,.92,1.)*edge*(1.-smoothstep(.008,.054,length(star)))*step(.32,seed);
+          float rim = r-.879;
+          float arc = smoothstep(-.34,-.08,cos(3.*a-phase*.135));
+          float lines = ink(rim,.024) + .87*ink(r-.948,.007) +
+            arc*ink(r-.817,.008) + .64*ink(r-.69-.058*curl,.004)*spin;
+          float dialAngle = a + phase*.016;
+          float jewel = abs(r-1.026) + 1.7*abs(sin(4.*dialAngle))*.25;
+          float gold = (1.-smoothstep(.037,.051,jewel)) +
+            ink(r-1.025,.008)*smoothstep(.065,.22,abs(sin(4.*dialAngle)));
+          float glow = exp(-abs(rim)*12.);
+          float body = 1.-smoothstep(.868,.897,r);
+          vec3 tint = mix(vec3(.03,.63,1.2),sky,body);
+          tint += vec3(.026,.51,.98)*glow + vec3(1.6,2.3,2.8)*lines;
+          tint = mix(tint,vec3(2.3,1.49,.51),clamp(gold,0.,1.));
+          gl_FragColor = vec4(tint, strength*min(1.,body+glow+.87*lines+gold));
+          #include <colorspace_fragment>
+        }`,
+    });
+    glass.forceSinglePass = true;
+    const gate = new T.Mesh(new T.PlaneGeometry(2, 2), glass);
+    gate.renderOrder = 4;
+    return gate;
+  }
+  function staffGate(f, rig, b, t) {
+    const caught = f.mode === 'throw';
+    const charge = caught
+      ? 1 - ease(39, THROW_TICKS, t)
+      : ease(0, GRAB_CONTACT, t) * (1 - ease(10, 19, t));
+    if (charge <= 0) return;
+    const orb = new V(0, 0.98, 0).applyMatrix4(rig.staff.matrixWorld);
+    sprites.push({ kind: 'light', p: orb, color: '#48ddff', size: 1.15, alpha: 0.72 * charge });
+    glint(orb, 0.031, 0.46, aqua, charge);
+    if (!caught) return;
+    const target = opposingBody(b, 1).position;
+    for (let exit = 0; exit < 2; exit++) {
+      const sign = exit ? -1 : 1;
+      const open = exit
+        ? ease(15, 24, t) * (1 - ease(39, 45, t))
+        : ease(0, 8, t) * (1 - ease(18, 24, t));
+      if (open < 0.01) continue;
+      const mouth = take('staffGate', makeStaffGate);
+      const y = exit ? GATE_HEIGHT / meter : 0.041;
+      mouth.position.set(target.x, y, target.z);
+      mouth.rotation.x = -Math.PI / 2;
+      const size = (exit ? 1.08 : 1.02) * open;
+      mouth.scale.setScalar(1.33 * size);
+      const uniforms = mouth.material.uniforms;
+      uniforms.phase.value = t;
+      uniforms.polarity.value = sign;
+      uniforms.strength.value = min(1, open * 3);
+      // Sweep two arcs of light from the moving staff into the rim.
+      const tether = open * (1 - (exit ? ease(25, 35, t) : ease(8, 17, t)));
+      const center = new V(),
+        axis = new V();
+      if (tether > 0.001) {
+        for (let side of [-1, 1]) {
+          for (let j = 0; j <= 28; j++) {
+            const u = j / 28,
+              arch = sin(Math.PI * u);
+            const angle = sign * (t * 0.21 + u * 1.61);
+            center.copy(orb).lerp(mouth.position, u);
+            center.x += side * cos(angle) * u * size * 0.88;
+            center.z += side * sin(angle) * u * size * 0.88;
+            center.y += sign * arch * 0.35;
+            axis
+              .subVectors(camera.position, center)
+              .cross(line.subVectors(center, orb))
+              .normalize();
+            const w = 0.016 * tether * (0.54 + arch);
+            pair(!j, center, axis, -w, w, aqua, tether * 0.91, hot, tether);
+          }
+        }
+      }
+      // Stretched motes show the direction of travel through each opening.
+      for (let i = 0; i < 27; i++) {
+        const u = (i * 0.618 + t * 0.064) % 1,
+          angle = 2.4 * i + 0.6 * u;
+        const d = size * (0.72 + 0.18 * sin(71 * i));
+        center.set(
+          target.x + d * cos(angle),
+          y + sign * (exit ? u : 1 - u) * (0.65 + 0.42 * cos(i)),
+          target.z + d * sin(angle),
+        );
+        const alpha = sin(Math.PI * u) * open;
+        glint(center, 0.009, i % 3 ? 0.055 : 0.145, aqua, alpha);
+      }
+    }
+  }
   function grabBlade(f, rig, b, t) {
     const caught = f.mode === 'throw';
     if ((!caught && t < 6) || t >= 18 || b.cut || b.rewind || !rig.kunai) return;
@@ -4751,6 +5280,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     }
   }
   function projectile(s, time, sub) {
+    if (s.type === 'dragon') return dragonFlame(s, time, sub);
     if (s.type === 'majestic') return majestic(s, time, sub);
     point.set(s.x + s.vx * sub, s.y + s.vy * sub, s.z + s.vz * sub).divideScalar(meter);
     aim.set(s.vx, s.vy, s.vz).normalize();
@@ -5096,6 +5626,7 @@ window.makeEffects3D = function (scene, camera, rigs) {
     const age = e.type === 'rewind' || e.type === 'unseal' ? e.t + time - b.time : total;
     const u = clamp(age / e.life, 0, 1);
     if (u >= 1) return;
+    if (e.type === 'dragonWake') return dragonFlame(e, time, 0, u);
     if (e.type === 'majesticWake') return majestic(e, time, 9 * (1 - (1 - u) ** 3), u);
     const p = new V(e.fromX ?? e.x, e.fromY ?? e.y, e.fromZ ?? e.z).divideScalar(meter);
 

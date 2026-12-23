@@ -296,15 +296,13 @@ for (const id of [0, 1]) {
     });
 
     for (const move of ['super', 'barrage', 'nova']) {
-      const cost = id && move === 'nova' ? 90 : 50;
+      const cost = move === 'nova' ? 50 : 30;
       test(name + ' spends ' + cost + ' energy on ' + move + ' with its prerequisites', () => {
         const low = setup();
         const prepare = ({ a, b }) => {
           if (!id && move !== 'super') b.mark = true;
-          if (id && move === 'nova') {
-            a.energy = cost;
-            a.hp = 84;
-          }
+          a.energy = cost;
+          if (id && move === 'nova') a.hp = 84;
         };
         prepare(low);
         low.a.energy = cost - 1;

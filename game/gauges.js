@@ -583,14 +583,19 @@ function duelMeters(b, f, pulse, veil, privateView) {
     poly('#f3ffff', 274, 56, 274, 63, 270, 70, 271, 63);
   }
   const whis = f.id === 1;
-  if (f.id >= 2) {
-    const costs =
-      f.id === 4
-        ? ['fan', 'super', 'nova'].map((key) => riftCost(f, key, b.realm))
-        : f.id === 5
-          ? [costOf(5, 'fan')]
-          : [KI_COST.amaterasu, KI_COST.susanoo];
-    if (f.id === 2 && b.gravityKit) costs.push(KI_COST.pull);
+  if (b.specialTiers || f.id >= 2) {
+    const costs = new Set();
+    if (b.specialTiers) costs.add(costOf(f.id, f.id === 2 ? 'inferno' : 'super', b));
+    if (f.id === 4) {
+      for (const key of ['fan', 'super', 'nova']) costs.add(costOf(4, key, b));
+    } else if (f.id === 5) costs.add(costOf(5, 'fan'));
+    else if (f.id === 2 || (f.id === 3 && !b.specialTiers)) {
+      costs.add(KI_COST.amaterasu);
+      if (!b.specialTiers) costs.add(KI_COST.susanoo);
+      if (f.id === 2 && b.gravityKit) costs.add(KI_COST.pull);
+    }
+    // The center tick already marks 50 and overlaps Whis's rewind diamond.
+    costs.delete(50);
     for (const cost of costs) {
       const x = 94 + 3.57 * cost;
       poly(black, x + 3, 57, x + 6, 57, x - 1, 69, x - 4, 69);
@@ -615,9 +620,9 @@ function duelMeters(b, f, pulse, veil, privateView) {
           ? PUSH_COST
           : costOf(5, 'step')
         : f.id === 4
-          ? riftCost(f, 'step', b.realm)
+          ? costOf(4, 'step', b)
           : whis
-            ? REWIND_COST
+            ? costOf(1, 'nova', b)
             : f.id === 3
               ? FLIGHT_COST
               : b.swapCost();
@@ -745,7 +750,7 @@ function duelFlourish() {
 }
 
 // The violet eye tracks Amenotejikara. The red half of the pair lights up
-// at 50 Chakra. Key hints only appear on the human player's own side.
+// when a special is ready. Key hints only appear on the human player's own side.
 function duelRinnegan(b, f, side, pulse, controls, combo, swapReady, cast, choice) {
   const cost = b.swapCost();
   const human = controls !== null;
@@ -807,11 +812,11 @@ function duelRinnegan(b, f, side, pulse, controls, combo, swapReady, cast, choic
     0.09,
   );
   const storm = f.storm > 0;
-  const guardian = f.energy >= KI_COST.susanoo;
-  const fire = f.energy < 50 && f.energy >= KI_COST.amaterasu;
+  const guardian = f.energy >= costOf(2, 'susanoo', b);
+  const fire = !guardian && f.energy >= KI_COST.amaterasu && (b.stormKit || f.energy < KI_COST.nova);
   const pull = b.gravityKit && f.energy >= KI_COST.pull && f.energy < KI_COST.amaterasu;
-  let label = 'GENJUTSU',
-    key = ['S+I', '↓+5', '↓+Y'],
+  let label = b.stormKit ? 'INFERNO' : 'GENJUTSU',
+    key = b.stormKit ? ['I', '5', 'Y'] : ['S+I', '↓+5', '↓+Y'],
     accent = crimson;
   if (choice) {
     label = 'GENJUTSU  ' + (Math.ceil(choice / 6) / 10).toFixed(1) + 's';
@@ -820,9 +825,13 @@ function duelRinnegan(b, f, side, pulse, controls, combo, swapReady, cast, choic
     label = 'KIRIN ' + Math.ceil(f.storm / 60) + 's';
     key = b.gravityKit ? ['E+O', '0+6', 'RT+RB'] : ['W+U', '↑+4', '↑+X'];
     accent = '#79f4ff';
+  } else if (b.stormKit && f.energy >= costOf(2, 'prison', b)) {
+    label = 'CHIBAKU';
+    key = ['S+I', '↓+5', '↓+Y'];
+    accent = '#ffb6d7';
   } else if (guardian) {
     label = 'SUSANOO';
-    key = ['W+O', '↑+6', '↑+RB'];
+    key = b.stormKit ? ['W+I', '↑+5', '↑+Y'] : ['W+O', '↑+6', '↑+RB'];
     accent = '#d9bcff';
   } else if (fire) {
     label = 'AMATERASU';
@@ -990,12 +999,13 @@ function duelPhase(b, f, side, controls, privateView) {
   c.restore();
 }
 
-function duelEye(f, side, pulse, controls, rival, mirrorUpdate) {
+function duelEye(b, f, side, pulse, controls, rival) {
+  const { mirrorUpdate } = b;
   // On a shared screen, only use the visible reaction. Checking the hidden
   // body here would give away a double the first time the rival hits it.
   const counter = controls !== null && f.mode === 'hit' && f.stun > 0 && f.hp > 0;
   const near = counter && (mirrorUpdate || counterRange(f, rival));
-  const cost = costOf(3, 'barrage');
+  const cost = costOf(3, 'barrage', b);
   const distant = controls !== null && separation(f, rival) > EYE_RANGE;
   const ready = counter
     ? near && f.energy >= COUNTER_COST
@@ -1157,7 +1167,8 @@ function raijinCommand(b, f, rival) {
 function duelTechnique(b, f, index, side, pulse, combo, controls) {
   const mutedInk = '#a4a6b4';
   const human = controls !== null;
-  const rewind = f.id === 1 && f.energy >= REWIND_COST && f.hp > 0 && !b.ending;
+  const rewindCost = costOf(1, 'nova', b);
+  const rewind = f.id === 1 && f.energy >= rewindCost && f.hp > 0 && !b.ending;
   let count, label, accent, amount, icon;
   let stamp = false,
     markedAction = '';
@@ -1197,9 +1208,9 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
     poly('#fff5c4', 0, -17, 1.6, -9, 0, -8);
   } else {
     count =
-      f.energy >= REWIND_COST
-        ? `REWIND  ${REWIND_COST} KI`
-        : `REWIND  ${Math.floor(f.energy)}/${REWIND_COST}`;
+      f.energy >= rewindCost
+        ? `REWIND  ${rewindCost} KI`
+        : `REWIND  ${Math.floor(f.energy)}/${rewindCost}`;
     icon = rewind ? '#f6dcff' : '#c2b5dd';
     const dodging = !f.suppressed && (f.mode === 'guard' || f.dodge > 0);
     const live = f.barrier > 0;
@@ -1222,7 +1233,7 @@ function duelTechnique(b, f, index, side, pulse, combo, controls) {
     poly(icon, -7, -9, 7, -9, 7, -7, 1, 0, 7, 7, 7, 9, -7, 9, -7, 7, -1, 0, -7, -7);
     poly('#30244e', -4.8, -7, 4.8, -7, 0, -1);
     poly('#30244e', -4.8, 7, 4.8, 7, 0, 1);
-    const sand = 4.6 * clamp(f.energy / REWIND_COST, 0, 1);
+    const sand = 4.6 * clamp(f.energy / rewindCost, 0, 1);
     poly(rewind ? paper : '#bf99ff', -sand, -7, sand, -7, 0, -7 + sand * 1.25);
   }
   c.restore();
@@ -1429,7 +1440,7 @@ function duelSide(b, f, index, pulse) {
       !f.riftEscape &&
       (!b.kamuiUpdate || (!f.kamuiCD && !b.realm)) &&
       f.mode !== 'down' &&
-      shown.energy >= riftCost(f, 'step', b.realm);
+      shown.energy >= costOf(4, 'step', b);
     if (f.suppressed) duelGuard(f, side, controls);
     else duelPhase(b, f, side, controls, privateView);
   } else if (f.id === 3) {
@@ -1437,7 +1448,7 @@ function duelSide(b, f, index, pulse) {
     if (f.suppressed) duelGuard(f, side, controls);
     else {
       const immune = !b.mirrorUpdate && shown.stun && b.piercesGenjutsu(rival);
-      duelEye(shown, side, pulse, immune ? null : controls, rival, b.mirrorUpdate);
+      duelEye(b, shown, side, pulse, immune ? null : controls, rival);
     }
   } else if (f.id === 2) {
     const available = !b.ending && f.hp > 0 && f.mode !== 'down';
@@ -1446,7 +1457,8 @@ function duelSide(b, f, index, pulse) {
     if (b.gravityKit && controls !== null && swapReady && typeof swapPreview === 'function')
       preview = swapPreview(b);
     escape = swapReady && !rival.flight;
-    const cast = available && (choice || f.energy >= 50) && !f.stun;
+    const threshold = f.storm ? KI_COST.kirin : costOf(2, b.stormKit ? 'inferno' : 'nova', b);
+    const cast = available && (choice || f.energy >= threshold) && !f.stun;
     duelRinnegan(b, f, side, pulse, controls, combo, escape, cast, choice);
   } else {
     duelTechnique(b, perceived, index, side, pulse, combo, controls);
@@ -1625,7 +1637,7 @@ function duelSide(b, f, index, pulse) {
     side * 460,
     64,
     15,
-    shown.energy >= (f.id === 4 ? riftCost(f, 'super', b.realm) : costOf(f.id, 'super'))
+    shown.energy >= costOf(f.id, f.id === 2 ? 'inferno' : 'super', b)
       ? '#c2fcff'
       : '#aeaabd',
     align,

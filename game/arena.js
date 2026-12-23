@@ -159,6 +159,7 @@ const Stage = (() => {
       stencilZPass: T.ReplaceStencilOp,
     });
     ink.forceSinglePass = true;
+    model.castInk = ink;
     model.reflection = { value: 0 };
     ink.onBeforeCompile = (shader) => {
       shader.uniforms.reflection = model.reflection;
@@ -218,7 +219,7 @@ const Stage = (() => {
       return { spot, bone: model.bones[joint] };
     });
   }
-  let lighting, compose;
+  let lighting, compose, planetFilm;
   const mirrors = new Map();
   // The Rinnegan sees the nearest surface of each shadow through a violet
   // wash. A depth pass keeps a sleeve from showing through its own chest.
@@ -307,7 +308,33 @@ const Stage = (() => {
     shadows(model);
     return model;
   }
+  // Slice the emerging fighter at the upper gate. A global clipping
+  // plane would also cut through the scenery behind the victim.
+  const ceiling = [new T.Plane(new T.Vector3(0, -1, 0), GATE_HEIGHT * unit)];
+  let emerging = null;
+  function gateSlice(r) {
+    if (emerging === r) return;
+    if (emerging) {
+      for (const mat of emerging.gateMaterials) {
+        mat.clippingPlanes = null;
+        mat.clipShadows = false;
+        mat.needsUpdate = true;
+      }
+    }
+    emerging = r;
+    if (!r) return;
+    r.gateMaterials ??= new Set();
+    r.root.traverse((mesh) => {
+      if (mesh.isMesh && mesh.material !== r.castInk) r.gateMaterials.add(mesh.material);
+    });
+    for (const mat of r.gateMaterials) {
+      mat.clippingPlanes = ceiling;
+      mat.clipShadows = true;
+      mat.needsUpdate = true;
+    }
+  }
   function hideRig(r) {
+    r.castInk.visible = true;
     r.root.visible = r.shadow.visible = false;
     for (const { spot } of r.contact) spot.visible = false;
   }
@@ -426,6 +453,7 @@ const Stage = (() => {
       unable = true;
       return;
     }
+    renderer.localClippingEnabled = true;
     surface.before(canvas);
     function resize() {
       const width =
@@ -572,6 +600,8 @@ const Stage = (() => {
     rigs[3].doubleRim.value = truth ? 1 : 0;
     for (const [mesh, normal, falseInk] of rigs[3].edges) mesh.material = truth ? falseInk : normal;
     const actors = extra || mirror ? [...b.p, extra, mirror?.copy] : b.p;
+    const falling = b.spatialKit && b.sixPaths && b.p.find((f) => f.mode === 'caught' && f.thrower === 1);
+    gateSlice(falling && falling.t >= 22 ? rigs[falling.id] : null);
     for (const f of actors) {
       if (!f) continue;
       const reflection = f === mirror?.copy;
@@ -608,6 +638,12 @@ const Stage = (() => {
       const fraction = (f === itachi?.veil || reflection) && (action.cut || action.stop) ? 1 : sub;
       const blend = (u, v) => unit * lerp(u ?? v, v, fraction);
       body.position.set(blend(f.lastX, f.x), blend(f.lastY, f.y), blend(f.lastZ, f.z));
+      if (f === falling) {
+        const t = f.t + fraction;
+        if (t < 20) body.position.y = -2.75 * Math.pow(clamp((t - 8) / 11, 0, 1), 1.55);
+        if (t >= 19 && t < 25) body.visible = false;
+        r.castInk.visible = r.shadow.visible = body.visible && (t < 7 || t > 39);
+      }
       if (f === extra && clone) {
         const foe = b.p[1 - b.p.indexOf(itachi)];
         const phase = clamp((itachi.stage + itachi.t / 13) / 2, 0, 1);
@@ -653,10 +689,10 @@ const Stage = (() => {
       const prone = 1 - THREE.MathUtils.smoothstep(r.bones.hips.position.y, 0.18, 0.58);
       r.shadow.rotation.z = body.rotation.y;
       r.shadow.scale.set(1 - 0.27 * prone, 1 + 1.51 * prone, 1);
-      r.shadow.material.opacity = (0.74 + 0.2 * prone) / (1 + body.position.y * 2.1);
+      r.shadow.material.opacity = (0.74 + 0.2 * prone) / (1 + Math.max(0, body.position.y) * 2.1);
       for (const { spot, bone } of r.contact) {
         sole.set(0, -0.065, 0.05).applyMatrix4(bone.matrixWorld);
-        spot.visible = body.visible && sole.y < 0.235;
+        spot.visible = r.shadow.visible && sole.y < 0.235;
         if (!spot.visible) continue;
         spot.position.set(sole.x, 0.015, sole.z);
         const softness = T.MathUtils.smoothstep(sole.y, 0, 0.235);
@@ -701,6 +737,10 @@ const Stage = (() => {
     animateWorld(time / 60, portrait, b, captive, privateView);
     fx.update(b, time, action);
     lighting.update(b, time, rigs, fx.spark);
+    if (!portrait && b.planetAge != null) {
+      planetFilm ??= window.makePlanetFilm(scene, rigs);
+      return planetFilm(compose, b, time, b.planetAge + sub);
+    }
     compose(scene, camera, b, rigs, time, portrait);
     if (!portrait) fx.overlay(b, time);
   }
@@ -714,6 +754,7 @@ const Stage = (() => {
     const dt = reset ? 1 : clamp(time - lastFrame, 0, 5);
     previous = lineupView.p;
     lastFrame = time;
+    gateSlice(null);
     if (left == null && right == null) return;
     for (const rig of rigs) hideRig(rig);
     rigs[3].doubleRim.value = 0;
@@ -855,7 +896,7 @@ function arena(b, sub = 0, clean = false) {
   // local player watches from behind Itachi instead of the close-up.
   const view = battleView(b);
   Stage.draw(view, sub, false, b);
-  if (clean) return;
+  if (clean || b.planetAge != null) return;
   if (b.film) {
     rect(0, 0, 1280, 38, '#040614');
     rect(0, 682, 1280, 38, '#040614');

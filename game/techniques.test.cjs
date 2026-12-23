@@ -113,9 +113,13 @@ for (const seat of [0, 1]) {
         assert.ok(game.fx.some((x) => x.type === 'blink' && x.attack === 'finish'));
       }
       const blocked = duel(seat, 115);
+      // Misses now advance the string. Give Whis enough Ki to evade all
+      // seven swings so this still tests cross-ups, not Ki exhaustion.
+      blocked.w.energy = 100;
       for (let i = 0; i < 80; i++) {
         blocked.tick(i % 10 === 0 ? 'jab' : '', '', true);
         assert.equal(blocked.m.hidden, 0);
+        assert.equal(blocked.m.tagged, false);
       }
       assert.equal(blocked.w.hp, 100);
     },
@@ -197,7 +201,7 @@ for (const seat of [0, 1]) {
     tick('shot');
     wait(() => w.mark);
     assert.equal(w.hp, 100);
-    w.energy = 90;
+    w.energy = 50;
     tick('', 'nova');
     wait(() => game.rewind);
     assert.equal(w.mark, false);
@@ -217,19 +221,20 @@ for (const seat of [0, 1]) {
     tick('', 'nova');
     wait(() => game.rewind);
     assert.equal(w.mark, false);
-    assert.equal(w.energy, 10);
+    assert.equal(w.energy, 50);
   });
   test(player + ' • low Ki leaves the field intact and does not queue a future cast', () => {
     const { game, w, tick, run } = duel(seat);
+    w.energy = 0;
     tick('', 'nova');
-    assert.equal(w.energy, 50);
+    assert.equal(w.energy, 0);
     assert.equal(game.rewind, null);
     tick('fan');
     run(12);
-    w.energy = 89;
+    w.energy = 49;
     tick('', 'nova');
-    assert.equal(w.energy, 89);
-    assert.match(w.notice, /90 KI/);
+    assert.equal(w.energy, 49);
+    assert.equal(w.notice, 'NEED 50 KI');
     assert.equal(game.shots.length, 5);
     w.energy = 100;
     run(20);
@@ -251,7 +256,7 @@ for (const seat of [0, 1]) {
       assert.ok(game.shots.some((s) => s.owner === m && !s.assist));
       const orb = game.shots.find((s) => s.owner === w);
       assert.ok(orb);
-      w.energy = 90;
+      w.energy = 50;
       const cleared = game.anchors.length + game.shots.length - 1;
       tick('', 'nova');
       wait(() => game.rewind);
@@ -271,7 +276,7 @@ for (const seat of [0, 1]) {
     tick('shot');
     run(10);
     assert.equal(game.shots.length, 1);
-    w.energy = 90;
+    w.energy = 50;
     tick('', 'nova');
     assert.ok(game.rewind);
     assert.equal(game.shots.length, 0);
@@ -290,7 +295,7 @@ for (const seat of [0, 1]) {
     run(62);
     assert.equal(game.rewind, null);
     assert.equal(orb.x, start);
-    assert.equal(w.energy, 10);
+    assert.equal(w.energy, 50);
     tick();
     assert.notEqual(orb.x, start);
   });
@@ -306,7 +311,7 @@ for (const seat of [0, 1]) {
         assert.ok(Math.abs(w.x - w.lastX) < 60, input);
         tick();
       }
-      assert.equal(m.energy, input === 'super' ? 0 : 50, input);
+      assert.equal(m.energy, input === 'super' ? 20 : 50, input);
     }
   });
   test(
@@ -335,7 +340,7 @@ for (const seat of [0, 1]) {
       wait(() => m.combo === 4);
       assert.equal(w.mark, true);
       assert.equal(w.hp, 91.32);
-      assert.equal(m.energy, before - 50);
+      assert.equal(m.energy, before - 30);
       // Simulate the end-of-round countdown and check the next pair of actors.
       game.clock = 1;
       wait(() => game.round === 2);
@@ -488,7 +493,7 @@ for (const seat of [0, 1]) {
       positions.push(...current.slice(positions.length));
     }
     assert.equal(game.anchors.length, 24);
-    w.energy = 90;
+    w.energy = 50;
     tick('', 'nova');
     assert.ok(game.rewind);
     assert.equal(game.anchors.length, 0);
@@ -510,7 +515,7 @@ for (const seat of [0, 1]) {
     }
     run(10 * 60);
     assert.equal(game.anchors.length, 400);
-    w.energy = 90;
+    w.energy = 50;
     tick('', 'nova');
     assert.ok(game.rewind);
     assert.equal(game.anchors.length, 0);
@@ -564,7 +569,7 @@ test('Training refills Ki immediately after playback for another drill', () => {
   for (let i = 0; i < 2; i++) {
     tick('', 'nova');
     assert.ok(game.rewind);
-    assert.equal(w.energy, 10);
+    assert.equal(w.energy, 50);
     run(63);
     assert.equal(game.rewind, null);
     assert.equal(w.energy, 100);
@@ -613,7 +618,7 @@ test('Exhibition uses legal inputs and demonstrates both kits without refused co
     if (t === 344) assert.equal(game.anchors.length, 4);
     if (t === 345) {
       assert.ok(game.rewind);
-      assert.equal(Math.floor(w.energy), 10);
+      assert.equal(w.energy, 50);
       assert.ok(!w.mark && !game.anchors.length && !game.shots.some((s) => !s.id));
       assert.equal(game.fx.filter((e) => e.type === 'unseal').length, 5);
     }

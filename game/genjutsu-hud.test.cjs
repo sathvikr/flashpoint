@@ -139,12 +139,12 @@ for (const caster of [0, 1]) {
     () => {
       const { b, victim, view, opponent } = match(caster, 1);
       victim.instinctHits = 5;
-      victim.energy = 71;
+      victim.energy = 31;
       victim.falseSecurity = 360;
       const tricked = view(opponent);
-      assert.match(tricked.text, /S\+I REWIND +90 KI .*COUNTER +6\/7 .*KI 91/);
-      assert.equal(tricked.ki, 357 * 0.91);
-      assert.match(view(caster).text, /REWIND +71\/90 .*COUNTER +5\/7 .*KI 71/);
+      assert.match(tricked.text, /S\+I REWIND +50 KI .*COUNTER +6\/7 .*KI 51/);
+      assert.equal(tricked.ki, 357 * 0.51);
+      assert.match(view(caster).text, /REWIND +31\/50 .*COUNTER +5\/7 .*KI 31/);
       assert.doesNotMatch(view(opponent, caster).text, /SECURITY/);
       assert.doesNotMatch(view(opponent, caster, 1).text, /SECURITY/);
       assert.match(view(caster, caster).text, /FALSE SECURITY +6.0s/);
@@ -259,7 +259,7 @@ test('Suppression identifies the sealed power for both seats and preserves norma
       assert.equal(guarded.guard, 96);
       assert.ok(guarded.text.includes(['WARP', 'INSTINCT', '', 'JUTSU'][id] + ' SEALED  4.0s'));
       assert.doesNotMatch(guarded.text, /COUNTER/);
-      if (id === 1) assert.match(guarded.text, /REWIND +90 KI GUARD/);
+      if (id === 1) assert.match(guarded.text, /REWIND +50 KI GUARD/);
     }
     victim.set('hit');
     victim.stun = 10;

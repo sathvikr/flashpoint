@@ -156,6 +156,10 @@ async function start(peers, id) {
     assert.equal(games.at(-1).comboDash, true);
     assert.equal(session.doubleCharge, true);
     assert.equal(games.at(-1).doubleCharge, true);
+    assert.equal(games.at(-1).stormKit, true);
+    assert.equal(games.at(-1).specialTiers, true);
+    assert.equal(session.spatialKit, true);
+    assert.equal(games.at(-1).spatialKit, true);
     assert.equal(games.at(-1).zigzagRetreat, true);
     assert.equal(session.fighterCount, 6);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
@@ -619,6 +623,24 @@ async function whisGuestReplay(t, controls) {
   return peers[0].games[0].p;
 }
 
+test('a Whis guest drops a guarding host through both gates across a checkpoint', async (t) => {
+  const peers = await pair(t, 0);
+  await start(peers, 1);
+  for (const { games: [game] } of peers) {
+    game.intro = 0;
+    game.p[0].x = -75;
+    game.p[1].x = 75;
+  }
+  const inGate = new Set();
+  await throughSecondCheckpoint(peers, (seat, frame) => {
+    const victim = peers[seat].games[0].p[0];
+    if (victim.mode === 'caught' && victim.y > 400) inGate.add(seat);
+    return { walk: true, guard: seat === 0, press: seat && frame === 24 ? 'grab' : '' };
+  });
+  assert.equal(inGate.size, 2);
+  assert.equal(peers[0].games[0].p[0].hp, 93);
+});
+
 test('Down during hit stun cannot shorten the Whis guest’s seven-hit counter', async (t) => {
   const [minato, whis] = await whisGuestReplay(t, (seat, frame) => ({
     walk: true,
@@ -773,12 +795,13 @@ for (const sasuke of [0, 1]) {
 }
 
 for (const sasuke of [0, 1]) {
-  test('only the rival sees a Sasuke ' + (sasuke ? 'guest' : 'host') + ' phantom', async (t) => {
+  test('legacy rules: only the rival sees a Sasuke ' + (sasuke ? 'guest' : 'host') + ' phantom', async (t) => {
     const peers = await pair(t, sasuke ? 0 : 2);
     peers[1].session.rival = sasuke ? 2 : 0;
     await start(peers, 1);
     for (const { games } of peers) {
       const game = games[0];
+      game.stormKit = false;
       game.intro = 0;
       game.p[0].x = -180;
       game.p[1].x = 180;
@@ -793,6 +816,89 @@ for (const sasuke of [0, 1]) {
       assert.ok(victim.phantom > 0);
       assert.equal(victim.hp, 100);
       assert.equal(game.seesDeception(victim), game.localSeat !== sasuke);
+    }
+  });
+}
+
+test('3.33 rooms keep the wide Inferno and current costs in either seat', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, sent, games } = captureHello(t, seat, 2);
+    session.receive(JSON.stringify({ ...sent[0], at: 1 }));
+    const { spatialKit, ...previous } = sent.find((m) => m.t === 'hello');
+    assert.equal(spatialKit, true);
+    session.receive(JSON.stringify({ ...previous, fighter: 1, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 1 }));
+    const [game] = games;
+    assert.equal(game.specialTiers, true);
+    assert.equal(session.spatialKit, false);
+    assert.equal(game.spatialKit, false);
+    game.intro = 0;
+    game.tick(game.p.map((f) => ({ press: f.id === 2 ? 'super' : '' })));
+    assert.equal(game.p[seat].energy, 20);
+    for (let i = 0; i < 20 && !game.shots.length; i++) game.tick([{}, {}]);
+    assert.equal(game.shots[0]?.type, 'majestic');
+  }
+});
+
+test('3.32 rooms keep prior special costs for both seats', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, sent, games } = captureHello(t, seat, 2);
+    session.receive(JSON.stringify({ ...sent[0], at: 1 }));
+    const { specialTiers, ...previous } = sent.find((m) => m.t === 'hello');
+    assert.equal(specialTiers, true);
+    session.receive(JSON.stringify({ ...previous, fighter: 0, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+    const [game] = games;
+    assert.equal(game.stormKit, true);
+    assert.equal(game.specialTiers, false);
+    assert.equal(game.spatialKit, false);
+    game.intro = 0;
+    game.tick(game.p.map((f) => ({ press: f.id === 2 ? 'super' : '' })));
+    assert.equal(game.p[seat].mode, 'inferno');
+    assert.equal(game.p[seat].energy, 0);
+  }
+});
+
+test('3.31 rooms keep Sasuke’s gaze and contact-only combos', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, sent, games } = captureHello(t, seat, 2);
+    session.receive(JSON.stringify({ ...sent[0], at: 1 }));
+    const { stormKit, ...previous } = sent.find((m) => m.t === 'hello');
+    assert.equal(stormKit, true);
+    session.receive(JSON.stringify({ ...previous, fighter: 0, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+    const [game] = games;
+    assert.equal(game.stormKit, false);
+    assert.equal(game.specialTiers, false);
+    assert.equal(game.spatialKit, false);
+    assert.equal(game.doubleCharge, true);
+    game.intro = 0;
+    game.tick(game.p.map((f) => ({ press: f.id === 2 ? 'nova' : '' })));
+    assert.equal(game.p[seat].mode, 'nova');
+  }
+});
+
+for (const sasuke of [0, 1]) {
+  test('Chibaku Tensei on a real room channel, seat ' + sasuke, async (t) => {
+    const peers = await pair(t, sasuke ? 0 : 2);
+    peers[1].session.rival = sasuke ? 2 : 0;
+    await start(peers, 1);
+    for (const { games: [game] } of peers) {
+      game.intro = 0;
+      game.p[0].x = -255;
+      game.p[1].x = 255;
+      game.p[sasuke].energy = 100;
+    }
+    await throughSecondCheckpoint(peers, (seat, frame) => ({
+      walk: true,
+      press: seat === sasuke && frame === 0 ? 'nova' : '',
+    }));
+    for (const { games: [game] } of peers) {
+      assert.ok(game.planetAge > 90 && game.planetAge < 120);
+      assert.equal(game.p[1 - sasuke].hp, 86);
     }
   });
 }
@@ -1939,7 +2045,7 @@ test('keyboard S+I deals 10 damage across the arena as host or guest', async (t)
     for (const { games } of peers) {
       const game = games[0];
       game.intro = 0;
-      game.p[seat].energy = 75;
+      game.p[seat].energy = 50;
       game.p[0].x = -1200;
       game.p[1].x = 1200;
       game.p[0].z = -480;

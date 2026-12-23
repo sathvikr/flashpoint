@@ -16,7 +16,7 @@ runtime.window = runtime;
 for (const name of ['three.min', 'battle', 'rig', 'motion', 'direction']) {
   vm.runInContext(readFileSync(join(__dirname, name + '.js'), 'utf8'), runtime, { filename: name });
 }
-const Battle = vm.runInContext('Battle', runtime);
+const { Battle, GATE_HEIGHT } = vm.runInContext('({Battle, GATE_HEIGHT})', runtime);
 const { THREE, makeDirector, makeFighter3D, poseFighter } = runtime;
 const rigs = [0, 1, 2, 3, 4, 5].map((id) => {
   const r = makeFighter3D(id);
@@ -213,3 +213,43 @@ test('both guard steps keep the weapon high while facing the opponent', () => {
       assert.ok((heading.x * b.axis.x + heading.z * b.axis.z) * f.face > 0.96);
     }
 });
+
+for (const seat of [0, 1]) {
+  test(
+    'P' + (seat + 1) + ' follows Whis’s staff from the lower gate to the upper gate and back',
+    () => {
+      const heights = [];
+      simulate(
+        1,
+        seat,
+        ({ f, r, rig, camera, t, move, angle }) => {
+          if (f.mode !== 'throw') return;
+          assert.equal(r.mode, 'caught');
+          const tip = point(1);
+          heights.push(tip.y);
+          const face = rig.bones.head.getWorldPosition(new V()).project(camera);
+          assert.ok(Math.abs(face.x) < 0.92 && Math.abs(face.y) < 0.86);
+          assert.ok(
+            move < 0.9 && angle < 0.25,
+            'camera jump at tick ' + t + ' ' + move + ' ' + angle,
+          );
+          if ((t >= 9 && t <= 15) || (t >= 24 && t <= 35)) {
+            const gate = new V(r.x, t < 20 ? 0 : GATE_HEIGHT, r.z)
+              .divideScalar(143)
+              .project(camera);
+            assert.ok(
+              Math.abs(gate.x) < 0.72 && gate.y > -0.85 && gate.y < 0.69,
+              'gate outside action area at tick ' + t + ' ' + gate.toArray(),
+            );
+          }
+        },
+        200,
+        true,
+      );
+      assert.equal(heights.length, 46);
+      assert.ok(Math.min(...heights.slice(6, 16)) < 0.4);
+      assert.ok(Math.max(...heights.slice(20, 38)) > 2.65);
+      assert.ok(Math.min(...heights.slice(41)) < 0.4);
+    },
+  );
+}

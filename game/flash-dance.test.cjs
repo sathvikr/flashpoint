@@ -184,7 +184,7 @@ test('I after the first slash pays for the Rasengan without routing to another b
   const { b, m, r, tick, until } = firstHit();
   tick({ press: 'super' });
   until(() => m.mode === 'super', {});
-  assert.equal(m.energy, 47);
+  assert.equal(m.energy, 67);
   until(() => r.hp < 97, {});
   assert.equal(r.mode, 'down');
   assert.equal(m.combo, 2);
@@ -395,7 +395,7 @@ for (const seat of [0, 1]) {
           assert.equal(m.hp, 100, label);
           assert.ok(r.hp < 100, label);
           assert.equal(r.inv, 0, label);
-          assert.equal(m.energy, marked ? 50 : 97, label);
+          assert.equal(m.energy, marked ? 70 : 97, label);
           if (!marked) assert.equal(r.hp, 97, label);
           assert.equal(b.anchors.length, 0);
         }

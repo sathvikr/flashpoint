@@ -606,7 +606,7 @@ const Setup = (() => {
   const techniques = [
     ['Flying Raijin • Flash Dance', 'Rasengan'],
     ['Temporal Do-Over', 'Divine Light'],
-    ['Amenotejikara', 'Chidori'],
+    ['Amenotejikara', 'Chibaku Tensei'],
     ['Tsukuyomi', 'Amaterasu'],
     ['Kamui Dimension', 'Vortex Fireball'],
     ['Triple Heavenfall', 'Majestic Destroyer Flame'],

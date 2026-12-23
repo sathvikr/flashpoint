@@ -870,7 +870,8 @@ window.makeDirector = function (camera) {
           : null);
     if (thrower) {
       const t = thrower.t + (b.stop ? 0 : clock - b.time);
-      const u = curve(0, 13, t) * (1 - curve(33, THROW_TICKS, t));
+      const fold = thrower.grip && thrower.id === 1;
+      const u = curve(0, fold ? 9 : 13, t) * (1 - curve(fold ? 36 : 33, THROW_TICKS, t));
       const victim = thrower === a ? b2 : a;
       const [from, to, low, high, tilt] = throwAngles[thrower.id];
       const arc = curve(4, 42, t);
@@ -887,17 +888,23 @@ window.makeDirector = function (camera) {
       hook.copy(track(thrower)).lerp(track(victim), 0.5 + 0.5 * (blink + flock));
       hook.y += 1.26 + (tall ? 0.19 : 0) + 0.17 * blink - 0.47 * sweep + 0.19 * lift;
       if (thrower.grip && thrower.id === 2) hook.y += 0.12;
-      const arm = thrower.grip
-        ? (thrower.id === 2 ? 4.05 : 3.25) + max(0, half - 0.75) * 1.35 - 0.24 * arc
-        : 2.49 + (tall ? 0.29 : 0) - 0.24 * arc + 0.62 * sweep - 0.35 * blink;
+      // Pan from the floor to the overhead gate before the victim reappears.
+      // Tracking the hidden rig's root would cut the camera up by 3 metres.
+      const rise = fold ? curve(12, 23, t) * (1 - curve(34, 46, t)) : 0;
+      if (fold) hook.y = 1.05 + 0.96 * rise;
+      const arm = fold
+        ? 4.43 + 1.47 * rise
+        : thrower.grip
+          ? (thrower.id === 2 ? 4.05 : 3.25) + max(0, half - 0.75) * 1.35 - 0.24 * arc
+          : 2.49 + (tall ? 0.29 : 0) - 0.24 * arc + 0.62 * sweep - 0.35 * blink;
       front.set(sin(turn), 0, cos(turn));
       // Blend the camera boom in polar space. A straight interpolation
       // between the two eye positions would drive through an actor's head.
       const elevation = camera.position.y - look.y;
       look.lerp(hook, u);
       camera.position.copy(look).addScaledVector(front, lerp(distance, arm, u));
-      camera.position.y += lerp(elevation, lerp(low, high, arc), u);
-      lens = lerp(lens, 41 - 1.7 * arc, u);
+      camera.position.y += lerp(elevation, fold ? 1.49 - 2.87 * rise : lerp(low, high, arc), u);
+      lens = lerp(lens, fold ? 44 : 41 - 1.7 * arc, u);
       roll = lerp(roll, startSide * tilt * (1 - 2 * arc), u);
     }
     if (portrait && b.entrance && !b.victory) {

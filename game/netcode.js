@@ -273,6 +273,7 @@ class NetMatch {
     // Keep earlier four-fighter rooms byte-compatible. The suspended
     // field is immutable during the visit and shared by rollback states.
     if (b.p.some((f) => f.id === 4)) state.push(b.realm, b.outside);
+    if (b.planetAge != null) state.push(b.planetAge);
     if (b.mirror) {
       const { caster, target, ...mirror } = b.mirror;
       state.push(caster.id, target.id, mirror);

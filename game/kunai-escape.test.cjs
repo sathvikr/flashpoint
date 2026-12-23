@@ -72,6 +72,7 @@ for (const seat of [0, 1]) {
       for (const reverse of [false, true])
         for (const gap of [0, 2]) {
           const { game, m, foe, tick, sample, down, use, slot } = setup(seat, online);
+          game.stormKit = false; // Pre-3.32 Rinnegan Barrage.
           tick({}, { press: 'barrage' });
           for (let i = 0; i < 100 && foe.combo < 2; i++) tick();
           assert.ok(game.stop && m.stun && foe.combo === 2);
