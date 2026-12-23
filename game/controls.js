@@ -317,15 +317,15 @@ class StandardPads {
           'Escape',
           'Enter',
           '',
-          '',
-          '',
+          'KeyX',
+          'KeyR',
           '',
           '',
           '',
           '',
           'Escape',
         ];
-        for (const i of [5, 4, 13, 0, 1, 2, 3]) {
+        for (const i of [5, 4, 13, 0, 1, 2, 3, 7, 8]) {
           if (edge & (1 << i)) {
             press(menu[i]);
             break;

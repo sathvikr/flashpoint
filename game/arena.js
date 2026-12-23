@@ -136,6 +136,7 @@ const Stage = (() => {
     previous,
     lastFrame,
     preview,
+    lineupCamera,
     unable = false;
 
   const sole = new T.Vector3(),
@@ -301,6 +302,8 @@ const Stage = (() => {
       });
     }
     lighting.dress(model, id);
+    // The wardrobe layer excludes projected shadows, FX and scenery.
+    if (typeof slot === 'number') model.root.traverse((child) => child.layers.enable(1));
     shadows(model);
     return model;
   }
@@ -414,6 +417,7 @@ const Stage = (() => {
         canvas,
         // The linear scene target owns MSAA. The final pass is one
         // fullscreen triangle with no exposed edge to multisample.
+        alpha: true,
         antialias: false,
         stencil: true,
         powerPreference: 'high-performance',
@@ -436,6 +440,10 @@ const Stage = (() => {
     scene.background = new T.Color(0x89dcff);
     const matte = { value: 1 };
     lighting = makeCelLighting(renderer, scene, matte);
+    lineupCamera = new T.PerspectiveCamera(15, 16 / 9, 0.2, 9);
+    lineupCamera.position.set(0, 1.37, 3.5);
+    lineupCamera.layers.set(1);
+    for (const light of scene.children) if (light.isLight) light.layers.enable(1);
     compose = makeComposite(renderer, matte);
     animateWorld = makeWorld3D(scene);
     // Itachi’s second body lives outside the playable roster.
@@ -696,8 +704,85 @@ const Stage = (() => {
     compose(scene, camera, b, rigs, time, portrait);
     if (!portrait) fx.overlay(b, time);
   }
+  const lineupView = { lineup: true, portrait: true, fx: [], p: [] };
+  const choices = [{}, {}];
+  function lineup(left, right, time, lockedLeft = false, lockedRight = false, spread = 0) {
+    if (!renderer && !unable) build();
+    if (unable) return;
+    renderer.domElement.hidden = true;
+    const reset = previous !== lineupView.p || time < lastFrame;
+    const dt = reset ? 1 : clamp(time - lastFrame, 0, 5);
+    previous = lineupView.p;
+    lastFrame = time;
+    if (left == null && right == null) return;
+    for (const rig of rigs) hideRig(rig);
+    rigs[3].doubleRim.value = 0;
+    for (const [mesh, normal] of rigs[3].edges) mesh.material = normal;
+    lineupView.time = Math.floor(time);
+    // The name plates and small portraits use a 1280x720 coordinate system.
+    // Frame from the head joint so different heights and poses agree on
+    // the same eye line without changing the rig or its authored scale.
+    for (let i = 0; i < 2; i++) {
+      const id = i ? right : left;
+      const entry = choices[i];
+      const changed = reset || entry.id !== id;
+      entry.id = id;
+      if (id == null) {
+        lineupView.p[i] = preview[left ?? right].p[0];
+        continue;
+      }
+      const b = preview[id];
+      const f = b.p[0],
+        r = rigs[id],
+        body = r.root;
+      lineupView.p[i] = f;
+      const side = i ? -1 : 1;
+      const locked = i ? lockedRight : lockedLeft;
+      if (changed) entry.arrived = time;
+      if (changed || entry.locked !== locked) b.arrived = time;
+      entry.locked = locked;
+      const enter = Math.max(0, 1 - (time - entry.arrived) / 18) ** 3;
+      b.time = f.t = lineupView.time;
+      b.victory = f.victory = locked;
+      body.visible = true;
+      body.position.set(0, 0, 0);
+      b.lineupSide = side;
+      poseFighter(r, f, b, time, dt, changed);
+      b.lineupSide = 0;
+      r.head.emote?.(f, time, b);
+      const scale = [765, 550, 812, 840, 820, 768][id];
+      const base = [0.27, -0.09, -0.08, -0.06, 0.12, 0.14][id];
+      const turn = T.MathUtils.smoothstep(time - b.arrived, 0, 20);
+      const offset = locked ? 1 - turn : changed || entry.arrived === b.arrived ? 1 : turn;
+      const drift = Math.sin(time * 0.023 + id * 3.71);
+      body.rotation.y = side * (0.37 + 0.036 * drift + 0.35 * enter) - base * offset;
+      r.head.getWorldPosition(sight);
+      const eyeline = [193, 255, 176, 165, 184, 187][id];
+      body.position.set(
+        (-side * (230 + spread + 119 * enter) + 5 * drift) / scale - sight.x,
+        lineupCamera.position.y + (360 - eyeline + 4 * Math.sin(time * 0.03 + id)) / scale - sight.y,
+        lineupCamera.position.z - (360 * lineupCamera.projectionMatrix.elements[5]) / scale - sight.z,
+      );
+      body.updateMatrixWorld(true);
+      sight.set(side * 1.2, 1.67, lineupCamera.position.z);
+      r.head.lookAtPoint(sight, dt, changed, 0.75);
+    }
+    const bg = scene.background;
+    const intensity = fx.spark.intensity;
+    fx.spark.intensity = 0;
+    scene.background = null;
+    try {
+      lighting.update(lineupView, time, rigs, fx.spark);
+      compose(scene, lineupCamera, lineupView, rigs, time, true);
+      c.drawImage(renderer.domElement, 0, 0, 1280, 720);
+    } finally {
+      scene.background = bg;
+      fx.spark.intensity = intensity;
+    }
+  }
   return {
     draw,
+    lineup,
     portrait(id, time, victory = false) {
       if (!renderer && !unable) build();
       if (unable) return;

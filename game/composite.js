@@ -351,6 +351,26 @@ window.makeComposite = (renderer, matte) => {
       inkRing: inkRing(),
     },
   );
+  // The roster sits over the hand-painted menu. Resolve the same MSAA
+  // target to a transparent, ink-edged layer with no world or camera blur.
+  const cutout = pass(
+    `
+    void main(){
+      vec4 actor=texture2D(source,st);
+      vec2 dx=vec2(1./1280.,0.);
+      vec2 dy=vec2(0.,1./720.);
+      float mask=texture2D(source,st+dx).a+texture2D(source,st-dx).a
+                +texture2D(source,st+dy).a+texture2D(source,st-dy).a;
+      float ink=min(1.,mask*.79)*(1.-actor.a);
+      float cover=actor.a+ink;
+      vec3 col=actor.rgb+vec3(.009,.006,.019)*ink;
+      col=col/max(.001,cover);
+      gl_FragColor=vec4(col*(1.05-.048*col)+vec3(.002,.001,.002),cover);
+      #include <colorspace_fragment>
+      gl_FragColor.rgb*=cover;
+    }`,
+    { source: target.texture },
+  );
   // Preserve counters across the scene and every fullscreen pass.
   renderer.info.autoReset = false;
   let disabled = false;
@@ -377,6 +397,14 @@ window.makeComposite = (renderer, matte) => {
         renderer.render(scene, camera);
         return;
       }
+    }
+    if (b.lineup) {
+      matte.value = 1;
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      renderer.render(cutout, camera2D);
+      return;
     }
     matte.value = 0;
     print.material.uniforms.backdrop.value.setHex(

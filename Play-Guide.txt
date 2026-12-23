@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.30
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.31
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -9,11 +9,18 @@ Use a keyboard or standard controller. Some attacks and movie cuts flash brightl
 
 GET STARTED
 
-Use the arrows and Enter, or click menu items. On the fighter screen,
-move Up or Down between rows. Use Left and Right to change each choice.
-Pick two different characters for Fighter and Rival. Set the difficulty
-for a CPU opponent. Select Cypress Falls or Fire Court in the Arena row,
-then choose Start Battle. This setting changes the scenery in offline modes.
+Use WASD, the arrows or the D-pad to move through the portrait grid.
+Enter or A locks the fighter with a red stamp. You can also click
+a portrait. Pick your fighter on the left, then a different rival
+on the right. Press Esc or B to go back one step.
+
+X opens the highlighted fighter's techniques. Move through the list
+to see the controls and effects. Press X again or go back to close it.
+R or the Y button chooses a random fighter. Confirm to lock the pick.
+
+Choose Cypress Falls or Fire Court with Left and Right. In Single
+Battle, Up and Down change CPU difficulty. Confirm the stage to
+start the matchup. Press Enter or A again to skip the VS animation.
 
 Single Battle    First to two rounds against the CPU
 Local Versus     Two players on one keyboard or two controllers
@@ -139,8 +146,8 @@ W+U throws a spread or calls Kirin, and object swaps are unavailable.
 Rooms without the Genjutsu update keep the original three-second
 visual distortion.
 
-In Online Versus, press Left or Right to choose a fighter and select
-Create Room. Send your friend the six-character code. They choose
+In Online Versus, click a portrait or press Left or Right to choose
+a fighter. Select Create Room. Send your friend the six-character code. They choose
 Join Room, enter the code and press Enter. They can choose any
 remaining fighter with Left and Right. Press Ready on both computers
 to start. Room codes are single use and expire after ten minutes if

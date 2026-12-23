@@ -1,8 +1,16 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.30 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.31 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi, orange-mask Obito and Six Paths Madara. Play against the CPU, practice in Training or challenge a friend locally or online.
+
+## Character and stage select in 3.31
+
+Choose a portrait with the arrow keys or WASD. Press **X** to review techniques, **R** for a random fighter or **Enter** to lock your pick. Choose the second fighter on the opposite grid. Use **Esc** to undo a pick. You can also click the portraits.
+
+Use **Left / Right** to preview the arenas and **Up / Down** to set CPU difficulty in Single Battle. Press **Enter** to start, then press it again to skip the VS animation. On a controller, use the D-pad or stick, A to confirm, B to go back, X for techniques and Y for a random pick.
+
+Fire jutsu now roll into rising columns with curling smoke and embers. Amaterasu sends out black flame tendrils that curl back into a burning field. The changes preserve attack timing, range and damage.
 
 ## Itachi’s double in 3.30
 
@@ -179,9 +187,9 @@ Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** fir
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.30
+## Cypress Falls playtest 3.31
 
-Choose Cypress Falls or Fire Court in the Arena row. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
+Select Cypress Falls or Fire Court after locking in both fighters. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
 Minato can plant any number of kunai with **W+U**. Each lasts 30 seconds from landing. **S+U** uses up the selected blade or returns to a reusable ground seal. Whis can still clear the field with Temporal Do-Over.
 
@@ -212,7 +220,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.30 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.31 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -255,7 +263,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.30 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.31 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

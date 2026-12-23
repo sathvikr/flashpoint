@@ -25,20 +25,18 @@ let screenName = 'main',
   regions = [],
   last = 'main',
   menuTicks = 0,
+  versusStart = false,
   fightSubframe = 0;
 const menuOptions = (name = screenName) =>
   ({
     main: modes,
-    select:
-      kind === 0
-        ? ['Fighter', 'Rival', 'Difficulty', 'Arena', 'Start Battle']
-        : ['Fighter', 'Rival', 'Arena', kind === 1 ? 'Start Battle' : 'Start Training'],
     pause: ['Resume', 'Restart', 'Controls', 'Main Menu'],
     results: ['Rematch', 'Change Fighter', 'Main Menu'],
     help: pages,
   })[name] || [];
 function openScreen(name, sel = 0) {
   menuTicks = screenName === 'pause' && name === 'fight' ? 20 : 0;
+  versusStart = screenName === 'versus' && name === 'fight';
   screenName = name;
   practice.dirty = true;
   slot = sel;
@@ -79,8 +77,12 @@ function back() {
     case 'pause':
       openScreen('fight');
       break;
-    case 'results':
     case 'select':
+    case 'stage':
+    case 'versus':
+      Setup.backOne();
+      break;
+    case 'results':
       openScreen('main', modeIndex[kind]);
       break;
     case 'help':
@@ -95,15 +97,12 @@ function confirm() {
     if (slot < 4) {
       kind = modeIndex.indexOf(slot);
       if (rival === choice) rival = choice === 0 ? 1 : 0;
-      openScreen('select', menuOptionsForStart());
+      Setup.start();
     } else if (slot === 4) openScreen('movie');
     else {
       last = 'main';
       openScreen('help');
     }
-  } else if (screenName === 'select') {
-    if (slot === menuOptionsForStart()) begin();
-    else change(1);
   } else if (screenName === 'pause') {
     if (!slot) openScreen('fight');
     else if (slot === 1) begin();
@@ -113,28 +112,14 @@ function confirm() {
     } else openScreen('main', modeIndex[kind]);
   } else if (screenName === 'results') {
     if (!slot) begin();
-    else if (slot === 1) openScreen('select', menuOptionsForStart());
+    else if (slot === 1) Setup.start();
     else openScreen('main', modeIndex[kind]);
   } else if (screenName === 'movie') Film.toggle();
   else if (screenName === 'help') slot = (slot + 1) % pages.length;
 }
-function menuOptionsForStart() {
-  return menuOptions('select').length - 1;
-}
 function change(dir) {
   if (screenName === 'help') {
     slot = (slot + pages.length + dir) % pages.length;
-    Sound.play('move');
-  } else if (screenName === 'select') {
-    if (slot === menuOptionsForStart() - 1)
-      arenaIndex = (arenaIndex + dir + arenas.length) % arenas.length;
-    else if (slot === 2 && kind === 0) level = (level + dir + 3) % 3;
-    else if (slot === 1) rival = nextFighter(rival, dir, choice);
-    else {
-      const next = nextFighter(choice, dir);
-      if (next === rival) rival = choice;
-      choice = next;
-    }
     Sound.play('move');
   }
 }
@@ -187,6 +172,7 @@ function input(k, source = k) {
     }
     return;
   }
+  if (['select','stage','versus'].includes(screenName)) return Setup.inputKey(k);
   const n = menuOptions().length;
   if (['Enter', 'Space', 'KeyJ'].includes(k)) confirm();
   else if (n && ['KeyS', 'ArrowDown', 'KeyW', 'ArrowUp'].includes(k)) {
@@ -246,6 +232,7 @@ function at(e) {
 surface.onpointermove = (e) => {
   const r = at(e);
   surface.style.cursor = r ? 'pointer' : 'default';
+  if (r?.hover) r.hover();
   if (r && r.i >= 0 && r.i !== slot) {
     slot = r.i;
     Sound.play('move');
@@ -261,8 +248,8 @@ surface.onpointerdown = (e) => {
     r.fn ? r.fn() : screenName === 'online' ? Online.input('Enter') : confirm();
   }
 };
-function region(x, y, w, h, i, fn) {
-  regions.push({ x, y, w, h, i, fn });
+function region(x, y, w, h, i, fn, hover) {
+  regions.push({ x, y, w, h, i, fn, hover });
 }
 function hints(list) {
   rect(0, 632, 1280, 88, shade(0, 632, 0, 720, ['#02091800', '#030713e6', '#030713ff']));
@@ -315,223 +302,6 @@ function menuList(x, y, items, w = 360, gap = 58, interactive = true) {
     );
     if (interactive) region(x - 40, yy - gap * 0.48, w + 20, gap * 0.96, i);
   });
-}
-function title() {
-  const z = 1.018 + 0.009 * Math.sin(t / 140);
-  c.drawImage(image.cover, 865 * (1 - z), 348 * (1 - z), 1280 * z, 720 * z);
-  rect(0, 0, 665, 720, shade(0, 0, 665, 0, ['#020713bb', '#040a18ab', '#00061500']));
-  glow(875, 476, 162, '#37acff', 0.17 + 0.12 * Math.sin(t * 0.11));
-  mote(t, 82, '#f9ac47', 3);
-  c.save();
-  c.translate(48, 78);
-  c.rotate(-0.045);
-  c.drawImage(image.logo, -16, -5, 526, 176);
-  c.restore();
-  txt(names.join('  /  ').toUpperCase(), 287, 252, 16, paper, 'center', plain, 3);
-  menuList(90, 314, modes, 361, 55);
-  hints([
-    ['↑↓', 'Select'],
-    ['Enter', 'Confirm', confirm],
-    ['F', 'Fullscreen', full],
-    ['N', muted ? 'Unmute' : 'Mute', toggleMute],
-  ]);
-}
-// Keep the two choices visible while the full rig previews the active row.
-function selectScreen() {
-  const featured = slot === 1 ? rival : choice;
-  const time = t + carry * 0.06;
-  const beat = 0.5 + 0.5 * Math.sin(time * 0.077);
-  const hue = colors[featured];
-  Stage.portrait(featured, time);
-  mote(time, 47, hue, 8);
-  rect(
-    0,
-    0,
-    734,
-    720,
-    shade(0, 0, 711, 120, ['#030613ff', '#08102afc', '#0b1023ed', '#0911279e', '#0b101b00']),
-  );
-  // The title and footer bracket the menu in two matching nib strokes.
-  c.save();
-  c.translate(67, 84);
-  c.rotate(-0.038);
-  brush(-70, -23, 500, 77, shade(0, 0, 1, 0, ['#060712e0', '#0910259d', '#06071200']));
-  brush(-72, 46, 503, 7, shade(0, 0, 1, 0, ['#9f1a21', '#ff8731', '#ffcd5a']), 11);
-  ribbon(-38, 44, -0.005, 493, 2, paper);
-  txt(modes[modeIndex[kind]], 0, -1, 53, paper, 'left', brushTitle, 7, 0.035);
-  c.restore();
-  const labels = [
-    'PLAYER 1',
-    kind === 0 ? 'CPU RIVAL' : kind === 1 ? 'PLAYER 2' : 'TRAINING DUMMY',
-    'DIFFICULTY',
-  ];
-  const opts = menuOptions();
-  const go = opts.length - 1;
-  for (let i = 0; i < go; i++) {
-    const hot = i === slot,
-      fighter = i < 2;
-    const id = i ? rival : choice;
-    const location = i === go - 1;
-    const y = go === 4 ? 180 + i * 90 : 205 + i * 110;
-    const x = 74 + (hot ? 9 : 0);
-    const accent = fighter ? colors[id] : gold;
-    c.save();
-    c.translate(x, y);
-    if (hot) {
-      brush(-66, -38, 497, 84, '#a22c18', 9);
-      brush(-68, -42, 499, 84, shade(0, 0, 1, 0, ['#ff6c26', '#ffd761', '#ffb32c', '#fa5e0c']), 12);
-      ribbon(-65, -38, -0.008, 412 + beat * 55, 1.7, paper);
-      poly(paper, -62, -16, -43, 0, -62, 16, -54, 0);
-    } else {
-      brush(-60, -41, 492, 84, shade(0, 0, 1, 0, ['#1d2748d9', '#202940dd', '#0e162e6f']), i + 21);
-      ribbon(-29, 43, -0.009, 432, 1.25, accent + '99');
-    }
-    if (fighter) {
-      c.save();
-      c.translate(-33, -53);
-      duelMedallion({ id, assistCD: 0 }, 1, hot ? beat : 0);
-      c.restore();
-    } else if (location) {
-      c.save();
-      c.beginPath();
-      c.arc(24, 0, 32, 0, 2 * pi);
-      c.clip();
-      const scene = arenaIndex ? image.arena : image.summits;
-      c.drawImage(scene, scene.width * 0.16, 0, scene.height, scene.height, -9, -33, 66, 66);
-      c.lineWidth = 5;
-      c.strokeStyle = hot ? black : gold;
-      c.stroke();
-      c.restore();
-    } else {
-      // Three ascending lacquered stripes show the CPU setting.
-      for (let j = 0; j < 3; j++) {
-        const u = 6 + j * 14,
-          h = 16 + j * 9;
-        const active = j <= level;
-        poly(
-          active ? (hot ? black : gold) : hot ? '#91451a77' : '#3f516c',
-          u - 4,
-          18,
-          u + 6,
-          18,
-          u + 10,
-          18 - h,
-          u,
-          18 - h,
-        );
-      }
-    }
-    txt(location ? 'ARENA' : labels[i], 93, -19, 14, hot ? '#672513' : accent, 'left', plain);
-    txt(
-      fighter ? names[id] : location ? arenas[arenaIndex] : difficulties[level],
-      91,
-      11,
-      location ? 26 : 32,
-      hot ? black : paper,
-      'left',
-      brushTitle,
-      hot ? 0 : 4,
-      0.04,
-    );
-    for (const side of [-1, 1]) {
-      const a = 341 + side * (35 + (hot ? beat * 3 : 0));
-      c.save();
-      c.translate(a, 0);
-      c.scale(side, 1);
-      poly(hot ? black : paper, -10, -14, 11, 0, -10, 14, -4, 0);
-      c.restore();
-      region(x + a - 31, y - 39, 62, 78, i, () => change(side));
-    }
-    region(x - 60, y - 44, 480, 88, i);
-    c.restore();
-  }
-  const ready = slot === go;
-  c.save();
-  c.translate(245, 548);
-  c.rotate(-0.031);
-  brush(-236, -36, 492, 81, ready ? '#9c121d' : '#080b1d', 44);
-  brush(
-    -240,
-    -41,
-    498,
-    82,
-    ready
-      ? shade(0, 0, 1, 0, ['#ff7227', '#ffd342', '#ffad22', '#ff6124'])
-      : shade(0, 0, 1, 0, ['#284566', '#1d3156', '#122543']),
-    38,
-  );
-  if (ready) {
-    ribbon(-201, -36, -0.006, 390 + beat * 52, 2, '#fffaaf');
-    glow(-191 + beat * 4, 0, 49, '#fff08f', 0.31);
-  }
-  for (let i = 0; i < 2; i++) {
-    const x = -188 + 16 * i + (ready ? 6 * beat : 0);
-    poly(ready ? black : gold, x, -14, x + 18, 0, x, 14, x + 6, 0);
-  }
-  txt(
-    opts[go],
-    15,
-    -5,
-    ready ? 42 : 38,
-    ready ? black : paper,
-    'center',
-    brushTitle,
-    ready ? 0 : 4,
-    0.04,
-  );
-  c.restore();
-  region(24, 501, 493, 92, go, confirm);
-  txt(
-    kind === 2 ? 'Unlimited ' + meterName(choice) : 'First to two rounds',
-    244,
-    608,
-    17,
-    '#bccce2',
-    'center',
-    plain,
-    3,
-  );
-
-  c.save();
-  c.translate(901, 571);
-  c.rotate(-0.055);
-  const label = fighterNames[featured];
-  brush(
-    -316,
-    -38,
-    635,
-    85,
-    shade(0, 0, 1, 0, ['#0809181c', '#040718fa', '#050719', '#040718fb', '#04071824']),
-    51,
-  );
-  brush(-279, 38, 531, 7, hue, 10);
-  ribbon(-241, 42, -0.027, 568, 2, paper);
-  txt(label, 0, -4, 49, paper, 'center', brushName, 6, 0.04);
-  txt(
-    [
-      'Flying Raijin   /   Rasengan',
-      'Ultra Instinct   /   Divine Light',
-      'Rinnegan   /   Amenotejikara',
-      'Genjutsu   /   Tsukuyomi',
-      'Kamui   /   Wood Style',
-      'Limbo   /   Heavenfall',
-    ][featured],
-    0,
-    67,
-    24,
-    hue,
-    'center',
-    display,
-    5,
-    0.09,
-  );
-  c.restore();
-  hints([
-    ['↑↓', 'Select'],
-    ['← →', 'Change'],
-    ['Enter', 'Confirm', confirm],
-    ['Esc', 'Back', back],
-  ]);
 }
 const guides = [
   {
@@ -1328,6 +1098,7 @@ function readControls(map, i) {
 function tick() {
   t++;
   menuTicks++;
+  if (['select','stage','versus'].includes(screenName)) return Setup.advance();
   if (screenName === 'movie') {
     Film.tick();
     return;
@@ -1418,14 +1189,22 @@ function drawFrame(ms) {
   );
   if (['main', 'help'].includes(screenName)) Stage.hide();
   if (screenName === 'movie') Film.draw(carry * 0.06);
-  else if (screenName === 'main') title();
+  else if (screenName === 'main') Setup.title();
   else if (screenName === 'online') Online.draw();
-  else if (screenName === 'select') selectScreen();
+  else if (screenName === 'select') Setup.select();
+  else if (screenName === 'stage') Setup.stage();
+  else if (screenName === 'versus') Setup.versus();
   else if (screenName === 'help') help();
   else play();
   if (
     menuTicks < 15 &&
+    (versusStart || screenName === 'select' || screenName === 'stage')
+  ) {
+    rect(0, 0, 1280, 720, 'rgba(255,252,235,' + (1-menuTicks/15)**2 + ')');
+  } else if (
+    menuTicks < 15 &&
     screenName !== 'pause' &&
+    screenName !== 'versus' &&
     screenName !== 'results' &&
     !(screenName === 'fight' && battle.kind === 2 && practice.frozen)
   ) {
@@ -1446,6 +1225,9 @@ Promise.all([
   ...lettering,
   ...Object.entries({
     cover: 'cover.png',
+    washi: 'washi.png',
+    falls: 'falls.jpg',
+    court: 'court.jpg',
     arena: 'arena.png',
     valley: scenery.valley,
     summits: scenery.summits,

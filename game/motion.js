@@ -578,6 +578,52 @@
       p.staffYaw = -0.2 + 0.25 * cut;
     }
   }
+  // An inward stance for the paired selection screen. The right-handed
+  // weapons have to clear both faces even when the fighter stands on P2.
+  function rosterPose(p, f, b, frame) {
+    const side = b.lineupSide;
+    const age = frame - b.arrived;
+    const settle = ease(0, 28, age);
+    const breath = sin(frame * 0.032);
+    if (b.victory) {
+      p.gaze = lerp(p.gaze ?? 0, 0.012 * breath, 0.43 + settle * 0.57);
+      if (f.id === 2) {
+        // Let the cutting wrist settle offscreen as the other hand rises
+        // to Sasuke's temple. Keep both eyes visible through the turn.
+        p.temple = ease(11, 34, age);
+        p.openHand = 0.54 + p.temple * 0.46;
+        p.turn += 0.59 * p.temple;
+        p.head += 0.11 * p.temple;
+      } else if (f.id === 5) {
+        p.left[0] += 0.44 * settle;
+        p.left[2] -= 0.21 * settle;
+      }
+    }
+    if (f.id === 0 && side < 0) {
+      p.right[2] = -0.19;
+      p.right[3] = b.victory ? 0.31 : 0.2;
+      p.wrist[1] = -0.23;
+    } else if (f.id === 2 && side < 0 && !b.victory) {
+      p.right[2] = -0.24;
+      p.right[3] = 0.54;
+      p.bank = -0.35 + 0.025 * breath;
+    } else if (f.id === 4 && side < 0 && !b.victory) {
+      p.left[3] = 0.18;
+    } else if (f.id === 5 && side < 0) {
+      p.right[3] = 0.42;
+      p.right[2] = -0.12;
+      p.bank = 0.043;
+    }
+  }
+  function templeGesture(r, weight) {
+    wrist.set(0.124, -0.091, 0.114);
+    r.bones.head.localToWorld(wrist);
+    const fore = reachArm(r, 'L', weight, 0, -9.3, 0.93);
+    fore.getWorldQuaternion(parentQ).invert();
+    r.bones.head.getWorldQuaternion(twistQ);
+    q.setFromEuler(euler.set(-0.37, 1.73, -3.245, 'YXZ')).premultiply(twistQ);
+    r.bones.handL.quaternion.slerp(parentQ.multiply(q), weight);
+  }
   // Whis leads with his centre of gravity. The long staff lags behind his
   // shoulder line, passes through contact, then swings back into balance.
   function angelPose(p, f, b, clock, t) {
@@ -3252,6 +3298,7 @@
       }
     }
     if (b.victory && f === b.p[0]) victoryPose(p, f.id, frame - b.arrived);
+    if (b.lineupSide) rosterPose(p, f, b, frame);
     if (b.intro && b.kind !== 2 && b.round === 1) salute(p, f, frame);
     if (!b.cut && !b.portrait && !b.rewind) fitStrike(p, f, b.p[0] === f ? b.p[1] : b.p[0], time);
     // Turn the display model into the sun. Combat always uses the battle axis.
@@ -3434,6 +3481,7 @@
     if (!b.rewind && (p.strike > 0.001 || p.stamp > 0.001 || p.seal > 0.001))
       contactArm(r, b.p[0] === f ? b.p[1] : b.p[0], p);
     if (p.support) plantPalm(r, f.id === 1, p.support, time, f.mode === 'nova');
+    if (p.temple) templeGesture(r, p.temple);
     const item = r.staff || r.kunai || r.sword;
     if (item) {
       if (f.id === 3 && r.kunai) {

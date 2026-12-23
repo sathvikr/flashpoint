@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="3000" height="1000" viewBox="0 0 1000 333.333">
+  <title>Flashpoint</title>
+  <defs>
+    <!-- Original condensed caps. The red I extends above the caps and below the baseline. -->
+    <path id="word" fill-rule="evenodd" d="
+      M0 51 H87 V88 H39 V121 H78 V158 H39 V226 H0 Z
+      M97 51 H137 V188 H174 L167 226 H97 Z
+      M175 226 L199 51 H258 L279 226 H240 L238 197 H215 L212 226 Z
+      M217 165 H236 L227 85 Z
+      M337 164 L287 129 V74 L310 51 H375 V88 H325 V106 L375 141 V203 L352 226 H287 V188 H337 Z
+      M386 51 H426 V118 H449 V51 H489 V226 H449 V155 H426 V226 H386 Z
+      M503 51 H578 L603 76 V150 L581 172 H543 V226 H503 Z
+      M543 87 V136 H559 L564 131 V92 L559 87 Z
+      M614 74 L637 51 H695 L718 74 V203 L695 226 H637 L614 203 Z
+      M654 92 V185 L659 190 H673 L678 185 V92 L673 87 H659 Z
+      M780 51 H818 L848 136 V51 H885 V226 H846 L817 141 V226 H780 Z
+      M895 51 H997 V89 H966 V226 H926 V89 H895 Z"/>
+    <path id="slash" d="M729 30 L769 4 V244 L729 270 Z"/>
+  </defs>
+  <g transform="translate(72 34) scale(.919 1) skewX(-11)" stroke-linejoin="round">
+    <g fill="#03081a" stroke="#03081a" stroke-width="11" opacity=".84" transform="translate(0 5)">
+      <use xlink:href="#word"/>
+      <use xlink:href="#slash"/>
+    </g>
+    <use xlink:href="#word" fill="#fff"/>
+    <use xlink:href="#slash" fill="#ff2336"/>
+  </g>
+</svg>

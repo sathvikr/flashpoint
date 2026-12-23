@@ -177,28 +177,6 @@ const Online = (() => {
     regions.at(-1).fn = fn;
     slot = prev;
   }
-  function nameplate(id, arrows) {
-    const label = fighterNames[id];
-    brush(591, 541, 544, 69, '#050b22ee');
-    txt(label, 855, 575, 41, paper, 'center', brushName, 5, 0.04);
-    txt(
-      ['Flying Raijin', 'Ultra Instinct', 'Rinnegan', 'Tsukuyomi', 'Kamui', 'Limbo'][id],
-      855,
-      629,
-      23,
-      colors[id],
-      'center',
-      display,
-      4,
-      0.09,
-    );
-    if (arrows)
-      for (const side of [-1, 1]) {
-        const x = 855 + side * 241;
-        poly(gold, x + 9 * side, 575, x - 5 * side, 565, x - 5 * side, 585);
-        region(x - 28, 545, 56, 60, -1, () => change(side));
-      }
-  }
   const line = (s, y, n = 20, col = paper) => txt(s, 72, y, n, col, 'left', plain, 2);
   const heading = (s, y = 208, n = 36, col = paper) =>
     txt(s, 71, y, n, col, 'left', brushTitle, 5, 0.03);
@@ -207,11 +185,13 @@ const Online = (() => {
       result = state === 'results',
       canPick = ready && session.seat && !session.localReady;
     const id = ready || result ? (session.seat ? session.rival : session.fighter) : choice;
-    Stage.portrait(id, t + carry * 0.06);
-    rect(0, 0, 737, 720, shade(0, 0, 737, 0, ['#040718fa', '#08112aee', '#0b172cc0', '#0c132100']));
-    heading('Online Versus', 88, 50);
-    brush(46, 134, 475, 5, gold);
-    nameplate(id, state === 'home' || canPick);
+    Setup.online(id, state === 'home' || canPick, canPick ? session.fighter : -1,
+      canPick ? session.fighterCount : names.length, (pick) => {
+        if (state === 'home') choice = pick;
+        else if (canPick) session.rival = pick;
+        Sound.play('move');
+      });
+    heading('Online Versus', 84, 49);
     const help = [];
     if (state === 'home') {
       heading(direct ? 'Direct Invite' : 'Private Room', 210, 34, gold);
@@ -403,7 +383,7 @@ const Online = (() => {
     }
     if (state !== 'error' && message && until > t) line(message, 594, 17, '#ffe179');
     help.push(['Esc', state === 'home' ? 'Main menu' : ready || result ? 'Leave' : 'Back', back]);
-    hints(help);
+    Setup.prompt(help);
   }
   function kamuiHint(local, pad) {
     if (battle.kamuiUpdate && (battle.realm || local.riftEscape)) {

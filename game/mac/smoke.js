@@ -55,6 +55,46 @@
       `max ${duration(1)}. Over 25 ms ${late}/${ordered.length}.`
     );
   }
+  function finishSelection(inspect = false) {
+    if (inspect) {
+      tap('ArrowDown');
+      tap('KeyX');
+      tap('ArrowDown');
+      Setup.select();
+      tap('Escape');
+      tap('ArrowUp');
+      if (choice !== 0 || rival !== 1 || slot !== 0) throw Error('Roster navigation failed');
+    }
+    tap('Enter');
+    if (slot !== 1 || screenName !== 'select') throw Error('First seal failed');
+    if (inspect) {
+      for (let i = 0; i < 20; i++) tick();
+      Setup.select();
+      const { renderer, rigs } = Stage.view;
+      if (!rigs[choice].root.visible || !rigs[rival].root.visible || renderer.getContext().getError())
+        throw Error('Two-fighter preview failed');
+    }
+    tap('Enter');
+    if (inspect) {
+      for (let i = 0; i < 60; i++) tick();
+    } else tap('Enter');
+    if (screenName !== 'stage') throw Error('Stage select failed');
+    if (inspect) {
+      tap('ArrowRight');
+      Setup.stage();
+      if (arenaIndex !== 1) throw Error('Fire Court selection failed');
+      tap('ArrowLeft');
+    }
+    tap('Enter');
+    if (screenName !== 'versus') throw Error('Missing matchup screen');
+    if (inspect) {
+      for (let i = 0; i < 55; i++) tick();
+      Setup.versus();
+      if (Stage.view.renderer.getContext().getError()) throw Error('VS rendering failed');
+      report('Verified dual rigs, move list, both locks, stage selection and VS.');
+    }
+    tap('Enter');
+  }
   function checkTraining() {
     tap('Space');
     if (!practice.frozen) throw Error('Training freeze failed');
@@ -1041,7 +1081,7 @@
         tap('ArrowDown');
         tap('Enter');
         if (screenName !== 'select') throw Error('Input did not open training select');
-        tap('Enter');
+        finishSelection(true);
         if (screenName !== 'fight' || battle.kind !== 2) throw Error('Training did not start');
         checkTraining();
         key('KeyS', true);
@@ -1206,8 +1246,8 @@
           window.flashpointWidth = 1920;
           window.dispatchEvent(new Event('resize'));
           // Return to Training through the main menu and take the other side.
-          for (const button of ['KeyP', 'ArrowUp', 'Enter', 'Enter', 'ArrowRight', 'Enter'])
-            tap(button);
+          for (const button of ['KeyP', 'ArrowUp', 'Enter', 'Enter', 'ArrowRight']) tap(button);
+          finishSelection();
           if (screenName !== 'fight' || battle.kind !== 2 || battle.p[0].id !== 1)
             throw Error('Whis training did not start');
           stage++;
@@ -1257,9 +1297,9 @@
             'ArrowUp',
             'Enter',
             'ArrowLeft',
-            'Enter',
           ])
             tap(button);
+          finishSelection();
           if (screenName !== 'fight' || battle.kind !== 1 || battle.p[0].id !== 0)
             throw Error('Local Versus did not start');
           key('ArrowDown', true);
@@ -1380,11 +1420,12 @@
             'ArrowDown',
             'ArrowDown',
             'Enter',
-            ...Array(names.length - 3).fill('ArrowLeft'),
-            'Enter',
-            'KeyR',
+            'ArrowDown',
+            'ArrowRight',
           ])
             tap(button);
+          finishSelection();
+          tap('KeyR');
           if (
             screenName !== 'fight' ||
             battle.p[0].id !== 3 ||
