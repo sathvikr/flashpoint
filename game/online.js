@@ -358,6 +358,8 @@ const Online = (() => {
         rule = 'I, W+I and S+I use the earlier Chakra and Ki costs.';
       } else if (!session.spatialKit && [id, theirId].some((f) => f === 1 || f === 2)) {
         rule = 'Earlier staff throw and wide Inferno Fireball.';
+      } else if (!session.instantBarrier && (id === 1 || theirId === 1)) {
+        rule = 'Angel Barrier has a six-second cooldown.';
       }
       if (rule) {
         line('Older rules  /  ' + rule, 405, 18, gold);

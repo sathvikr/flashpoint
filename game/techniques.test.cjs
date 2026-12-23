@@ -172,17 +172,64 @@ for (const seat of [0, 1]) {
       wait(() => m.hp < 100);
       assert.equal(m.hp, 98.46);
       assert.equal(game.shots.length + game.anchors.length, 0);
-      tick('', 'step');
-      assert.equal(w.barrier, 0);
-      wait(() => w.noticeTime > 0);
-      assert.match(w.notice, /RECHARGING/);
-      run(330);
-      tick('', 'step');
-      assert.equal(w.barrier, 120);
-      run(120);
-      assert.equal(w.barrier, 0);
     },
   );
+  test(player + ' • an active barrier cannot stack or refresh, but expiry allows a free recast', () => {
+    const { tick, w, run } = duel(seat);
+    w.energy = 0;
+    tick('', 'step');
+    assert.equal(w.barrier, 120);
+    assert.equal(w.barrierCD, 0);
+    run(38);
+    tick('', 'step');
+    assert.equal(w.barrier, 81);
+    run(81);
+    assert.equal(w.barrier, 0);
+    tick('', 'step');
+    assert.equal(w.barrier, 120);
+    assert.equal(w.barrierCD, 0);
+    assert.equal(w.energy, 0);
+  });
+  test(player + ' • a new barrier is available on the first tick after a reflection', () => {
+    const { game, tick, w, wait } = duel(seat);
+    tick('shot', 'step');
+    wait(() => game.shots.some((shot) => shot.owner === w));
+    assert.equal(w.barrier, 0);
+    assert.equal(w.barrierCD, 0);
+    tick('', 'step');
+    assert.equal(w.barrier, 120);
+    assert.equal(w.noticeTime, 0);
+    assert.equal(w.hp, 100);
+  });
+  test(player + ' • 3.34 still requires a recharge after reflecting a kunai', () => {
+    const { game, tick, w, wait, run } = duel(seat);
+    game.instantBarrier = false;
+    tick('shot', 'step');
+    wait(() => game.shots.some((shot) => shot.owner === w));
+    tick('', 'step');
+    assert.equal(w.barrier, 0);
+    assert.match(w.notice, /RECHARGING/);
+    run(360);
+    tick('', 'step');
+    assert.equal(w.barrier, 120);
+    assert.equal(w.barrierCD, 360);
+  });
+  test(player + ' • Whis can recast after a jab during the original barrier animation', () => {
+    const { tick, w, wait } = duel(seat, 120);
+    tick('jab', 'step');
+    assert.equal(w.barrier, 120);
+    wait(() => !w.barrier);
+    assert.equal(w.mode, 'step');
+    const frame = w.t;
+    assert.ok(frame > 0 && frame < 18);
+    tick('', 'step');
+    assert.equal(w.barrier, 120);
+    assert.equal(w.barrierCD, 0);
+    assert.equal(w.t, frame + 1, 'recasting must not restart the animation');
+    assert.equal(w.hp, 100);
+    tick('', 'step');
+    assert.equal(w.barrier, 119, 'an active shield cannot refresh during the same animation');
+  });
   test(player + ' • barrier absorbs one melee contact and the next can mark Whis', () => {
     const { tick, m, w, run } = duel(seat, 120);
     tick('jab', 'step');

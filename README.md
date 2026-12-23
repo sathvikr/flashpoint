@@ -1,8 +1,12 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.34 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.35 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi, orange-mask Obito and Six Paths Madara. Play against the CPU, practice in Training or challenge a friend locally or online.
+
+## Angel Barrier in 3.35
+
+Whis can press **S+U** again immediately after Angel Barrier absorbs a hit, reflects a projectile or expires. The shield protects against one attack for up to two seconds and costs no Ki. It cannot stack. Both players need **3.35 or later** online. Earlier rooms keep the six-second cooldown.
 
 ## Inferno Fireball and Spatial Fold in 3.34
 
@@ -216,7 +220,7 @@ Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** fir
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.34
+## Cypress Falls playtest 3.35
 
 Select Cypress Falls or Fire Court after locking in both fighters. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -247,7 +251,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.34 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.35 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 
@@ -290,7 +294,7 @@ python3 game/mac/build.py
 dist/Flashpoint.app/Contents/MacOS/Flashpoint --smoke-test
 ```
 
-The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.34 playtest build.
+The builder creates `dist/Flashpoint.app` and `dist/Flashpoint-Mac.zip`. It bundles the game assets and signs the app locally. The ZIP at the repository root is the tested 3.35 playtest build.
 
 To build the portable version, run `python3 game/package.py`. This generates `game/scenery.js` from the terrain textures and writes `dist/Flashpoint.zip`. You can then open `game/index.html` locally. Both builds include the sound bank. Only [regenerating the audio](game/sfx.py) requires NumPy and FFmpeg.
 

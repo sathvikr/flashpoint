@@ -705,6 +705,7 @@ class Battle {
     this.stormKit = true;
     this.specialTiers = true;
     this.spatialKit = true;
+    this.instantBarrier = true;
     this.level = difficulty;
     this.choice = choice;
     this.rival = rival;
@@ -1189,7 +1190,8 @@ class Battle {
         r < 0.31 + 0.21 * lv
       )
         press = 'nova';
-      else if (pressure && a.id === 1 && !a.barrierCD && r < 0.18 + 0.09 * lv) press = 'step';
+      else if (pressure && a.id === 1 && !a.barrier && !a.barrierCD && r < 0.18 + 0.09 * lv)
+        press = 'step';
       else if (
         pressure &&
         a.id === 2 &&
@@ -1455,7 +1457,11 @@ class Battle {
     }
     if (input.press === 'step' || (!a.id && input.press === 'chase')) {
       if (a.mode === 'down') return;
-      if (combo || a.id >= 2) {
+      // A second tap cannot stack a live shield. Once it breaks, a new
+      // tap can protect Whis even during the original casting animation.
+      const barrier = this.instantBarrier && a.id === 1;
+      if (barrier && a.barrier) return;
+      if (combo || a.id >= 2 || (barrier && a.mode === 'step')) {
         if (a.id === 2) {
           delete a.cancelSwap;
           a.ttl = a.followUps.length = 0;
@@ -3298,7 +3304,8 @@ class Battle {
   }
   raiseBarrier(a) {
     a.barrier = 120;
-    a.barrierCD = 360;
+    // Older peers include the original six-second timer in their simulation.
+    a.barrierCD = this.instantBarrier ? 0 : 360;
     a.noticeTime = 0;
     Sound.play('charge', this.pan(a.x));
   }

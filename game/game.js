@@ -385,7 +385,7 @@ const guides = [
       ],
       ['Light orb', 'U', '4', 'Send a single orb at your rival.'],
       ['Orb spread', 'W+U', '↑+4', 'Fire three orbs to cover a sidestep.'],
-      ['Angel Barrier', 'S+U', '↓+4', 'Block one hit or reflect a shot for 2s. Recharges in 6s.'],
+      ['Angel Barrier', 'S+U', '↓+4', 'Block one hit or reflect a shot within 2s. No cooldown.'],
       [`Divine Light  ·  ${SPECIAL_COST.super} Ki`, 'I', '5', 'Fire a long-range beam.'],
       [
         `Pillar of Light  ·  ${SPECIAL_COST.barrage} Ki`,

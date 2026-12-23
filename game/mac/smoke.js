@@ -131,6 +131,8 @@
     lastWarp,
     destinations,
     savedHP,
+    firstReflection,
+    secondBarrier = false,
     caster,
     past,
     barrage = false,
@@ -1273,12 +1275,25 @@
           tap('KeyT');
           stage++;
         } else if (stage === 8 && target.hp < 100) {
-          if (actor.hp !== 100 || target.hp < 98 || actor.barrier || !actor.barrierCD)
+          if (actor.hp !== 100 || target.hp < 98 || actor.barrier || actor.barrierCD)
             throw Error('Reflection failed');
+          // The training dummy heals between shots. Compare impact events.
+          firstReflection = battle.beat.at;
+          key('KeyS', true);
+          tap('KeyU');
+          key('KeyS', false);
           stage++;
         } else if (stage === 9 && target.mode === 'idle') {
-          tap('KeyT');
-          stage++;
+          if (!secondBarrier && actor.barrier) {
+            secondBarrier = true;
+            tap('KeyT');
+          } else if (secondBarrier && battle.beat?.attacker === 1 && battle.beat.at > firstReflection) {
+            if (actor.barrier || actor.barrierCD || actor.hp !== 100)
+              throw Error('Second reflection failed');
+            report('Verified consecutive Angel Barrier reflections without a cooldown.');
+            tap('KeyT');
+            stage++;
+          }
         } else if (stage === 10 && actor.hp < 100 && !actor.stun) {
           savedHP = actor.hp;
           key('KeyS', true);
@@ -1338,7 +1353,7 @@
           stage++;
         } else if (
           stage === 17 &&
-          target.barrierCD &&
+          !target.barrierCD &&
           !target.barrier &&
           target.mode === 'idle' &&
           actor.mode === 'idle'

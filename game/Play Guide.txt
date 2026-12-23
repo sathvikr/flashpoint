@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.34
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.35
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -53,6 +53,9 @@ The yellow section marks the active frames. The white line tracks time.
 T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
+
+Use 3.35 or later on both Macs to recast Angel Barrier immediately.
+Earlier rooms keep the six-second cooldown.
 
 Use 3.34 or later on both Macs for Sasuke's narrow Inferno and
 Whis's Spatial Fold. A 3.33 room keeps the wide flame and staff toss.
@@ -448,8 +451,9 @@ and retreat cover more ground in the same time. W+L or Up+3 also
 gives him a normal dash.
 
 Cast Angel Barrier before attacking or mid-combo. It can stop one
-melee hit or reflect one projectile within two seconds. The violet bar
-tracks its six-second cooldown from the moment you cast it.
+melee hit or reflect one projectile within two seconds. Tap S+U
+again as soon as the shield breaks or expires. There is no cooldown
+or Ki cost. Pressing S+U while protected won't stack or extend it.
 
 Divine Light fires a long-range beam. Pillar of Light plants a stationary
 four-hit column at your rival's position. Aim for the end of a dash.
@@ -865,8 +869,8 @@ mark the attacker or place a seal, but the current hit stun still
 applies. An airborne kunai or a palm mark alone cannot get you out.
 
 Whis can break hit stun with Angel Barrier or raise it during his
-own combo without interrupting his attack. The usual six-second
-cooldown applies.
+own combo without interrupting his attack. Each new shield takes
+a fresh S+U press.
 
 COMBOS    /    CHOOSE YOUR ENDING
 

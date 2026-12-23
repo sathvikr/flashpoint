@@ -162,28 +162,43 @@ for (const seat of [0, 1]) {
     }
   });
 
-  test(player + 'Whis breaks hitstun once and must wait for the barrier cooldown', () => {
-    const { tick, until, cancel, game, m, w } = duel(seat);
-    tick('jab');
-    until(() => game.stop > 0);
-    assert.ok(w.stun > 0);
-    cancel('', 'step');
-    assert.equal(w.stun, 0);
-    assert.equal(m.combo, 0);
-    assert.equal(w.barrier, 120);
-    assert.equal(w.barrierCD, 360);
-    const hp = w.hp;
-    for (let i = 0; i < 24; i++) tick();
-    tick('jab');
-    until(() => !w.barrier);
-    assert.equal(w.hp, hp);
-    for (let i = 0; i < 22; i++) tick();
-    tick('jab');
-    until(() => w.stun > 0);
-    cancel('', 'step');
-    assert.ok(w.stun > 0 && w.barrierCD > 0 && w.barrierCD < 360);
-    assert.equal(w.barrier, 0);
-  });
+  for (const legacy of [false, true]) {
+    const behavior = legacy
+      ? '3.34 rooms still require Whis to wait six seconds between barriers'
+      : 'Whis can break hitstun again as soon as another hit gets through';
+    test(player + behavior, () => {
+      const { tick, until, cancel, game, m, w } = duel(seat);
+      if (legacy) game.instantBarrier = false;
+      tick('jab');
+      until(() => game.stop > 0);
+      assert.ok(w.stun > 0);
+      cancel('', 'step');
+      assert.equal(w.stun, 0);
+      assert.equal(m.combo, 0);
+      assert.equal(w.barrier, 120);
+      assert.equal(w.barrierCD, legacy ? 360 : 0);
+      const hp = w.hp;
+      for (let i = 0; i < 24; i++) tick();
+      tick('jab');
+      until(() => !w.barrier);
+      assert.equal(w.hp, hp);
+      for (let i = 0; i < 22; i++) tick();
+      tick('jab');
+      until(() => w.stun > 0);
+      cancel('', 'step');
+      if (legacy) {
+        assert.ok(w.stun > 0 && w.barrierCD > 0 && w.barrierCD < 360);
+        assert.equal(w.barrier, 0);
+        assert.match(w.notice, /RECHARGING/);
+      } else {
+        assert.equal(w.stun, 0);
+        assert.equal(m.combo, 0);
+        assert.equal(w.barrier, 120);
+        assert.equal(w.barrierCD, 0);
+        assert.equal(w.noticeTime, 0);
+      }
+    });
+  }
 
   test(player + 'Whis can shield during his opening hit without losing the buffered kick', () => {
     const { game, tick, w, until, cancel } = duel(seat);
@@ -195,7 +210,7 @@ for (const seat of [0, 1]) {
     cancel('', 'step');
     assert.equal(w.mode, 'jab');
     assert.equal(w.barrier, 120);
-    assert.equal(w.barrierCD, 360);
+    assert.equal(w.barrierCD, 0);
     until(() => w.combo === 2);
     assert.equal(w.mode, 'kick');
     assert.ok(w.barrier > 0);

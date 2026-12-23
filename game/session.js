@@ -91,6 +91,7 @@ class DuelSession {
     this.stormKit = false;
     this.specialTiers = false;
     this.spatialKit = false;
+    this.instantBarrier = false;
     this.closed = false;
     this.localReady = false;
     this.remoteReady = false;
@@ -196,6 +197,7 @@ class DuelSession {
       stormKit: true,
       specialTiers: true,
       spatialKit: true,
+      instantBarrier: true,
       seat: this.seat,
       fighter: this.fighter,
       seed: this.seed,
@@ -291,6 +293,7 @@ class DuelSession {
         this.stormKit = this.doubleCharge && m.stormKit === true;
         this.specialTiers = this.stormKit && m.specialTiers === true;
         this.spatialKit = this.specialTiers && m.spatialKit === true;
+        this.instantBarrier = this.spatialKit && m.instantBarrier === true;
         if (!this.validFighter(m.fighter) || (this.helloSent && !this.validFighter(this.fighter)))
           return this.fail('Both players need the same game version.');
         this.sendHello(this.rinneganSight, this.phaseKit, this.limboKit);
@@ -388,6 +391,7 @@ class DuelSession {
     game.stormKit = this.stormKit;
     game.specialTiers = this.specialTiers;
     game.spatialKit = this.spatialKit;
+    game.instantBarrier = this.instantBarrier;
     game.localSeat = this.seat;
     this.match = new NetMatch({
       battle: game,

@@ -1464,7 +1464,7 @@ function duelSide(b, f, index, pulse) {
     duelTechnique(b, perceived, index, side, pulse, combo, controls);
     escape =
       f.id === 1
-        ? !f.barrierCD
+        ? !f.barrier && !f.barrierCD
         : !f.suppressed && (perceived.extraBlades || b.anchors.some((blade) => blade.owner === f));
   }
   const groundSeal =

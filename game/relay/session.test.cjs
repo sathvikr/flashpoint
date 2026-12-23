@@ -160,6 +160,8 @@ async function start(peers, id) {
     assert.equal(games.at(-1).specialTiers, true);
     assert.equal(session.spatialKit, true);
     assert.equal(games.at(-1).spatialKit, true);
+    assert.equal(session.instantBarrier, true);
+    assert.equal(games.at(-1).instantBarrier, true);
     assert.equal(games.at(-1).zigzagRetreat, true);
     assert.equal(session.fighterCount, 6);
     assert.equal(games.at(-1).netSeed, (session.seed + id) >>> 0);
@@ -623,6 +625,17 @@ async function whisGuestReplay(t, controls) {
   return peers[0].games[0].p;
 }
 
+test('a Whis guest recasts Angel Barrier after a jab and both clients stay in sync', async (t) => {
+  const [minato, whis] = await whisGuestReplay(t, (seat, frame) => ({
+    walk: true,
+    press: seat ? ([0, 14].includes(frame) ? 'step' : '') : frame === 0 ? 'jab' : '',
+  }));
+  assert.equal(minato.hp, 100);
+  assert.equal(whis.hp, 100);
+  assert.ok(whis.barrier > 0, 'only the second shield can still be active at frame 130');
+  assert.equal(whis.barrierCD, 0);
+});
+
 test('a Whis guest drops a guarding host through both gates across a checkpoint', async (t) => {
   const peers = await pair(t, 0);
   await start(peers, 1);
@@ -820,6 +833,25 @@ for (const sasuke of [0, 1]) {
   });
 }
 
+test('3.34 peers keep the original Angel Barrier cooldown for either seat', (t) => {
+  for (const seat of [0, 1]) {
+    const { session, sent, games } = captureHello(t, seat, 1);
+    session.receive(JSON.stringify({ ...sent[0], at: 1 }));
+    const { instantBarrier, ...previous } = sent.find((m) => m.t === 'hello');
+    assert.equal(instantBarrier, true);
+    session.receive(JSON.stringify({ ...previous, fighter: 0, seat: 1 - seat }));
+    session.ready();
+    session.receive(JSON.stringify({ t: 'ready', id: 1, rival: 0 }));
+    const [game] = games;
+    assert.equal(game.spatialKit, true);
+    assert.equal(game.instantBarrier, false);
+    game.intro = 0;
+    game.tick(game.p.map((f) => ({ press: f.id === 1 ? 'step' : '' })));
+    assert.equal(game.p[seat].barrier, 120);
+    assert.equal(game.p[seat].barrierCD, 360);
+  }
+});
+
 test('3.33 rooms keep the wide Inferno and current costs in either seat', (t) => {
   for (const seat of [0, 1]) {
     const { session, sent, games } = captureHello(t, seat, 2);
@@ -832,6 +864,7 @@ test('3.33 rooms keep the wide Inferno and current costs in either seat', (t) =>
     const [game] = games;
     assert.equal(game.specialTiers, true);
     assert.equal(session.spatialKit, false);
+    assert.equal(session.instantBarrier, false);
     assert.equal(game.spatialKit, false);
     game.intro = 0;
     game.tick(game.p.map((f) => ({ press: f.id === 2 ? 'super' : '' })));
