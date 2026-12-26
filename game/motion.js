@@ -681,14 +681,17 @@
     p.recover = ease(12, 16, t);
   }
 
+  // On a first or partial frame, missing position history means zero
+  // displacement. An invalid lean would persist in the blended skeleton
+  // and reach the camera on its next head or wrist close-up.
   // Glide on the actual dash tangent, even while the lock-on axis turns.
   // Keep the guard hand free and let the staff lag the shoulder on braking.
   function instinctGlide(p, f, b, clock, t) {
     angelPose(p, { mode: 'guard' }, b, clock, t);
     const [lift, push, lean, brake] = sample(guardSpring, t);
     const axis = f.axis ?? b.axis;
-    const dx = f.drift?.x ?? f.x - f.lastX;
-    const dz = f.drift?.z ?? f.z - f.lastZ;
+    const dx = f.drift?.x ?? f.x - (f.lastX ?? f.x);
+    const dz = f.drift?.z ?? f.z - (f.lastZ ?? f.z);
     const k = f.face / Math.max(10, Math.hypot(dx, dz));
     const across = (dx * axis.z - dz * axis.x) * k;
     const along = (dx * axis.x + dz * axis.z) * k;
@@ -2652,8 +2655,8 @@
     const [lift, reach, lean, brake] = sample(guardSpring, t);
     // Project the glide into fighter space. Use momentum before the
     // stage clamp so hitting a wall never snaps the airborne foot back.
-    const dx = f.drift?.x ?? f.x - f.lastX,
-      dz = f.drift?.z ?? f.z - f.lastZ;
+    const dx = f.drift?.x ?? f.x - (f.lastX ?? f.x),
+      dz = f.drift?.z ?? f.z - (f.lastZ ?? f.z);
     const k = f.face / Math.max(10, Math.hypot(dx, dz));
     const axis = f.axis ?? b.axis;
     const across = (dx * axis.z - dz * axis.x) * k;
@@ -2698,8 +2701,8 @@
   // Keep both wrists up and the eyes on the rival. Push off the trailing
   // foot and land on the leading one, whichever way the step travels.
   function guardDashPose(p, f, b, t) {
-    const dx = f.x - f.lastX,
-      dz = f.z - f.lastZ;
+    const dx = f.x - (f.lastX ?? f.x),
+      dz = f.z - (f.lastZ ?? f.z);
     const k = f.face / Math.max(1, Math.hypot(dx, dz));
     const across = (dx * b.axis.z - dz * b.axis.x) * k;
     const along = (dx * b.axis.x + dz * b.axis.z) * k;

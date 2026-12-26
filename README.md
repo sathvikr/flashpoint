@@ -1,8 +1,12 @@
 # Flashpoint for Mac
 
-**[Download Flashpoint 3.41 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
+**[Download Flashpoint 3.42 for Mac](https://github.com/sathvikr/flashpoint/raw/refs/heads/main/Flashpoint-Mac.zip)** · [Play guide](Play-Guide.txt) · [SHA-256 checksum](SHA256SUMS)
 
 A fan-made 3D fighting game featuring Minato, Whis, Rinnegan Sasuke, Itachi, orange-mask Obito and Six Paths Madara. Play against the CPU, practice in Training or challenge a friend locally or online.
+
+## Whis rewind fix in 3.42
+
+Whis’s Temporal Do-Over and Reprise now preserve guard-dash movement during the replay. This fixes a bug that made Minato disappear and could turn the whole screen blue when the camera moved in for Rasengan. The fix takes effect on each Mac that installs the update. Online combat rules are unchanged.
 
 ## Combo recovery in 3.41
 
@@ -255,7 +259,7 @@ Hold **E** for Kamui and walk through a rival. To phase a combo, press **J** fir
 
 During **W+I**, Obito runs 25% faster and pays half price for techniques. Both fighters can attack. Press **W+I** again for a free early return. Kunai and other objects left outside resume when you return.
 
-## Cypress Falls playtest 3.41
+## Cypress Falls playtest 3.42
 
 Select Cypress Falls or Fire Court after locking in both fighters. This playtest includes new character rigs, combat animation, camera work, controller support and a full-resolution HUD.
 
@@ -286,7 +290,7 @@ In Training, use **G** to cycle through half, quarter and full speed. **Space** 
 
 ## Start playing
 
-1. Download the 3.41 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
+1. Download the 3.42 Mac ZIP on a Mac running macOS 13 or later. Both Apple silicon and Intel are supported.
 2. Double-click the ZIP in Finder, then move Flashpoint.app into Applications.
 3. Open Flashpoint. Use the arrow keys and Enter to choose a mode.
 

@@ -651,6 +651,7 @@ class Actor {
 // Symbols survive pose copies without changing the version 2.1 online
 // checksum, which includes the oldest sample as a JSON object.
 const replayJumps = Symbol('jump pose');
+const replayDash = Symbol('guard dash pose');
 function rewindSample(f, axis) {
   const { x, y, z, mode, t, face, travelYaw, stride, vy, slice, tagged, reaction } = f;
   return {
@@ -667,6 +668,9 @@ function rewindSample(f, axis) {
     tagged,
     reaction,
     [replayJumps]: f.jumps,
+    [replayDash]: mode === 'guardDash' && f.stepLane?.arc
+      ? { turn: f.stepLane.turn, drift: f.drift && { x: f.drift.x, z: f.drift.z } }
+      : null,
     [footwork]: f[footwork],
     strideStep: f.strideStep,
     route: f.route,
@@ -675,6 +679,19 @@ function rewindSample(f, axis) {
     backpedal: f.backpedal,
     axis,
   };
+}
+// The path runs newest to oldest. Use the preceding simulation sample,
+// not the previous rendered frame (which travels in reverse). Rebuild only
+// the visual dash tangent, never the live steering target or attack state.
+function setRewindPose(pose, path, index) {
+  const sample = path[index], previous = path[index + 1] ?? sample;
+  const dash = sample[replayDash];
+  return Object.assign(pose, sample, {
+    lastX: previous.x,
+    lastZ: previous.z,
+    stepLane: dash ? { arc: true, turn: dash.turn } : undefined,
+    drift: dash?.drift ?? null,
+  });
 }
 class Battle {
   constructor(kind, choice, difficulty, silent = false, rival = choice === 0 ? 1 : 0) {
@@ -3401,7 +3418,7 @@ class Battle {
       duration: mini ? 16 : REWIND_DURATION,
       cursor: 0,
       lastCursor: 0,
-      pose: Object.assign(new Actor(opponent.id, opponent.x, opponent.side), path[0]),
+      pose: setRewindPose(new Actor(opponent.id, opponent.x, opponent.side), path, 0),
     };
     a.energy -= mini ? REPRISE_COST : costOf(1, 'nova', this);
     const restored = this.timeKit ? this.recoverable(a, mini) : 0;
@@ -3511,7 +3528,7 @@ class Battle {
       from = r.path[i],
       to = r.path[i + 1] ?? from;
     for (const axis of ['x', 'y', 'z']) opponent[axis] = lerp(from[axis], to[axis], r.cursor - i);
-    Object.assign(r.pose, r.path[Math.round(r.cursor)]);
+    setRewindPose(r.pose, r.path, Math.round(r.cursor));
     this.fx = this.fx.filter((e) => ++e.t < e.life);
     // Keep the casting axis through rapid cross-ups. Reacquire only on
     // arrival so the players' left and right controls stay consistent.

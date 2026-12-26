@@ -786,6 +786,43 @@
     clearControls();
     report('Verified E+D around a moving opponent, curved golden flash and return to guard.');
   }
+  // A missed dash tangent used to corrupt the rig first, then the
+  // camera when Rasengan locked onto that rig several seconds later.
+  function checkRewindDash() {
+    kind = 3;
+    clearControls();
+    for (const move of ['step', 'nova']) {
+      battle = new Battle(3, 0, 1, true, 1);
+      battle.intro = battle.localSeat = 0;
+      battle.time = 250;
+      battle.netSeed = 314;
+      const [minato, whis] = battle.p;
+      minato.energy = whis.energy = 100;
+      openScreen('fight');
+      let dash = false, closeup = false;
+      for (let i = 0; i < 220; i++) {
+        if (i === 50) whis.hp = 95;
+        const guard = i >= 20 && i < 42;
+        battle.tick([
+          { walk: true, guard, dir: guard ? 1 : 0, press: i === 20 ? 'guardDash' : i === 135 ? 'super' : '' },
+          { dir: 0, press: i === 53 ? move : '' },
+        ]);
+        const replay = !battle.cut && battle.rewind?.pose.mode === 'guardDash';
+        if (!(replay && !dash) && ![0, 125, 135, 148, 187, 219].includes(i)) continue;
+        play();
+        const { camera, rigs, renderer } = Stage.view;
+        const rig = rigs[0];
+        if (!rig.bones.head.matrixWorld.elements.every(Number.isFinite) ||
+            !camera.matrixWorld.elements.every(Number.isFinite) ||
+            (!battle.cut && !rig.root.visible) || renderer.getContext().getError())
+          throw Error('Missing Minato after ' + move + ' at tick ' + i);
+        if (replay) dash = true;
+        if (battle.cut && battle.action === minato && minato.mode === 'super') closeup = true;
+      }
+      if (!dash || !closeup) throw Error('Missed guard dash replay or Rasengan after ' + move);
+    }
+    report('Verified Minato through Reprise, Temporal Do-Over, Rasengan and return to play.');
+  }
   function checkThrows() {
     kind = 3;
     for (let id = 0; id < names.length; id++) {
@@ -1632,6 +1669,7 @@
           checkStaffAndPrism();
           checkFinales();
           checkArcDash();
+          checkRewindDash();
           checkThrows();
           checkForest();
           checkKamui();

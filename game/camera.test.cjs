@@ -160,6 +160,37 @@ test('Yellow Flash follows the four strike directions and lands the defender on 
   }
 });
 
+for (const [move, name] of [['nova', 'Temporal Do-Over'], ['step', 'Reprise']]) {
+  test(name + ' replays Minato’s guard dash and keeps the next Rasengan in frame', () => {
+    const { b, camera, advance } = setup();
+    const [minato, whis] = b.p;
+    minato.energy = whis.energy = 100;
+    let replayed = 0, closeups = 0;
+    for (let i = 0; i < 220; i++) {
+      const dash = i >= 20 && i < 42;
+      if (i === 50) whis.hp = 95; // Reprise needs recent damage.
+      advance(
+        { walk: true, guard: dash, dir: dash ? 1 : 0, press: i === 20 ? 'guardDash' : i === 135 ? 'super' : '' },
+        { press: i === 53 ? move : '' },
+      );
+      if (b.rewind && !b.cut && b.rewind.pose.mode === 'guardDash') {
+        const pose = b.rewind.pose;
+        assert.ok(pose.stepLane?.arc && pose.stepLane.turn);
+        assert.ok(Number.isFinite(pose.drift?.x) && Number.isFinite(pose.drift?.z));
+        assert.ok(Number.isFinite(pose.lastX) && Number.isFinite(pose.lastZ));
+        replayed++;
+      }
+      if (b.cut && b.action === minato && minato.mode === 'super') closeups++;
+      for (const part of ['head', 'handR', 'footL', 'footR'])
+        assert.ok(fighters[0].bones[part].matrixWorld.elements.every(Number.isFinite), part + ' at ' + i);
+      assert.ok(camera.matrixWorld.elements.every(Number.isFinite));
+      assert.ok(camera.projectionMatrix.elements.every(Number.isFinite));
+    }
+    assert.ok(replayed > 0 && closeups > 0);
+    assert.equal(minato.mode, 'idle');
+  });
+}
+
 test('Rewinding across Whis preserves camera direction and frames the landing', () => {
   const exhibition = vm.runInContext(
     readFileSync(join(__dirname, 'cinema.js'), 'utf8') + '\nexhibition',

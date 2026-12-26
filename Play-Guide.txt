@@ -1,4 +1,4 @@
-FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.41
+FLASHPOINT    /    CYPRESS FALLS PLAYTEST    /    VERSION 3.42
 
 On macOS 13 or later, open Flashpoint.app after extracting the Mac ZIP.
 The app runs locally. Use Command-Q to quit.
@@ -54,6 +54,8 @@ T, R, C, V, G, Space, Period and H also work when the HUD is hidden.
 
 ONLINE VERSUS
 
+Version 3.42 fixes the blue screen after Whis rewinds a guard dash.
+The fix applies on each Mac that has the update.
 Use 3.41 or later on both Macs for longer combos before fatigue.
 Use 3.40 or later on both Macs for the six finisher cutscenes.
 Earlier rooms skip these scenes on both screens.
